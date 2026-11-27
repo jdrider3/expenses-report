@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Roboto", system-ui, sans-serif;
+  --color-primary: #3949ab;
+  --color-primary-container: #e8eaf6;
+  --color-surface: #fafafc;
+  --color-ok: #2e7d32;
+  --color-ok-container: #e8f5e9;
+  --color-warn: #b26a00;
+  --color-warn-container: #fff4e0;
+  --color-muted: #5f6368;
+  --color-muted-container: #eceff1;
+  --color-neg: #c62828;
+}
+
+/* Tailwind's preflight strips native control styling. Until the remaining pages are restyled,
+   give class-less (legacy) controls and tables a basic Material look. Classed elements are untouched. */
+@layer base {
+  main { @apply p-4 sm:p-6; }
+  main > h1 { @apply mb-3 text-2xl font-medium; }
+  main > section > h2, main > h2 { @apply mt-6 mb-2 text-base font-medium; }
+  table:not([class]) { @apply my-2 bg-white; }
+  table:not([class]) th, table:not([class]) td { @apply border border-zinc-300 px-2 py-1; }
+  input:not([class]), select:not([class]) { @apply h-9 rounded-md border border-zinc-300 bg-white px-2; }
+  input[type="checkbox"]:not([class]) { @apply size-4 accent-primary; }
+  button:not([class]) { @apply rounded-full bg-primary-container px-3 py-1 font-medium text-primary hover:bg-primary-container/70; }
+  a:not([class]) { @apply text-primary hover:underline; }
+}
+
+body {
+  @apply bg-surface font-sans text-sm text-zinc-900 antialiased;
+  font-variant-numeric: tabular-nums;
+}
