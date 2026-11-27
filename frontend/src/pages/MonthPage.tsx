@@ -5,7 +5,8 @@ import { monthLabel } from '../util'
 import SummaryBox from '../components/SummaryBox'
 import FixedExpensesTable from '../components/FixedExpensesTable'
 import IncomesTable from '../components/IncomesTable'
-import FundSection from '../components/FundSection'
+import ContributionsCard from '../components/ContributionsCard'
+import OtherExpensesTable from '../components/OtherExpensesTable'
 
 export default function MonthPage() {
   const id = Number(useParams().id)
@@ -18,17 +19,37 @@ export default function MonthPage() {
   )
   useEffect(() => { load() }, [load])
 
-  if (error) return <main><p role="alert">Error: {error}</p><Link to="/">Volver</Link></main>
-  if (!d) return <main>Cargando…</main>
+  if (error) {
+    return (
+      <main className="mx-auto max-w-3xl p-4 sm:p-6">
+        <p role="alert" className="rounded-2xl bg-neg/10 px-4 py-3 text-neg">Error: {error}</p>
+        <Link to="/" className="mt-3 inline-block text-primary hover:underline">Volver</Link>
+      </main>
+    )
+  }
+  if (!d) return <main className="p-6 text-zinc-500">Cargando…</main>
 
   return (
-    <main>
-      <p><Link to="/">← Meses</Link></p>
-      <h1>{monthLabel(d.month.year, d.month.month)}</h1>
+    <main className="mx-auto max-w-[1400px] p-4 sm:p-6">
+      <Link to="/" className="text-primary hover:underline">← Meses</Link>
+      <h1 className="mt-1 mb-4 text-2xl font-medium">{monthLabel(d.month.year, d.month.month)}</h1>
       <SummaryBox s={d.summary} />
-      <IncomesTable monthId={id} rows={d.incomes} onChange={load} />
-      <FixedExpensesTable monthId={id} year={d.month.year} month={d.month.month} rows={d.fixed} onChange={load} />
-      <FundSection monthId={id} contributions={d.contributions} variable={d.variable} summary={d.summary} onChange={load} />
+      <div className="grid gap-4 lg:grid-cols-12">
+        <FixedExpensesTable
+          className="lg:col-span-7"
+          monthId={id}
+          year={d.month.year}
+          month={d.month.month}
+          rows={d.fixed}
+          summary={d.summary}
+          onChange={load}
+        />
+        <div className="flex flex-col gap-4 lg:col-span-5">
+          <IncomesTable monthId={id} rows={d.incomes} summary={d.summary} onChange={load} />
+          <ContributionsCard contributions={d.contributions} summary={d.summary} onChange={load} />
+        </div>
+        <OtherExpensesTable className="lg:col-span-12" monthId={id} rows={d.variable} summary={d.summary} onChange={load} />
+      </div>
     </main>
   )
 }

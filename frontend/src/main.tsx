@@ -1,6 +1,10 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import '@fontsource/roboto/400.css'
+import '@fontsource/roboto/500.css'
+import './index.css'
+import AppBar from './components/AppBar'
 import MonthsPage from './pages/MonthsPage'
 import MonthPage from './pages/MonthPage'
 import TemplatesPage from './pages/TemplatesPage'
@@ -8,10 +12,7 @@ import TemplatesPage from './pages/TemplatesPage'
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
-      <nav>
-        <Link to="/">Meses</Link> | <Link to="/plantillas">Plantillas</Link>
-      </nav>
-      <hr />
+      <AppBar />
       <Routes>
         <Route path="/" element={<MonthsPage />} />
         <Route path="/meses/:id" element={<MonthPage />} />

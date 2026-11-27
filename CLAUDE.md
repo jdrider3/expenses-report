@@ -1,0 +1,62 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Overview
+
+"Finanzas": monthly income/expense tracker replacing an Excel sheet. Go + SQLite backend, React + TypeScript + Vite frontend. UI text and domain terms are in Spanish. No auth; the server binds to localhost only.
+
+## Commands
+
+Backend (run from `backend/`, Go module name `finanzas`):
+- Run: `go run ./cmd/server` (flags: `-addr 127.0.0.1:8080`, `-db data/finanzas.db`)
+- Test all: `go test ./...`
+- Single test: `go test ./internal/store -run TestName`
+
+Frontend (run from `frontend/`):
+- `npm install`, then `npm run dev` (http://localhost:5173, proxies `/api` to the backend)
+- `npm run build` (runs `tsc --noEmit` then `vite build`; this is the only type check/lint step)
+
+## Architecture
+
+Backend layers (`backend/internal/`):
+- `db`: opens SQLite (pure-Go `modernc.org/sqlite`, no CGO), applies `schema.sql`, and runs `seed.go` to load initial templates on first run.
+- `store`: all SQL and validation (`ErrInvalid` etc.). `api` maps these errors to HTTP statuses via `fail`.
+- `summary`: pure function `Calculate` for month totals, deliberately independent of the storage layer. Items with status `N/A` are ignored. Saldo del mes = expected income − fixed expenses − fund contributions.
+- `api`: Go 1.22+ `ServeMux` patterns (`"GET /api/months/{id}"`). Entity endpoints (fixed-expenses, incomes, variable-expenses, templates) are registered through the generic `crud` helper in `api.go`; add new simple entities there.
+
+Data model: **templates** (`fixed_templates`, `income_templates`) are the editable recurring definitions. Creating a month (`Store.CreateMonth`) copies the active templates into per-month rows (`fixed_expenses`, `incomes`), optionally copying amounts from the previous month. Each month also has two `fund_contributions` (quincena 1 and 2) and `variable_expenses` drawn against that fund. Amounts are integers. Statuses are CHECK-constrained in the schema (`Pendiente/Pagado/N/A` for expenses, `Pendiente/Recibido/N/A` for incomes), so changes need to be made in the schema, the store validation, and the frontend.
+
+Frontend (`frontend/src/`): `api.ts` is the single typed fetch client; pages (`MonthsPage`, `MonthPage`, `TemplatesPage`) are routed with react-router, and `components/` holds the per-section tables, summary box and app bar. `ui/` has the shared design primitives: `styles.ts` (class sets), `Section`, `StatusSelect`, `useConfirm` (Material delete dialog) and `useBusy`.
+
+Styling: Tailwind CSS v4 only (via `@tailwindcss/vite`, no config file, no component library), Roboto from `@fontsource`, light theme only. Design tokens (`primary`, `primary-container`, `ok`, `warn`, `neg`, `page`, ...) live in the `@theme` block of `src/index.css`; use them instead of hard-coded hex values. The look is Material "tonal rows": a tonal page, white translucent rounded cards, pill-shaped rows and a gradient Saldo banner. Reuse `ui/styles.ts` for new tables and forms so pages stay consistent. Tailwind's reset removes native control styling, so every `input`/`select`/`button` needs classes. Prototype variants A and B live on the `prototype/month-page-styles` branch.
+
+## Standards and best practices
+
+### Go (backend)
+- Keep the layering strict: SQL only in `store`, HTTP concerns only in `api`, and business calculations in pure functions like `summary.Calculate`. `api` must not touch `*sql.DB`.
+- Always run `gofmt`/`go vet ./...` before finishing; keep imports grouped (stdlib, then third-party, then `finanzas/...`).
+- Errors: return them, never panic in request paths. Wrap with context (`fmt.Errorf("create month: %w", err)`) and compare with `errors.Is`/`errors.As`. Use sentinel errors (`store.ErrInvalid`, etc.) for caller-visible cases and map them to HTTP statuses in one place (`fail`). Don't leak raw SQL errors to clients.
+- Use parameterized queries only (`?` placeholders); never build SQL by string concatenation with user input.
+- Multi-statement writes (e.g. `CreateMonth`) must run in a transaction (`BeginTx`, `defer tx.Rollback()`, then `Commit`). Always `defer rows.Close()` and check `rows.Err()`.
+- Validate input in `store` (ranges, allowed statuses) in addition to the schema CHECK constraints, and return `ErrInvalid`. Limit and decode request bodies strictly in `api` (`http.MaxBytesReader`, reject unknown fields where practical).
+- Money is stored as `int` (whole currency units). Don't introduce floats for amounts.
+- Pass `context.Context` as the first parameter for new store/DB methods and use the `...Context` database calls, so requests can be cancelled.
+- Tests: table-driven, with `t.Run` subtests and `t.Helper()` in helpers. Store tests use a real temporary SQLite database, not mocks. Any new calculation in `summary` needs a test, including `N/A` handling.
+- Keep dependencies minimal (standard library `net/http` routing, no web framework). Don't add a dependency for something small.
+- Schema changes go in `schema.sql` as idempotent statements (`IF NOT EXISTS`). Existing user databases are not recreated, so a change to an existing table needs an explicit migration path.
+
+### React / TypeScript (frontend)
+- Function components and hooks only. Follow the Rules of Hooks, and keep effect dependency arrays complete (no `eslint-disable` workarounds). Prefer deriving values during render over syncing state with `useEffect`.
+- TypeScript: no `any`; type API payloads in `api.ts` and mirror the backend JSON field names exactly (e.g. `ingresosEsperados`). Use string-literal union types for statuses instead of plain `string`. `npm run build` must pass with no type errors.
+- All network access goes through `api.ts`; components never call `fetch` directly. Handle loading and error states for every request, and surface failures to the user instead of swallowing them.
+- Keep components small and presentational; lift state to the nearest common parent (`MonthPage`) and pass handlers down. Put pure helpers (formatting, date logic) in `util.ts`.
+- Don't mutate state or props; use immutable updates. Use stable keys (entity `id`), never the array index, for lists that can change.
+- Don't recompute totals in the UI: the summary comes from the backend `Summary`, so the calculation lives in one place.
+- Forms: use controlled inputs, parse numbers explicitly (amounts are integers), and validate before sending. Disable submit buttons while a request is in flight to avoid duplicate writes.
+- Accessibility: use semantic elements (`button`, `label` tied to inputs, `table` with headers); never a clickable `div`. Interactive controls must be keyboard reachable.
+- UI strings are in Spanish and use the existing locale-aware formatting helpers for currency and dates. Don't hard-code formatted amounts.
+
+## Open question
+
+The README notes that "Aporte JD/Aleja" appear in both fixed expenses and the common fund in the original Excel, and it is unconfirmed whether they are double counted in the month balance.
