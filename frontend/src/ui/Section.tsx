@@ -1,12 +1,13 @@
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { t } from './styles'
 
 export function Section({ title, total, className = '', children }:
   { title: string; total?: string; className?: string; children: ReactNode }) {
+  const titleId = useId()
   return (
-    <section className={`${t.card} ${className}`}>
+    <section aria-labelledby={titleId} className={`${t.card} ${className}`}>
       <div className={t.head}>
-        <h2 className={t.title}>{title}</h2>
+        <h2 id={titleId} className={t.title}>{title}</h2>
         {total && <span className={t.chip}>{total}</span>}
       </div>
       {children}

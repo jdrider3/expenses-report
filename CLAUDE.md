@@ -15,7 +15,8 @@ Backend (run from `backend/`, Go module name `finanzas`):
 
 Frontend (run from `frontend/`):
 - `npm install`, then `npm run dev` (http://localhost:5173, proxies `/api` to the backend)
-- `npm run build` (runs `tsc --noEmit` then `vite build`; this is the only type check/lint step)
+- `npm test` (Vitest, single run) or `npm run test:watch`; one file: `npx vitest run src/ui/useConfirm.test.tsx`
+- `npm run build` (runs `tsc --noEmit`, which also type-checks the tests, then `vite build`; there is no separate lint step)
 
 ## Architecture
 
@@ -30,6 +31,15 @@ Data model: **templates** (`fixed_templates`, `income_templates`) are the editab
 Frontend (`frontend/src/`): `api.ts` is the single typed fetch client; pages (`MonthsPage`, `MonthPage`, `TemplatesPage`) are routed with react-router, and `components/` holds the per-section tables, summary box and app bar. `ui/` has the shared design primitives: `styles.ts` (class sets), `Section`, `StatusSelect`, `useConfirm` (Material delete dialog) and `useBusy`.
 
 Styling: Tailwind CSS v4 only (via `@tailwindcss/vite`, no config file, no component library), Roboto from `@fontsource`, light theme only. Design tokens (`primary`, `primary-container`, `ok`, `warn`, `neg`, `page`, ...) live in the `@theme` block of `src/index.css`; use them instead of hard-coded hex values. The look is Material "tonal rows": a tonal page, white translucent rounded cards, pill-shaped rows and a gradient Saldo banner. Reuse `ui/styles.ts` for new tables and forms so pages stay consistent. Tailwind's reset removes native control styling, so every `input`/`select`/`button` needs classes. Prototype variants A and B live on the `prototype/month-page-styles` branch.
+
+## Testing policy
+
+Every change must ship with unit tests, in both the backend and the frontend. A change is not done until its tests are written and passing, and CI (`.github/workflows/ci.yml`) must be green before merge.
+
+- **Backend:** any new or changed behavior in `store`, `summary` or `api` gets a Go test in the same package, run with `go test ./...`. Bug fixes start with a test that fails before the fix.
+- **Frontend:** any new or changed component, hook or helper gets a test with Vitest and React Testing Library, next to the file as `*.test.ts(x)`. Test behavior the user sees (rendered text, interactions, calls to `api.ts`, which is mocked), not implementation details. Setup lives in `vite.config.ts` (jsdom) and `src/test/` (`setup.ts` polyfills `<dialog>`, `fixtures.ts` builds API objects, `format.ts` normalizes the non-breaking space in currency text). Mock `../api` with `vi.mock` and use `screen.getByRole`/`within(row)` queries.
+- **A change touching both sides** needs tests on both sides. If one side has nothing testable (for example a Tailwind class tweak), say so explicitly in the PR description instead of silently skipping.
+- Don't delete or weaken an existing test to make a change pass; fix the code or update the test with a stated reason.
 
 ## Standards and best practices
 

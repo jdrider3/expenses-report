@@ -1,0 +1,39 @@
+import { render, screen } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+import { Section, TableWrap, Th } from './Section'
+
+describe('Section', () => {
+  it('renders the title, total chip and children', () => {
+    render(<Section title="Ingresos" total="$ 100"><p>contenido</p></Section>)
+    expect(screen.getByRole('heading', { name: 'Ingresos' })).toBeInTheDocument()
+    expect(screen.getByText('$ 100')).toBeInTheDocument()
+    expect(screen.getByText('contenido')).toBeInTheDocument()
+  })
+
+  it('omits the chip when there is no total', () => {
+    render(<Section title="Fuentes">x</Section>)
+    expect(screen.getByRole('heading', { name: 'Fuentes' }).parentElement?.children).toHaveLength(1)
+  })
+
+  it('applies the extra className to the card', () => {
+    render(<Section title="Otros gastos" className="lg:col-span-12">x</Section>)
+    expect(screen.getByRole('region', { name: 'Otros gastos' })).toHaveClass('lg:col-span-12')
+  })
+})
+
+describe('Th', () => {
+  const header = (right?: boolean) => {
+    render(<table><thead><tr><Th right={right}>Monto</Th></tr></thead></table>)
+    return screen.getByRole('columnheader', { name: 'Monto' })
+  }
+
+  it('aligns left by default', () => expect(header()).toHaveClass('text-left'))
+  it('aligns right when asked', () => expect(header(true)).toHaveClass('text-right'))
+})
+
+describe('TableWrap', () => {
+  it('makes wide tables horizontally scrollable', () => {
+    render(<TableWrap><span>t</span></TableWrap>)
+    expect(screen.getByText('t').parentElement).toHaveClass('overflow-x-auto')
+  })
+})
