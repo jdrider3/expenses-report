@@ -20,8 +20,8 @@ function FixedRow({ tpl, onChange }: { tpl: FixedTemplate; onChange: () => void 
       <td className={t.td}><input aria-label="Monto" type="number" className={`${cell} text-right`} value={d.defaultAmount} onChange={(e) => setD({ ...d, defaultAmount: toInt(e.target.value) })} /></td>
       <td className={`${t.td} text-center`}><Active value={d.active} onChange={(active) => setD({ ...d, active })} /></td>
       <td className={`${t.td} whitespace-nowrap text-right`}>
-        {dirty && <button className={btn.tonal} onClick={async () => { await api.saveFixedTemplate(d); onChange() }}>Guardar</button>}{' '}
-        <button className={btn.danger} onClick={async () => { await api.deleteFixedTemplate(tpl.id); onChange() }}>Eliminar</button>
+        {dirty && <button type="button" className={btn.tonal} onClick={async () => { await api.saveFixedTemplate(d); onChange() }}>Guardar</button>}{' '}
+        <button type="button" className={btn.danger} onClick={async () => { await api.deleteFixedTemplate(tpl.id); onChange() }}>Eliminar</button>
       </td>
     </tr>
   )
@@ -36,8 +36,8 @@ function IncomeRow({ tpl, onChange }: { tpl: IncomeTemplate; onChange: () => voi
       <td className={t.td}><input aria-label="Monto" type="number" className={`${cell} text-right`} value={d.defaultAmount} onChange={(e) => setD({ ...d, defaultAmount: toInt(e.target.value) })} /></td>
       <td className={`${t.td} text-center`}><Active value={d.active} onChange={(active) => setD({ ...d, active })} /></td>
       <td className={`${t.td} whitespace-nowrap text-right`}>
-        {dirty && <button className={btn.tonal} onClick={async () => { await api.saveIncomeTemplate(d); onChange() }}>Guardar</button>}{' '}
-        <button className={btn.danger} onClick={async () => { await api.deleteIncomeTemplate(tpl.id); onChange() }}>Eliminar</button>
+        {dirty && <button type="button" className={btn.tonal} onClick={async () => { await api.saveIncomeTemplate(d); onChange() }}>Guardar</button>}{' '}
+        <button type="button" className={btn.danger} onClick={async () => { await api.deleteIncomeTemplate(tpl.id); onChange() }}>Eliminar</button>
       </td>
     </tr>
   )

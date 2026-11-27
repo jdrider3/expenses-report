@@ -31,8 +31,8 @@ function Row({ e, onChange }: { e: FixedExpense; onChange: () => void }) {
         <StatusSelect value={e.status} options={STATUSES} onChange={(status) => save({ ...d, status })} />
       </td>
       <td className={`${t.td} whitespace-nowrap text-right`}>
-        {dirty && <button className={btn.tonal} onClick={() => save({ ...d, status: e.status })}>Guardar</button>}{' '}
-        <button className={btn.danger} onClick={async () => { await api.deleteFixed(e.id); onChange() }}>Eliminar</button>
+        {dirty && <button type="button" className={btn.tonal} onClick={() => save({ ...d, status: e.status })}>Guardar</button>}{' '}
+        <button type="button" className={btn.danger} onClick={async () => { await api.deleteFixed(e.id); onChange() }}>Eliminar</button>
       </td>
     </tr>
   )

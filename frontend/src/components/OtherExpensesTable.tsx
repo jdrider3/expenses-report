@@ -36,7 +36,7 @@ export default function OtherExpensesTable({ monthId, rows, summary, className, 
                 <td className={`${t.td} text-zinc-600`}>{v.category}</td>
                 <td className={`${t.td} text-right`}>{formatCOP(v.amount)}</td>
                 <td className={`${t.td} text-right`}>
-                  <button className={btn.danger} onClick={async () => { await api.deleteVariable(v.id); onChange() }}>Eliminar</button>
+                  <button type="button" className={btn.danger} onClick={async () => { await api.deleteVariable(v.id); onChange() }}>Eliminar</button>
                 </td>
               </tr>
             ))}

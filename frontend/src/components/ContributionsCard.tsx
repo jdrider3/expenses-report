@@ -14,7 +14,7 @@ function Row({ c, onChange }: { c: Contribution; onChange: () => void }) {
       </td>
       <td className={`${t.td} text-right`}>
         {amount !== c.amount && (
-          <button className={btn.tonal} onClick={async () => { await api.updateContribution(c.id, amount); onChange() }}>Guardar</button>
+          <button type="button" className={btn.tonal} onClick={async () => { await api.updateContribution(c.id, amount); onChange() }}>Guardar</button>
         )}
       </td>
     </tr>

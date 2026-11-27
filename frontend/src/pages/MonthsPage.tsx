@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, type Month } from '../api'
 import { MONTH_NAMES, monthLabel } from '../util'
@@ -17,8 +17,8 @@ export default function MonthsPage() {
   const [busy, run] = useBusy()
   const { ask, dialog } = useConfirm()
 
-  const load = () => api.listMonths().then(setMonths).catch((e) => setError(e.message))
-  useEffect(() => { load() }, [])
+  const load = useCallback(() => api.listMonths().then(setMonths).catch((e) => setError(e.message)), [])
+  useEffect(() => { load() }, [load])
 
   const create = (e: React.FormEvent) => {
     e.preventDefault()
@@ -77,7 +77,7 @@ export default function MonthsPage() {
             {months.map((m) => (
               <li key={m.id} className="flex h-12 items-center justify-between rounded-full bg-primary-container/40 px-5 hover:bg-primary-container">
                 <Link className="font-medium text-primary hover:underline" to={`/meses/${m.id}`}>{monthLabel(m.year, m.month)}</Link>
-                <button className={btn.danger} onClick={() => remove(m)}>Eliminar</button>
+                <button type="button" className={btn.danger} onClick={() => remove(m)}>Eliminar</button>
               </li>
             ))}
           </ul>

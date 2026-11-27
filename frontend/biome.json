@@ -1,0 +1,13 @@
+{
+  "$schema": "https://biomejs.dev/schemas/latest/schema.json",
+  "files": { "includes": ["src/**/*.ts", "src/**/*.tsx"] },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "correctness": { "useExhaustiveDependencies": "error", "useHookAtTopLevel": "error" },
+      "suspicious": { "noExplicitAny": "error" }
+    }
+  },
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false }
+}

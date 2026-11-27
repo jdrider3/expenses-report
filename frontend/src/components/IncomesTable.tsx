@@ -24,8 +24,8 @@ function Row({ e, onChange }: { e: Income; onChange: () => void }) {
         <StatusSelect value={e.status} options={STATUSES} onChange={(status) => save({ ...e, amount, status })} />
       </td>
       <td className={`${t.td} whitespace-nowrap text-right`}>
-        {amount !== e.amount && <button className={btn.tonal} onClick={() => save({ ...e, amount })}>Guardar</button>}{' '}
-        <button className={btn.danger} onClick={async () => { await api.deleteIncome(e.id); onChange() }}>Eliminar</button>
+        {amount !== e.amount && <button type="button" className={btn.tonal} onClick={() => save({ ...e, amount })}>Guardar</button>}{' '}
+        <button type="button" className={btn.danger} onClick={async () => { await api.deleteIncome(e.id); onChange() }}>Eliminar</button>
       </td>
     </tr>
   )

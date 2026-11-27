@@ -9,7 +9,10 @@ import MonthsPage from './pages/MonthsPage'
 import MonthPage from './pages/MonthPage'
 import TemplatesPage from './pages/TemplatesPage'
 
-createRoot(document.getElementById('root')!).render(
+const rootElement = document.getElementById('root')
+if (!rootElement) throw new Error('Missing #root element in index.html')
+
+createRoot(rootElement).render(
   <StrictMode>
     <BrowserRouter>
       <AppBar />

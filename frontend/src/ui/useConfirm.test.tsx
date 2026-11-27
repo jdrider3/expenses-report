@@ -9,7 +9,7 @@ function Harness() {
   const [answer, setAnswer] = useState('none')
   return (
     <>
-      <button onClick={async () => setAnswer((await ask('¿Eliminar abril 2026?')) ? 'yes' : 'no')}>open</button>
+      <button type="button" onClick={async () => setAnswer((await ask('¿Eliminar abril 2026?')) ? 'yes' : 'no')}>open</button>
       <output>{answer}</output>
       {dialog}
     </>
