@@ -1,0 +1,407 @@
+package store
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+
+	"finanzas/internal/summary"
+)
+
+var ErrNotFound = errors.New("not found")
+var ErrInvalid = errors.New("invalid input")
+
+type Store struct{ DB *sql.DB }
+
+func New(d *sql.DB) *Store { return &Store{DB: d} }
+
+func inList(v string, allowed ...string) bool {
+	for _, a := range allowed {
+		if v == a {
+			return true
+		}
+	}
+	return false
+}
+
+func checkRows(res sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func daysIn(year, month int) int {
+	switch month {
+	case 4, 6, 9, 11:
+		return 30
+	case 2:
+		if year%4 == 0 && (year%100 != 0 || year%400 == 0) {
+			return 29
+		}
+		return 28
+	}
+	return 31
+}
+
+// ---------- Months ----------
+
+func (s *Store) ListMonths() ([]Month, error) {
+	rows, err := s.DB.Query(`SELECT id,year,month FROM months ORDER BY year DESC, month DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Month{}
+	for rows.Next() {
+		var m Month
+		if err := rows.Scan(&m.ID, &m.Year, &m.Month); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) DeleteMonth(id int64) error {
+	return checkRows(s.DB.Exec(`DELETE FROM months WHERE id=?`, id))
+}
+
+// CreateMonth creates a month from the active templates. If copyPrevious is set,
+// amounts come from the most recent earlier month (matched by template id).
+func (s *Store) CreateMonth(year, month int, copyPrevious bool) (int64, error) {
+	if month < 1 || month > 12 || year < 2000 || year > 2100 {
+		return 0, ErrInvalid
+	}
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	res, err := tx.Exec(`INSERT INTO months(year,month) VALUES(?,?)`, year, month)
+	if err != nil {
+		return 0, fmt.Errorf("%w: el mes ya existe", ErrInvalid)
+	}
+	id, _ := res.LastInsertId()
+
+	var prevID sql.NullInt64
+	if copyPrevious {
+		_ = tx.QueryRow(`SELECT id FROM months WHERE (year,month) < (?,?) ORDER BY year DESC, month DESC LIMIT 1`, year, month).Scan(&prevID)
+	}
+
+	// fixed expenses
+	trows, err := tx.Query(`SELECT id,category,concept,due_day,default_amount FROM fixed_templates WHERE active=1 ORDER BY sort_order,id`)
+	if err != nil {
+		return 0, err
+	}
+	type fixedTpl struct {
+		id           int64
+		cat, concept string
+		day, amount  int
+	}
+	var fts []fixedTpl
+	for trows.Next() {
+		var t fixedTpl
+		if err := trows.Scan(&t.id, &t.cat, &t.concept, &t.day, &t.amount); err != nil {
+			trows.Close()
+			return 0, err
+		}
+		fts = append(fts, t)
+	}
+	trows.Close()
+	for _, t := range fts {
+		amount := t.amount
+		if prevID.Valid {
+			var a int
+			if tx.QueryRow(`SELECT amount FROM fixed_expenses WHERE month_id=? AND template_id=?`, prevID.Int64, t.id).Scan(&a) == nil {
+				amount = a
+			}
+		}
+		day := t.day
+		if dm := daysIn(year, month); day > dm {
+			day = dm
+		}
+		if _, err := tx.Exec(`INSERT INTO fixed_expenses(month_id,template_id,category,concept,due_date,amount,status) VALUES(?,?,?,?,?,?, 'Pendiente')`,
+			id, t.id, t.cat, t.concept, fmt.Sprintf("%04d-%02d-%02d", year, month, day), amount); err != nil {
+			return 0, err
+		}
+	}
+
+	// incomes
+	irows, err := tx.Query(`SELECT id,source,default_amount FROM income_templates WHERE active=1 ORDER BY sort_order,id`)
+	if err != nil {
+		return 0, err
+	}
+	type incomeTpl struct {
+		id     int64
+		source string
+		amount int
+	}
+	var its []incomeTpl
+	for irows.Next() {
+		var t incomeTpl
+		if err := irows.Scan(&t.id, &t.source, &t.amount); err != nil {
+			irows.Close()
+			return 0, err
+		}
+		its = append(its, t)
+	}
+	irows.Close()
+	for _, t := range its {
+		amount := t.amount
+		if prevID.Valid {
+			var a int
+			if tx.QueryRow(`SELECT amount FROM incomes WHERE month_id=? AND template_id=?`, prevID.Int64, t.id).Scan(&a) == nil {
+				amount = a
+			}
+		}
+		if _, err := tx.Exec(`INSERT INTO incomes(month_id,template_id,source,amount,status) VALUES(?,?,?,?, 'Pendiente')`,
+			id, t.id, t.source, amount); err != nil {
+			return 0, err
+		}
+	}
+
+	// fund contributions
+	for q := 1; q <= 2; q++ {
+		amount := 0
+		if prevID.Valid {
+			_ = tx.QueryRow(`SELECT amount FROM fund_contributions WHERE month_id=? AND quincena=?`, prevID.Int64, q).Scan(&amount)
+		}
+		if _, err := tx.Exec(`INSERT INTO fund_contributions(month_id,quincena,amount) VALUES(?,?,?)`, id, q, amount); err != nil {
+			return 0, err
+		}
+	}
+	return id, tx.Commit()
+}
+
+func (s *Store) GetMonth(id int64) (*MonthDetail, error) {
+	d := &MonthDetail{Fixed: []FixedExpense{}, Incomes: []Income{}, Contributions: []Contribution{}, Variable: []VariableExpense{}}
+	if err := s.DB.QueryRow(`SELECT id,year,month FROM months WHERE id=?`, id).Scan(&d.Month.ID, &d.Month.Year, &d.Month.Month); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	var sumFixed, sumInc []summary.Item
+	var sumContrib, sumVar []int
+
+	rows, err := s.DB.Query(`SELECT id,month_id,category,concept,due_date,amount,status FROM fixed_expenses WHERE month_id=? ORDER BY due_date,id`, id)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var e FixedExpense
+		if err := rows.Scan(&e.ID, &e.MonthID, &e.Category, &e.Concept, &e.DueDate, &e.Amount, &e.Status); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		d.Fixed = append(d.Fixed, e)
+		sumFixed = append(sumFixed, summary.Item{Amount: e.Amount, Status: e.Status})
+	}
+	rows.Close()
+
+	rows, err = s.DB.Query(`SELECT id,month_id,source,amount,status FROM incomes WHERE month_id=? ORDER BY id`, id)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var e Income
+		if err := rows.Scan(&e.ID, &e.MonthID, &e.Source, &e.Amount, &e.Status); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		d.Incomes = append(d.Incomes, e)
+		sumInc = append(sumInc, summary.Item{Amount: e.Amount, Status: e.Status})
+	}
+	rows.Close()
+
+	rows, err = s.DB.Query(`SELECT id,month_id,quincena,amount FROM fund_contributions WHERE month_id=? ORDER BY quincena`, id)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var e Contribution
+		if err := rows.Scan(&e.ID, &e.MonthID, &e.Quincena, &e.Amount); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		d.Contributions = append(d.Contributions, e)
+		sumContrib = append(sumContrib, e.Amount)
+	}
+	rows.Close()
+
+	rows, err = s.DB.Query(`SELECT id,month_id,date,concept,category,amount FROM variable_expenses WHERE month_id=? ORDER BY date,id`, id)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var e VariableExpense
+		if err := rows.Scan(&e.ID, &e.MonthID, &e.Date, &e.Concept, &e.Category, &e.Amount); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		d.Variable = append(d.Variable, e)
+		sumVar = append(sumVar, e.Amount)
+	}
+	rows.Close()
+
+	d.Summary = summary.Calculate(sumInc, sumFixed, sumContrib, sumVar)
+	return d, nil
+}
+
+// ---------- Fixed expenses ----------
+
+func (s *Store) SaveFixed(e *FixedExpense) error {
+	if e.Concept == "" || e.DueDate == "" || !inList(e.Status, "Pendiente", "Pagado", "N/A") {
+		return ErrInvalid
+	}
+	if e.ID == 0 {
+		res, err := s.DB.Exec(`INSERT INTO fixed_expenses(month_id,category,concept,due_date,amount,status) VALUES(?,?,?,?,?,?)`,
+			e.MonthID, e.Category, e.Concept, e.DueDate, e.Amount, e.Status)
+		if err != nil {
+			return fmt.Errorf("%w: %v", ErrInvalid, err)
+		}
+		e.ID, _ = res.LastInsertId()
+		return nil
+	}
+	return checkRows(s.DB.Exec(`UPDATE fixed_expenses SET category=?,concept=?,due_date=?,amount=?,status=? WHERE id=?`,
+		e.Category, e.Concept, e.DueDate, e.Amount, e.Status, e.ID))
+}
+
+func (s *Store) DeleteFixed(id int64) error {
+	return checkRows(s.DB.Exec(`DELETE FROM fixed_expenses WHERE id=?`, id))
+}
+
+// ---------- Incomes ----------
+
+func (s *Store) SaveIncome(e *Income) error {
+	if e.Source == "" || !inList(e.Status, "Pendiente", "Recibido", "N/A") {
+		return ErrInvalid
+	}
+	if e.ID == 0 {
+		res, err := s.DB.Exec(`INSERT INTO incomes(month_id,source,amount,status) VALUES(?,?,?,?)`, e.MonthID, e.Source, e.Amount, e.Status)
+		if err != nil {
+			return fmt.Errorf("%w: %v", ErrInvalid, err)
+		}
+		e.ID, _ = res.LastInsertId()
+		return nil
+	}
+	return checkRows(s.DB.Exec(`UPDATE incomes SET source=?,amount=?,status=? WHERE id=?`, e.Source, e.Amount, e.Status, e.ID))
+}
+
+func (s *Store) DeleteIncome(id int64) error {
+	return checkRows(s.DB.Exec(`DELETE FROM incomes WHERE id=?`, id))
+}
+
+// ---------- Variable expenses ----------
+
+func (s *Store) SaveVariable(e *VariableExpense) error {
+	if e.Concept == "" || e.Date == "" {
+		return ErrInvalid
+	}
+	if e.ID == 0 {
+		res, err := s.DB.Exec(`INSERT INTO variable_expenses(month_id,date,concept,category,amount) VALUES(?,?,?,?,?)`,
+			e.MonthID, e.Date, e.Concept, e.Category, e.Amount)
+		if err != nil {
+			return fmt.Errorf("%w: %v", ErrInvalid, err)
+		}
+		e.ID, _ = res.LastInsertId()
+		return nil
+	}
+	return checkRows(s.DB.Exec(`UPDATE variable_expenses SET date=?,concept=?,category=?,amount=? WHERE id=?`,
+		e.Date, e.Concept, e.Category, e.Amount, e.ID))
+}
+
+func (s *Store) DeleteVariable(id int64) error {
+	return checkRows(s.DB.Exec(`DELETE FROM variable_expenses WHERE id=?`, id))
+}
+
+// ---------- Fund contributions ----------
+
+func (s *Store) UpdateContribution(id int64, amount int) error {
+	return checkRows(s.DB.Exec(`UPDATE fund_contributions SET amount=? WHERE id=?`, amount, id))
+}
+
+// ---------- Templates ----------
+
+func (s *Store) ListFixedTemplates() ([]FixedTemplate, error) {
+	rows, err := s.DB.Query(`SELECT id,category,concept,due_day,default_amount,active FROM fixed_templates ORDER BY sort_order,id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []FixedTemplate{}
+	for rows.Next() {
+		var t FixedTemplate
+		if err := rows.Scan(&t.ID, &t.Category, &t.Concept, &t.DueDay, &t.DefaultAmount, &t.Active); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) SaveFixedTemplate(t *FixedTemplate) error {
+	if t.Concept == "" || t.DueDay < 1 || t.DueDay > 31 {
+		return ErrInvalid
+	}
+	if t.ID == 0 {
+		res, err := s.DB.Exec(`INSERT INTO fixed_templates(category,concept,due_day,default_amount,active,sort_order)
+			VALUES(?,?,?,?,?,(SELECT COALESCE(MAX(sort_order),0)+1 FROM fixed_templates))`,
+			t.Category, t.Concept, t.DueDay, t.DefaultAmount, t.Active)
+		if err != nil {
+			return err
+		}
+		t.ID, _ = res.LastInsertId()
+		return nil
+	}
+	return checkRows(s.DB.Exec(`UPDATE fixed_templates SET category=?,concept=?,due_day=?,default_amount=?,active=? WHERE id=?`,
+		t.Category, t.Concept, t.DueDay, t.DefaultAmount, t.Active, t.ID))
+}
+
+func (s *Store) DeleteFixedTemplate(id int64) error {
+	return checkRows(s.DB.Exec(`DELETE FROM fixed_templates WHERE id=?`, id))
+}
+
+func (s *Store) ListIncomeTemplates() ([]IncomeTemplate, error) {
+	rows, err := s.DB.Query(`SELECT id,source,default_amount,active FROM income_templates ORDER BY sort_order,id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []IncomeTemplate{}
+	for rows.Next() {
+		var t IncomeTemplate
+		if err := rows.Scan(&t.ID, &t.Source, &t.DefaultAmount, &t.Active); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) SaveIncomeTemplate(t *IncomeTemplate) error {
+	if t.Source == "" {
+		return ErrInvalid
+	}
+	if t.ID == 0 {
+		res, err := s.DB.Exec(`INSERT INTO income_templates(source,default_amount,active,sort_order)
+			VALUES(?,?,?,(SELECT COALESCE(MAX(sort_order),0)+1 FROM income_templates))`, t.Source, t.DefaultAmount, t.Active)
+		if err != nil {
+			return err
+		}
+		t.ID, _ = res.LastInsertId()
+		return nil
+	}
+	return checkRows(s.DB.Exec(`UPDATE income_templates SET source=?,default_amount=?,active=? WHERE id=?`,
+		t.Source, t.DefaultAmount, t.Active, t.ID))
+}
+
+func (s *Store) DeleteIncomeTemplate(id int64) error {
+	return checkRows(s.DB.Exec(`DELETE FROM income_templates WHERE id=?`, id))
+}
