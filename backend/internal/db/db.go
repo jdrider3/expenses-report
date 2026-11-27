@@ -26,9 +26,11 @@ func Open(path string) (*sql.DB, error) {
 	}
 	d.SetMaxOpenConns(1)
 	if _, err := d.Exec(schema); err != nil {
+		d.Close()
 		return nil, fmt.Errorf("schema: %w", err)
 	}
 	if err := Seed(d); err != nil {
+		d.Close()
 		return nil, fmt.Errorf("seed: %w", err)
 	}
 	return d, nil

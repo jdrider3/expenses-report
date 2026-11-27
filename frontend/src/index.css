@@ -1,0 +1,22 @@
+@import "tailwindcss";
+
+/* Material-style design tokens. Components use these via Tailwind utilities (bg-primary, text-ok, ...),
+   so a dark theme can later be added by remapping the values. */
+@theme {
+  --font-sans: "Roboto", system-ui, sans-serif;
+  --color-page: #eff0f8;
+  --color-primary: #3949ab;
+  --color-primary-container: #e8eaf6;
+  --color-ok: #2e7d32;
+  --color-ok-container: #e8f5e9;
+  --color-warn: #b26a00;
+  --color-warn-container: #fff4e0;
+  --color-muted: #5f6368;
+  --color-muted-container: #eceff1;
+  --color-neg: #c62828;
+}
+
+body {
+  @apply min-h-screen bg-page font-sans text-sm text-zinc-900 antialiased;
+  font-variant-numeric: tabular-nums;
+}

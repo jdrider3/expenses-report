@@ -2,25 +2,29 @@ import type { Summary } from '../api'
 import { formatCOP } from '../util'
 
 export default function SummaryBox({ s }: { s: Summary }) {
-  const rows: [string, number][] = [
+  const pills: [string, number][] = [
     ['Ingresos esperados', s.ingresosEsperados],
-    ['Ingresos recibidos', s.ingresosRecibidos],
     ['Gastos fijos', s.gastosFijos],
-    ['  de los cuales pagados', s.gastosPagados],
-    ['  de los cuales pendientes', s.gastosPendientes],
     ['Aporte fondo común', s.presupuestoFondo],
-    ['Saldo del mes (ingresos − gastos fijos − aporte fondo)', s.saldoMes],
   ]
   return (
-    <section>
-      <h2>Resumen del mes</h2>
-      <table border={1} cellPadding={4}>
-        <tbody>
-          {rows.map(([label, v]) => (
-            <tr key={label}><td style={{ whiteSpace: 'pre' }}>{label}</td><td align="right">{formatCOP(v)}</td></tr>
-          ))}
-        </tbody>
-      </table>
+    <section
+      aria-label="Resumen del mes"
+      className="mb-4 flex flex-col gap-4 rounded-3xl bg-gradient-to-br from-primary to-indigo-400 p-6 text-white lg:flex-row lg:items-center lg:justify-between"
+    >
+      <div>
+        <div className="text-sm text-white/80">Saldo del mes</div>
+        <div className={`text-4xl font-medium ${s.saldoMes < 0 ? 'text-red-200' : ''}`}>{formatCOP(s.saldoMes)}</div>
+        <div className="mt-1 text-xs text-white/80">ingresos − gastos fijos − aporte fondo</div>
+      </div>
+      <div className="flex flex-wrap gap-3">
+        {pills.map(([label, v]) => (
+          <div key={label} className="rounded-2xl bg-white/15 px-4 py-2">
+            <div className="text-xs text-white/80">{label}</div>
+            <div className="text-lg font-medium">{formatCOP(v)}</div>
+          </div>
+        ))}
+      </div>
     </section>
   )
 }

@@ -1,36 +1,43 @@
 import { useEffect, useState } from 'react'
 import { api, type FixedTemplate, type IncomeTemplate } from '../api'
 import { toInt } from '../util'
+import { Section, TableWrap, Th } from '../ui/Section'
+import { btn, cell, field, t } from '../ui/styles'
+import { useBusy } from '../ui/useBusy'
 
-function FixedRow({ t, onChange }: { t: FixedTemplate; onChange: () => void }) {
-  const [d, setD] = useState(t)
-  const dirty = JSON.stringify(d) !== JSON.stringify(t)
+const Active = ({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) => (
+  <input aria-label="Activo" type="checkbox" className="size-4 accent-primary" checked={value} onChange={(e) => onChange(e.target.checked)} />
+)
+
+function FixedRow({ tpl, onChange }: { tpl: FixedTemplate; onChange: () => void }) {
+  const [d, setD] = useState(tpl)
+  const dirty = JSON.stringify(d) !== JSON.stringify(tpl)
   return (
-    <tr>
-      <td><input value={d.category} onChange={(e) => setD({ ...d, category: e.target.value })} /></td>
-      <td><input value={d.concept} onChange={(e) => setD({ ...d, concept: e.target.value })} /></td>
-      <td><input type="number" min={1} max={31} value={d.dueDay} onChange={(e) => setD({ ...d, dueDay: toInt(e.target.value) })} /></td>
-      <td><input type="number" value={d.defaultAmount} onChange={(e) => setD({ ...d, defaultAmount: toInt(e.target.value) })} /></td>
-      <td><input type="checkbox" checked={d.active} onChange={(e) => setD({ ...d, active: e.target.checked })} /></td>
-      <td>
-        {dirty && <button onClick={async () => { await api.saveFixedTemplate(d); onChange() }}>Guardar</button>}{' '}
-        <button onClick={async () => { await api.deleteFixedTemplate(t.id); onChange() }}>Eliminar</button>
+    <tr className={t.tr}>
+      <td className={t.td}><input aria-label="Categoría" className={cell} value={d.category} onChange={(e) => setD({ ...d, category: e.target.value })} /></td>
+      <td className={t.td}><input aria-label="Concepto" className={cell} value={d.concept} onChange={(e) => setD({ ...d, concept: e.target.value })} /></td>
+      <td className={t.td}><input aria-label="Día" type="number" min={1} max={31} className={`${cell} w-16 text-right`} value={d.dueDay} onChange={(e) => setD({ ...d, dueDay: toInt(e.target.value) })} /></td>
+      <td className={t.td}><input aria-label="Monto" type="number" className={`${cell} text-right`} value={d.defaultAmount} onChange={(e) => setD({ ...d, defaultAmount: toInt(e.target.value) })} /></td>
+      <td className={`${t.td} text-center`}><Active value={d.active} onChange={(active) => setD({ ...d, active })} /></td>
+      <td className={`${t.td} whitespace-nowrap text-right`}>
+        {dirty && <button type="button" className={btn.tonal} onClick={async () => { await api.saveFixedTemplate(d); onChange() }}>Guardar</button>}{' '}
+        <button type="button" className={btn.danger} onClick={async () => { await api.deleteFixedTemplate(tpl.id); onChange() }}>Eliminar</button>
       </td>
     </tr>
   )
 }
 
-function IncomeRow({ t, onChange }: { t: IncomeTemplate; onChange: () => void }) {
-  const [d, setD] = useState(t)
-  const dirty = JSON.stringify(d) !== JSON.stringify(t)
+function IncomeRow({ tpl, onChange }: { tpl: IncomeTemplate; onChange: () => void }) {
+  const [d, setD] = useState(tpl)
+  const dirty = JSON.stringify(d) !== JSON.stringify(tpl)
   return (
-    <tr>
-      <td><input value={d.source} onChange={(e) => setD({ ...d, source: e.target.value })} /></td>
-      <td><input type="number" value={d.defaultAmount} onChange={(e) => setD({ ...d, defaultAmount: toInt(e.target.value) })} /></td>
-      <td><input type="checkbox" checked={d.active} onChange={(e) => setD({ ...d, active: e.target.checked })} /></td>
-      <td>
-        {dirty && <button onClick={async () => { await api.saveIncomeTemplate(d); onChange() }}>Guardar</button>}{' '}
-        <button onClick={async () => { await api.deleteIncomeTemplate(t.id); onChange() }}>Eliminar</button>
+    <tr className={t.tr}>
+      <td className={t.td}><input aria-label="Fuente" className={cell} value={d.source} onChange={(e) => setD({ ...d, source: e.target.value })} /></td>
+      <td className={t.td}><input aria-label="Monto" type="number" className={`${cell} text-right`} value={d.defaultAmount} onChange={(e) => setD({ ...d, defaultAmount: toInt(e.target.value) })} /></td>
+      <td className={`${t.td} text-center`}><Active value={d.active} onChange={(active) => setD({ ...d, active })} /></td>
+      <td className={`${t.td} whitespace-nowrap text-right`}>
+        {dirty && <button type="button" className={btn.tonal} onClick={async () => { await api.saveIncomeTemplate(d); onChange() }}>Guardar</button>}{' '}
+        <button type="button" className={btn.danger} onClick={async () => { await api.deleteIncomeTemplate(tpl.id); onChange() }}>Eliminar</button>
       </td>
     </tr>
   )
@@ -41,6 +48,8 @@ export default function TemplatesPage() {
   const [incomes, setIncomes] = useState<IncomeTemplate[]>([])
   const [nf, setNf] = useState({ category: '', concept: '', dueDay: 1, defaultAmount: 0, active: true })
   const [ni, setNi] = useState({ source: '', defaultAmount: 0, active: true })
+  const [busyF, runF] = useBusy()
+  const [busyI, runI] = useBusy()
 
   const load = () => {
     api.listFixedTemplates().then(setFixed)
@@ -49,35 +58,47 @@ export default function TemplatesPage() {
   useEffect(load, [])
 
   return (
-    <main>
-      <h1>Plantillas recurrentes</h1>
-      <p>Se copian a cada mes nuevo. Cambiarlas no modifica meses ya creados.</p>
+    <main className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
+      <div>
+        <h1 className="text-2xl font-medium">Gastos e ingresos recurrentes</h1>
+        <p className="mt-1 text-zinc-600">Se copian a cada mes nuevo. Cambiarlos no modifica meses ya creados.</p>
+      </div>
 
-      <h2>Gastos fijos</h2>
-      <table border={1} cellPadding={4}>
-        <thead><tr><th>Categoría</th><th>Concepto</th><th>Día</th><th>Monto</th><th>Activo</th><th></th></tr></thead>
-        <tbody>{fixed.map((t) => <FixedRow key={`${t.id}-${JSON.stringify(t)}`} t={t} onChange={load} />)}</tbody>
-      </table>
-      <form onSubmit={async (e) => { e.preventDefault(); await api.saveFixedTemplate(nf); setNf({ ...nf, concept: '' }); load() }}>
-        <b>Agregar:</b>{' '}
-        <input placeholder="Categoría" value={nf.category} onChange={(e) => setNf({ ...nf, category: e.target.value })} />{' '}
-        <input placeholder="Concepto" required value={nf.concept} onChange={(e) => setNf({ ...nf, concept: e.target.value })} />{' '}
-        <input type="number" min={1} max={31} value={nf.dueDay} onChange={(e) => setNf({ ...nf, dueDay: toInt(e.target.value) })} />{' '}
-        <input type="number" value={nf.defaultAmount} onChange={(e) => setNf({ ...nf, defaultAmount: toInt(e.target.value) })} />{' '}
-        <button type="submit">Agregar</button>
-      </form>
+      <Section title="Gastos fijos">
+        <TableWrap>
+          <table className={t.table}>
+            <thead><tr><Th>Categoría</Th><Th>Concepto</Th><Th right>Día</Th><Th right>Monto</Th><Th>Activo</Th><Th /></tr></thead>
+            <tbody>{fixed.map((tpl) => <FixedRow key={`${tpl.id}-${JSON.stringify(tpl)}`} tpl={tpl} onChange={load} />)}</tbody>
+          </table>
+        </TableWrap>
+        <form
+          className="flex flex-wrap items-center gap-2 px-4 py-3"
+          onSubmit={(e) => { e.preventDefault(); return runF(async () => { await api.saveFixedTemplate(nf); setNf({ ...nf, concept: '' }); load() }) }}
+        >
+          <input aria-label="Categoría" placeholder="Categoría" className={`${field} w-40`} value={nf.category} onChange={(e) => setNf({ ...nf, category: e.target.value })} />
+          <input aria-label="Concepto" placeholder="Concepto" required className={`${field} w-48`} value={nf.concept} onChange={(e) => setNf({ ...nf, concept: e.target.value })} />
+          <input aria-label="Día" type="number" min={1} max={31} className={`${field} w-20 text-right`} value={nf.dueDay} onChange={(e) => setNf({ ...nf, dueDay: toInt(e.target.value) })} />
+          <input aria-label="Monto" type="number" placeholder="Monto" className={`${field} w-36 text-right`} value={nf.defaultAmount} onChange={(e) => setNf({ ...nf, defaultAmount: toInt(e.target.value) })} />
+          <button type="submit" disabled={busyF} className={btn.filled}>Agregar gasto fijo</button>
+        </form>
+      </Section>
 
-      <h2>Fuentes de ingreso</h2>
-      <table border={1} cellPadding={4}>
-        <thead><tr><th>Fuente</th><th>Monto</th><th>Activo</th><th></th></tr></thead>
-        <tbody>{incomes.map((t) => <IncomeRow key={`${t.id}-${JSON.stringify(t)}`} t={t} onChange={load} />)}</tbody>
-      </table>
-      <form onSubmit={async (e) => { e.preventDefault(); await api.saveIncomeTemplate(ni); setNi({ ...ni, source: '' }); load() }}>
-        <b>Agregar:</b>{' '}
-        <input placeholder="Fuente" required value={ni.source} onChange={(e) => setNi({ ...ni, source: e.target.value })} />{' '}
-        <input type="number" value={ni.defaultAmount} onChange={(e) => setNi({ ...ni, defaultAmount: toInt(e.target.value) })} />{' '}
-        <button type="submit">Agregar</button>
-      </form>
+      <Section title="Fuentes de ingreso">
+        <TableWrap>
+          <table className={t.table}>
+            <thead><tr><Th>Fuente</Th><Th right>Monto</Th><Th>Activo</Th><Th /></tr></thead>
+            <tbody>{incomes.map((tpl) => <IncomeRow key={`${tpl.id}-${JSON.stringify(tpl)}`} tpl={tpl} onChange={load} />)}</tbody>
+          </table>
+        </TableWrap>
+        <form
+          className="flex flex-wrap items-center gap-2 px-4 py-3"
+          onSubmit={(e) => { e.preventDefault(); return runI(async () => { await api.saveIncomeTemplate(ni); setNi({ ...ni, source: '' }); load() }) }}
+        >
+          <input aria-label="Fuente" placeholder="Fuente" required className={`${field} w-48`} value={ni.source} onChange={(e) => setNi({ ...ni, source: e.target.value })} />
+          <input aria-label="Monto" type="number" placeholder="Monto" className={`${field} w-36 text-right`} value={ni.defaultAmount} onChange={(e) => setNi({ ...ni, defaultAmount: toInt(e.target.value) })} />
+          <button type="submit" disabled={busyI} className={btn.filled}>Agregar ingreso</button>
+        </form>
+      </Section>
     </main>
   )
 }
