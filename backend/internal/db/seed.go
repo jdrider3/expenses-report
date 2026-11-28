@@ -1,54 +1,91 @@
 package db
 
-import "database/sql"
+import (
+	"bytes"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+)
 
 type fixedSeed struct {
-	cat, concept string
-	day          int
-	amount       int
+	Category string `json:"category"`
+	Concept  string `json:"concept"`
+	DueDay   int    `json:"dueDay"`
+	Amount   int    `json:"amount"`
 }
 
+type incomeSeed struct {
+	Source string `json:"source"`
+	Amount int    `json:"amount"`
+}
+
+type seedData struct {
+	Fixed   []fixedSeed  `json:"fixed"`
+	Incomes []incomeSeed `json:"incomes"`
+}
+
+// Generic examples only. Real templates go in seed.json next to the database
+// (ignored by Git).
 var fixedSeeds = []fixedSeed{
-	{"Ahorro e Inversión", "Ahorro (cuenta separada)", 1, 0},
-	{"Aportes Personales (quincenal)", "Aporte JD - Quincena 1", 1, 1000000},
-	{"Aportes Personales (quincenal)", "Aporte Aleja - Quincena 1", 1, 1000000},
-	{"Vivienda", "Arriendo Cota", 3, 3573400},
-	{"Telecomunicaciones", "Claro Celular JD", 5, 79000},
-	{"Ahorro e Inversión", "Fondo Inversión", 5, 472500},
-	{"Telecomunicaciones", "Claro Celular Aleja", 8, 54000},
-	{"Telecomunicaciones", "Claro Hogar", 15, 117430},
-	{"Deudas y Financiación", "TC Banco Bogotá", 15, 450000},
-	{"Deudas y Financiación", "TC Av Villas", 15, 0},
-	{"Aportes Personales (quincenal)", "Aporte JD - Quincena 2", 15, 500000},
-	{"Aportes Personales (quincenal)", "Aporte Aleja - Quincena 2", 15, 800000},
-	{"Vivienda", "Administración Roble", 20, 433700},
-	{"Servicios Públicos", "Recibo Gas Cota", 20, 33580},
-	{"Servicios Públicos", "Recibo Luz Cota", 20, 92000},
-	{"Servicios Públicos", "Recibo Agua Cota", 20, 63000},
-	{"Salud", "Plan Complementario", 20, 720000},
-	{"Deudas y Financiación", "Cuota Apto", 20, 2442000},
+	{"Vivienda", "Arriendo", 5, 1000000},
+	{"Servicios Públicos", "Energía", 20, 100000},
+	{"Telecomunicaciones", "Internet", 15, 100000},
 }
 
-var incomeSeeds = []struct {
-	source string
-	amount int
-}{
-	{"Salario 1 - JD", 7000000},
-	{"Salario 2 - JD", 7000000},
-	{"Aleja", 0},
-	{"Arriendo (ingreso)", 2200000},
+var incomeSeeds = []incomeSeed{
+	{"Salario", 3000000},
 }
 
-// Seed inserts the recurring templates on first run only.
+// loadSeeds reads path, or returns the generic examples if it does not exist.
+func loadSeeds(path string) (seedData, error) {
+	def := seedData{Fixed: fixedSeeds, Incomes: incomeSeeds}
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return def, nil
+	}
+	if err != nil {
+		return seedData{}, err
+	}
+	// Windows editors may save a UTF-8 byte order mark.
+	dec := json.NewDecoder(bytes.NewReader(bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf"))))
+	dec.DisallowUnknownFields()
+	var data seedData
+	if err := dec.Decode(&data); err != nil {
+		return seedData{}, fmt.Errorf("%s: %w", path, err)
+	}
+	if len(data.Fixed) == 0 || len(data.Incomes) == 0 {
+		return seedData{}, fmt.Errorf("%s: fixed and incomes must not be empty", path)
+	}
+	for _, f := range data.Fixed {
+		if f.Concept == "" || f.DueDay < 1 || f.DueDay > 31 {
+			return seedData{}, fmt.Errorf("%s: invalid fixed template %q", path, f.Concept)
+		}
+	}
+	for _, i := range data.Incomes {
+		if i.Source == "" {
+			return seedData{}, fmt.Errorf("%s: income without source", path)
+		}
+	}
+	return data, nil
+}
+
+// Seed inserts the generic recurring templates on first run only.
 func Seed(d *sql.DB) error {
+	return seed(d, seedData{Fixed: fixedSeeds, Incomes: incomeSeeds})
+}
+
+func seed(d *sql.DB, data seedData) error {
 	var n int
 	if err := d.QueryRow(`SELECT COUNT(*) FROM fixed_templates`).Scan(&n); err != nil {
 		return err
 	}
 	if n == 0 {
-		for i, s := range fixedSeeds {
+		for i, s := range data.Fixed {
 			if _, err := d.Exec(`INSERT INTO fixed_templates(category,concept,due_day,default_amount,sort_order) VALUES(?,?,?,?,?)`,
-				s.cat, s.concept, s.day, s.amount, i); err != nil {
+				s.Category, s.Concept, s.DueDay, s.Amount, i); err != nil {
 				return err
 			}
 		}
@@ -57,9 +94,9 @@ func Seed(d *sql.DB) error {
 		return err
 	}
 	if n == 0 {
-		for i, s := range incomeSeeds {
+		for i, s := range data.Incomes {
 			if _, err := d.Exec(`INSERT INTO income_templates(source,default_amount,sort_order) VALUES(?,?,?)`,
-				s.source, s.amount, i); err != nil {
+				s.Source, s.Amount, i); err != nil {
 				return err
 			}
 		}

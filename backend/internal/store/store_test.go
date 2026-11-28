@@ -20,7 +20,15 @@ func TestCreateMonthFromTemplates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(m.Fixed) != 18 || len(m.Incomes) != 4 || len(m.Contributions) != 2 {
+	fts, err := s.ListFixedTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	its, err := s.ListIncomeTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fts) == 0 || len(its) == 0 || len(m.Fixed) != len(fts) || len(m.Incomes) != len(its) || len(m.Contributions) != 2 {
 		t.Fatalf("counts: %d %d %d", len(m.Fixed), len(m.Incomes), len(m.Contributions))
 	}
 	for _, f := range m.Fixed {
@@ -33,7 +41,7 @@ func TestCreateMonthFromTemplates(t *testing.T) {
 	}
 
 	// copy previous: edit an amount in Feb, then March should inherit it.
-	f := m.Fixed[3]
+	f := m.Fixed[len(m.Fixed)-1]
 	f.Amount = 999
 	if err := s.SaveFixed(&f); err != nil {
 		t.Fatal(err)

@@ -30,6 +30,11 @@ func do(t *testing.T, h http.Handler, method, path, body string) *httptest.Respo
 	} else {
 		r = httptest.NewRequest(method, path, strings.NewReader(body))
 	}
+	// Behave like the real client: guard rejects other hosts and non-JSON writes.
+	r.Host = "127.0.0.1:8080"
+	if body != "" {
+		r.Header.Set("Content-Type", "application/json")
+	}
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
 	return w

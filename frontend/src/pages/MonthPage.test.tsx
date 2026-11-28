@@ -41,8 +41,8 @@ describe('MonthPage', () => {
   it('passes the month data down to the tables', async () => {
     vi.mocked(api.getMonth).mockResolvedValue(monthDetail())
     setup()
-    expect(await screen.findByText('Arriendo Cota')).toBeInTheDocument()
-    expect(screen.getByText('Salario 1 - JD')).toBeInTheDocument()
+    expect(await screen.findByText('Arriendo')).toBeInTheDocument()
+    expect(screen.getByText('Salario 1')).toBeInTheDocument()
     expect(screen.getByText('Mercado')).toBeInTheDocument()
     expect(screen.getByText('Aporte Quincena 2')).toBeInTheDocument()
   })

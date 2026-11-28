@@ -12,8 +12,8 @@ vi.mock('../api', () => ({
   },
 }))
 
-const FIXED: FixedTemplate[] = [{ id: 1, category: 'Vivienda', concept: 'Arriendo Cota', dueDay: 3, defaultAmount: 3_573_400, active: true }]
-const INCOMES: IncomeTemplate[] = [{ id: 7, source: 'Salario 1 - JD', defaultAmount: 7_000_000, active: true }]
+const FIXED: FixedTemplate[] = [{ id: 1, category: 'Vivienda', concept: 'Arriendo', dueDay: 3, defaultAmount: 1_500_000, active: true }]
+const INCOMES: IncomeTemplate[] = [{ id: 7, source: 'Salario 1', defaultAmount: 4_000_000, active: true }]
 
 const rowWith = (text: string) => screen.getByDisplayValue(text).closest('tr') as HTMLElement
 const formOf = (button: string) => screen.getByRole('button', { name: button }).closest('form') as HTMLFormElement
@@ -32,16 +32,16 @@ describe('TemplatesPage', () => {
     render(<TemplatesPage />)
     expect(screen.getByRole('heading', { level: 1, name: 'Gastos e ingresos recurrentes' })).toBeInTheDocument()
     expect(screen.getByText(/Se copian a cada mes nuevo/)).toBeInTheDocument()
-    await screen.findByDisplayValue('Arriendo Cota')
+    await screen.findByDisplayValue('Arriendo')
   })
 
   it('lists fixed and income plantillas', async () => {
     render(<TemplatesPage />)
-    const fixed = within(await screen.findByDisplayValue('Arriendo Cota').then((e) => e.closest('tr') as HTMLElement))
+    const fixed = within(await screen.findByDisplayValue('Arriendo').then((e) => e.closest('tr') as HTMLElement))
     expect(fixed.getByLabelText('Día')).toHaveValue(3)
-    expect(fixed.getByLabelText('Monto')).toHaveValue(3_573_400)
+    expect(fixed.getByLabelText('Monto')).toHaveValue(1_500_000)
     expect(fixed.getByLabelText('Activo')).toBeChecked()
-    expect(within(rowWith('Salario 1 - JD')).getByLabelText('Monto')).toHaveValue(7_000_000)
+    expect(within(rowWith('Salario 1')).getByLabelText('Monto')).toHaveValue(4_000_000)
     expect(api.listFixedTemplates).toHaveBeenCalledTimes(1)
     expect(api.listIncomeTemplates).toHaveBeenCalledTimes(1)
   })
@@ -49,8 +49,8 @@ describe('TemplatesPage', () => {
   describe('fixed rows', () => {
     it('saves an edited plantilla and reloads', async () => {
       render(<TemplatesPage />)
-      await screen.findByDisplayValue('Arriendo Cota')
-      const row = within(rowWith('Arriendo Cota'))
+      await screen.findByDisplayValue('Arriendo')
+      const row = within(rowWith('Arriendo'))
       expect(row.queryByRole('button', { name: 'Guardar' })).not.toBeInTheDocument()
 
       fireEvent.change(row.getByLabelText('Monto'), { target: { value: '3600000' } })
@@ -62,8 +62,8 @@ describe('TemplatesPage', () => {
 
     it('can deactivate a plantilla', async () => {
       render(<TemplatesPage />)
-      await screen.findByDisplayValue('Arriendo Cota')
-      const row = within(rowWith('Arriendo Cota'))
+      await screen.findByDisplayValue('Arriendo')
+      const row = within(rowWith('Arriendo'))
       await userEvent.click(row.getByLabelText('Activo'))
       await userEvent.click(row.getByRole('button', { name: 'Guardar' }))
       expect(api.saveFixedTemplate).toHaveBeenCalledWith({ ...FIXED[0], active: false })
@@ -71,14 +71,14 @@ describe('TemplatesPage', () => {
 
     it('deletes a plantilla', async () => {
       render(<TemplatesPage />)
-      await screen.findByDisplayValue('Arriendo Cota')
-      await userEvent.click(within(rowWith('Arriendo Cota')).getByRole('button', { name: 'Eliminar' }))
+      await screen.findByDisplayValue('Arriendo')
+      await userEvent.click(within(rowWith('Arriendo')).getByRole('button', { name: 'Eliminar' }))
       expect(api.deleteFixedTemplate).toHaveBeenCalledWith(1)
     })
 
     it('adds a plantilla and clears only the concept', async () => {
       render(<TemplatesPage />)
-      await screen.findByDisplayValue('Arriendo Cota')
+      await screen.findByDisplayValue('Arriendo')
       const f = within(formOf('Agregar gasto fijo'))
       fireEvent.change(f.getByLabelText('Categoría'), { target: { value: 'Salud' } })
       fireEvent.change(f.getByLabelText('Concepto'), { target: { value: 'Plan Complementario' } })
@@ -95,7 +95,7 @@ describe('TemplatesPage', () => {
 
     it('requires a concept', async () => {
       render(<TemplatesPage />)
-      await screen.findByDisplayValue('Arriendo Cota')
+      await screen.findByDisplayValue('Arriendo')
       await userEvent.click(screen.getByRole('button', { name: 'Agregar gasto fijo' }))
       expect(api.saveFixedTemplate).not.toHaveBeenCalled()
     })
@@ -104,8 +104,8 @@ describe('TemplatesPage', () => {
   describe('income rows', () => {
     it('saves an edited income source', async () => {
       render(<TemplatesPage />)
-      await screen.findByDisplayValue('Salario 1 - JD')
-      const row = within(rowWith('Salario 1 - JD'))
+      await screen.findByDisplayValue('Salario 1')
+      const row = within(rowWith('Salario 1'))
       fireEvent.change(row.getByLabelText('Monto'), { target: { value: '7500000' } })
       await userEvent.click(row.getByRole('button', { name: 'Guardar' }))
       expect(api.saveIncomeTemplate).toHaveBeenCalledWith({ ...INCOMES[0], defaultAmount: 7_500_000 })
@@ -113,14 +113,14 @@ describe('TemplatesPage', () => {
 
     it('deletes an income source', async () => {
       render(<TemplatesPage />)
-      await screen.findByDisplayValue('Salario 1 - JD')
-      await userEvent.click(within(rowWith('Salario 1 - JD')).getByRole('button', { name: 'Eliminar' }))
+      await screen.findByDisplayValue('Salario 1')
+      await userEvent.click(within(rowWith('Salario 1')).getByRole('button', { name: 'Eliminar' }))
       expect(api.deleteIncomeTemplate).toHaveBeenCalledWith(7)
     })
 
     it('adds an income source and clears the name', async () => {
       render(<TemplatesPage />)
-      await screen.findByDisplayValue('Salario 1 - JD')
+      await screen.findByDisplayValue('Salario 1')
       const f = within(formOf('Agregar ingreso'))
       fireEvent.change(f.getByLabelText('Fuente'), { target: { value: 'Bono' } })
       fireEvent.change(f.getByLabelText('Monto'), { target: { value: '500000' } })
