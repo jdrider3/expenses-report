@@ -7,6 +7,7 @@ import FixedExpensesTable from '../components/FixedExpensesTable'
 import IncomesTable from '../components/IncomesTable'
 import ContributionsCard from '../components/ContributionsCard'
 import OtherExpensesTable from '../components/OtherExpensesTable'
+import { PrototypeSwitcher } from '../prototype/variant'
 
 export default function MonthPage() {
   const id = Number(useParams().id)
@@ -34,9 +35,9 @@ export default function MonthPage() {
       <Link to="/" className="text-primary hover:underline">← Meses</Link>
       <h1 className="mt-1 mb-4 text-2xl font-medium">{monthLabel(d.month.year, d.month.month)}</h1>
       <SummaryBox s={d.summary} />
-      <div className="grid gap-4 lg:grid-cols-12">
+      <div className="grid gap-4 xl:grid-cols-12">
         <FixedExpensesTable
-          className="lg:col-span-7"
+          className="xl:col-span-7"
           monthId={id}
           year={d.month.year}
           month={d.month.month}
@@ -44,12 +45,13 @@ export default function MonthPage() {
           summary={d.summary}
           onChange={load}
         />
-        <div className="flex flex-col gap-4 lg:col-span-5">
+        <div className="flex flex-col gap-4 xl:col-span-5">
           <IncomesTable monthId={id} rows={d.incomes} summary={d.summary} onChange={load} />
           <ContributionsCard contributions={d.contributions} summary={d.summary} onChange={load} />
         </div>
-        <OtherExpensesTable className="lg:col-span-12" monthId={id} rows={d.variable} summary={d.summary} onChange={load} />
+        <OtherExpensesTable className="xl:col-span-12" monthId={id} rows={d.variable} summary={d.summary} onChange={load} />
       </div>
+      <PrototypeSwitcher />
     </main>
   )
 }

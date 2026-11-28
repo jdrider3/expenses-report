@@ -6,9 +6,9 @@ export const t = {
   title: 'text-base font-medium text-primary',
   chip: 'rounded-full bg-primary px-3 py-1 text-xs font-medium text-white',
   table: 'w-full border-separate border-spacing-y-1',
-  th: 'px-4 h-8 text-xs font-medium text-zinc-500',
+  th: 'px-3 h-8 text-xs font-medium text-zinc-500',
   tr: '[&>td]:bg-primary-container/40 hover:[&>td]:bg-primary-container [&>td:first-child]:rounded-l-full [&>td:last-child]:rounded-r-full',
-  td: 'px-4 h-10',
+  td: 'px-3 h-10',
   foot: 'font-medium [&>td]:border-t [&>td]:border-primary/30',
 }
 
