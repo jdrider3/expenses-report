@@ -3,3 +3,12 @@ frontend/node_modules
 frontend/dist
 frontend/coverage
 backend/coverage.out
+# Datos reales locales (base y semilla)
+backend/data/
+*.db
+*.db-*
+*.xlsx
+# Secretos
+.env
+.env.*
+*.env

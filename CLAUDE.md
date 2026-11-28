@@ -24,10 +24,10 @@ Frontend (run from `frontend/`):
 ## Architecture
 
 Backend layers (`backend/internal/`):
-- `db`: opens SQLite (pure-Go `modernc.org/sqlite`, no CGO), applies `schema.sql`, and runs `seed.go` to load initial templates on first run.
+- `db`: opens SQLite (pure-Go `modernc.org/sqlite`, no CGO), applies `schema.sql`, and runs `seed.go` to load initial templates on first run (generic examples, or the git-ignored `seed.json` next to the database; never commit real financial data).
 - `store`: all SQL and validation (`ErrInvalid` etc.). `api` maps these errors to HTTP statuses via `fail`.
 - `summary`: pure function `Calculate` for month totals, deliberately independent of the storage layer. Items with status `N/A` are ignored. Saldo del mes = expected income − fixed expenses − fund contributions.
-- `api`: Go 1.22+ `ServeMux` patterns (`"GET /api/months/{id}"`). Entity endpoints (fixed-expenses, incomes, variable-expenses, templates) are registered through the generic `crud` helper in `api.go`; add new simple entities there.
+- `api`: `guard` (in `guard.go`) rejects non-loopback hosts, unknown origins and non-JSON writes. Go 1.22+ `ServeMux` patterns (`"GET /api/months/{id}"`). Entity endpoints (fixed-expenses, incomes, variable-expenses, templates) are registered through the generic `crud` helper in `api.go`; add new simple entities there.
 
 Data model: **templates** (`fixed_templates`, `income_templates`) are the editable recurring definitions. Creating a month (`Store.CreateMonth`) copies the active templates into per-month rows (`fixed_expenses`, `incomes`), optionally copying amounts from the previous month. Each month also has two `fund_contributions` (quincena 1 and 2) and `variable_expenses` drawn against that fund. Amounts are integers. Statuses are CHECK-constrained in the schema (`Pendiente/Pagado/N/A` for expenses, `Pendiente/Recibido/N/A` for incomes), so changes need to be made in the schema, the store validation, and the frontend.
 
@@ -76,4 +76,4 @@ Every change must ship with unit tests, in both the backend and the frontend. A 
 
 ## Open question
 
-The README notes that "Aporte JD/Aleja" appear in both fixed expenses and the common fund in the original Excel, and it is unconfirmed whether they are double counted in the month balance.
+The README notes that personal contributions appear in both fixed expenses and the common fund in the original Excel, and it is unconfirmed whether they are double counted in the month balance.

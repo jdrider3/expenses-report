@@ -8,7 +8,7 @@ vi.mock('../api', () => ({ api: { saveFixed: vi.fn(), deleteFixed: vi.fn(), save
 
 describe('Gastos fijos: categories and compact columns', () => {
   const setup = (rows = [
-    fixed({ category: 'Vivienda', concept: 'Arriendo Cota' }),
+    fixed({ category: 'Vivienda', concept: 'Arriendo' }),
     fixed({ id: 2, category: 'Salud', concept: 'Plan Complementario' }),
     fixed({ id: 3, category: '', concept: 'Sin clasificar' }),
   ]) => render(<FixedExpensesTable monthId={1} year={2026} month={12} rows={rows} summary={summary()} onChange={() => {}} />)
@@ -21,7 +21,7 @@ describe('Gastos fijos: categories and compact columns', () => {
 
   it('shows each row with its category label and a colored icon badge', () => {
     setup()
-    const rent = screen.getByText('Arriendo Cota').closest('tr') as HTMLElement
+    const rent = screen.getByText('Arriendo').closest('tr') as HTMLElement
     expect(within(rent).getByText('Vivienda')).toBeInTheDocument()
     expect(rent.querySelector('span.rounded-full')).toHaveClass('bg-amber-100')
 
@@ -36,7 +36,7 @@ describe('Gastos fijos: categories and compact columns', () => {
 
   it('uses icon buttons for row actions', () => {
     setup([fixed()])
-    const row = screen.getByText('Arriendo Cota').closest('tr') as HTMLElement
+    const row = screen.getByText('Arriendo').closest('tr') as HTMLElement
     const button = within(row).getByRole('button', { name: 'Eliminar' })
     expect(button).toHaveAttribute('title', 'Eliminar')
     expect(button.textContent).toBe('')

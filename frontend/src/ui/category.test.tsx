@@ -45,8 +45,8 @@ describe('categoryStyle', () => {
 
 describe('ConceptCell', () => {
   it('shows the concept with its category underneath', () => {
-    render(<ConceptCell concept="Arriendo Cota" category="Vivienda" />)
-    expect(screen.getByText('Arriendo Cota')).toBeInTheDocument()
+    render(<ConceptCell concept="Arriendo" category="Vivienda" />)
+    expect(screen.getByText('Arriendo')).toBeInTheDocument()
     expect(screen.getByText('Vivienda')).toBeInTheDocument()
   })
 
@@ -56,7 +56,7 @@ describe('ConceptCell', () => {
   })
 
   it('renders a colored icon badge hidden from screen readers', () => {
-    const { container } = render(<ConceptCell concept="Arriendo Cota" category="Vivienda" />)
+    const { container } = render(<ConceptCell concept="Arriendo" category="Vivienda" />)
     const badge = container.querySelector('span.rounded-full') as HTMLElement
     expect(badge).toHaveClass('bg-amber-100')
     expect(badge.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')

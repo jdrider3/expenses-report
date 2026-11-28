@@ -2,7 +2,7 @@ import type { Contribution, FixedExpense, Income, MonthDetail, Summary, Variable
 
 export const summary = (over: Partial<Summary> = {}): Summary => ({
   ingresosEsperados: 16_200_000,
-  ingresosRecibidos: 7_000_000,
+  ingresosRecibidos: 4_000_000,
   gastosFijos: 9_000_000,
   gastosPagados: 3_000_000,
   gastosPendientes: 6_000_000,
@@ -14,12 +14,12 @@ export const summary = (over: Partial<Summary> = {}): Summary => ({
 })
 
 export const fixed = (over: Partial<FixedExpense> = {}): FixedExpense => ({
-  id: 1, monthId: 1, category: 'Vivienda', concept: 'Arriendo Cota',
-  dueDate: '2026-12-03', amount: 3_573_400, status: 'Pendiente', ...over,
+  id: 1, monthId: 1, category: 'Vivienda', concept: 'Arriendo',
+  dueDate: '2026-12-03', amount: 1_500_000, status: 'Pendiente', ...over,
 })
 
 export const income = (over: Partial<Income> = {}): Income => ({
-  id: 1, monthId: 1, source: 'Salario 1 - JD', amount: 7_000_000, status: 'Pendiente', ...over,
+  id: 1, monthId: 1, source: 'Salario 1', amount: 4_000_000, status: 'Pendiente', ...over,
 })
 
 export const contribution = (over: Partial<Contribution> = {}): Contribution => ({

@@ -23,7 +23,7 @@ beforeEach(() => {
 describe('IncomesTable', () => {
   it('lists incomes with amount and status', () => {
     setup()
-    expect(within(rowOf('Salario 1 - JD')).getByLabelText('Monto')).toHaveValue(moneyValue(7_000_000))
+    expect(within(rowOf('Salario 1')).getByLabelText('Monto')).toHaveValue(moneyValue(4_000_000))
     expect(within(rowOf('Arriendo (ingreso)')).getByLabelText('Estado')).toHaveValue('Recibido')
   })
 
@@ -31,12 +31,12 @@ describe('IncomesTable', () => {
     setup()
     const foot = screen.getByText('Total ingresos').closest('tr') as HTMLElement
     expect(foot).toHaveTextContent(formatCOP(16_200_000))
-    expect(foot).toHaveTextContent(`${formatCOP(7_000_000)} recibidos`)
+    expect(foot).toHaveTextContent(`${formatCOP(4_000_000)} recibidos`)
   })
 
   it('saves an edited amount through Guardar', async () => {
     setup()
-    const row = rowOf('Salario 1 - JD')
+    const row = rowOf('Salario 1')
     expect(within(row).queryByRole('button', { name: 'Guardar' })).not.toBeInTheDocument()
     fireEvent.change(within(row).getByLabelText('Monto'), { target: { value: '7500000' } })
     await userEvent.click(within(row).getByRole('button', { name: 'Guardar' }))
@@ -46,7 +46,7 @@ describe('IncomesTable', () => {
 
   it('keeps an unsaved amount edit when the status changes', async () => {
     setup()
-    const row = rowOf('Salario 1 - JD')
+    const row = rowOf('Salario 1')
     fireEvent.change(within(row).getByLabelText('Monto'), { target: { value: '7100000' } })
     await userEvent.selectOptions(within(row).getByLabelText('Estado'), 'Recibido')
     expect(api.saveIncome).toHaveBeenCalledWith(expect.objectContaining({ id: 1, amount: 7_100_000, status: 'Recibido' }))
