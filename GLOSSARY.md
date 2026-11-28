@@ -12,6 +12,10 @@ _Avoid_: Gastos puntuales, gastos variables, variable expenses
 A recurring fixed expense or income source whose default amount and due day are copied into every new month; editing one never changes existing months.
 _Avoid_: Template, gasto recurrente (as a noun)
 
+**Categoría**:
+A free-text label grouping expenses (Vivienda, Salud, Comida); each one is shown with a color and icon derived from its name.
+_Avoid_: Tipo, rubro
+
 **Fondo común**:
 The month's shared spending budget, funded by the two quincenal contributions; Otros gastos draw it down.
 _Avoid_: Fondo (alone), common fund

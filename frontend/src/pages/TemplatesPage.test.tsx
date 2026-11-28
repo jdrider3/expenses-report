@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, type FixedTemplate, type IncomeTemplate } from '../api'
+import { moneyValue } from '../test/format'
 import TemplatesPage from './TemplatesPage'
 
 vi.mock('../api', () => ({
@@ -39,9 +40,9 @@ describe('TemplatesPage', () => {
     render(<TemplatesPage />)
     const fixed = within(await screen.findByDisplayValue('Arriendo Cota').then((e) => e.closest('tr') as HTMLElement))
     expect(fixed.getByLabelText('Día')).toHaveValue(3)
-    expect(fixed.getByLabelText('Monto')).toHaveValue(3_573_400)
+    expect(fixed.getByLabelText('Monto')).toHaveValue(moneyValue(3_573_400))
     expect(fixed.getByLabelText('Activo')).toBeChecked()
-    expect(within(rowWith('Salario 1 - JD')).getByLabelText('Monto')).toHaveValue(7_000_000)
+    expect(within(rowWith('Salario 1 - JD')).getByLabelText('Monto')).toHaveValue(moneyValue(7_000_000))
     expect(api.listFixedTemplates).toHaveBeenCalledTimes(1)
     expect(api.listIncomeTemplates).toHaveBeenCalledTimes(1)
   })

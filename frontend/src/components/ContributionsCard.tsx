@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { api, type Contribution, type Summary } from '../api'
-import { formatCOP, toInt } from '../util'
+import { formatCOP } from '../util'
+import { PATHS, IconButton } from '../ui/icons'
+import { MoneyInput } from '../ui/MoneyInput'
 import { Section, TableWrap, Th } from '../ui/Section'
-import { btn, cell, t } from '../ui/styles'
+import { cell, t } from '../ui/styles'
 
 function Row({ c, onChange }: { c: Contribution; onChange: () => void }) {
   const [amount, setAmount] = useState(c.amount)
@@ -10,11 +12,11 @@ function Row({ c, onChange }: { c: Contribution; onChange: () => void }) {
     <tr className={t.tr}>
       <td className={t.td}>Aporte Quincena {c.quincena}</td>
       <td className={t.td}>
-        <input aria-label="Monto" type="number" className={`${cell} text-right`} value={amount} onChange={(e) => setAmount(toInt(e.target.value))} />
+        <MoneyInput aria-label="Monto" className={`${cell} w-32 text-right`} value={amount} onChange={setAmount} />
       </td>
       <td className={`${t.td} text-right`}>
         {amount !== c.amount && (
-          <button type="button" className={btn.tonal} onClick={async () => { await api.updateContribution(c.id, amount); onChange() }}>Guardar</button>
+          <IconButton label="Guardar" d={PATHS.check} tone="primary" onClick={async () => { await api.updateContribution(c.id, amount); onChange() }} />
         )}
       </td>
     </tr>
