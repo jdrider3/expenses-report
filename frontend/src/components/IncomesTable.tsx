@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { api, type Income, type IncomeStatus, type Summary } from '../api'
-import { formatCOP, toInt } from '../util'
+import { formatCOP } from '../util'
+import { PATHS, IconButton } from '../ui/icons'
+import { MoneyInput } from '../ui/MoneyInput'
 import { Section, TableWrap, Th } from '../ui/Section'
 import { StatusSelect } from '../ui/StatusSelect'
 import { btn, cell, field, t } from '../ui/styles'
@@ -18,14 +20,14 @@ function Row({ e, onChange }: { e: Income; onChange: () => void }) {
     <tr className={t.tr}>
       <td className={t.td}>{e.source}</td>
       <td className={t.td}>
-        <input aria-label="Monto" type="number" className={`${cell} text-right`} value={amount} onChange={(ev) => setAmount(toInt(ev.target.value))} />
+        <MoneyInput aria-label="Monto" className={`${cell} w-32 text-right`} value={amount} onChange={setAmount} />
       </td>
       <td className={t.td}>
         <StatusSelect value={e.status} options={STATUSES} onChange={(status) => save({ ...e, amount, status })} />
       </td>
       <td className={`${t.td} whitespace-nowrap text-right`}>
-        {amount !== e.amount && <button type="button" className={btn.tonal} onClick={() => save({ ...e, amount })}>Guardar</button>}{' '}
-        <button type="button" className={btn.danger} onClick={async () => { await api.deleteIncome(e.id); onChange() }}>Eliminar</button>
+        {amount !== e.amount && <IconButton label="Guardar" d={PATHS.check} tone="primary" onClick={() => save({ ...e, amount })} />}
+        <IconButton label="Eliminar" d={PATHS.trash} tone="danger" onClick={async () => { await api.deleteIncome(e.id); onChange() }} />
       </td>
     </tr>
   )
@@ -66,7 +68,7 @@ export default function IncomesTable({ monthId, rows, summary, onChange }:
       </TableWrap>
       <form onSubmit={add} className="flex flex-wrap items-center gap-2 px-4 py-3">
         <input aria-label="Fuente" placeholder="Fuente" required className={`${field} w-40`} value={source} onChange={(e) => setSource(e.target.value)} />
-        <input aria-label="Monto" type="number" placeholder="Monto" className={`${field} w-32 text-right`} value={amount} onChange={(e) => setAmount(toInt(e.target.value))} />
+        <MoneyInput aria-label="Monto" placeholder="Monto" className={`${field} w-40 text-right`} value={amount} onChange={setAmount} />
         <button type="submit" disabled={busy} className={btn.filled}>Agregar ingreso</button>
       </form>
     </Section>

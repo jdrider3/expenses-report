@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { api, type FixedExpense, type FixedStatus, type Summary } from '../api'
-import { formatCOP, toInt } from '../util'
+import { formatCOP } from '../util'
+import { ConceptCell } from '../ui/category'
+import { PATHS, IconButton } from '../ui/icons'
+import { MoneyInput } from '../ui/MoneyInput'
 import { Section, TableWrap, Th } from '../ui/Section'
 import { StatusSelect } from '../ui/StatusSelect'
 import { btn, cell, field, t } from '../ui/styles'
@@ -19,20 +22,19 @@ function Row({ e, onChange }: { e: FixedExpense; onChange: () => void }) {
 
   return (
     <tr className={t.tr}>
-      <td className={`${t.td} text-zinc-600`}>{e.category}</td>
-      <td className={t.td}>{e.concept}</td>
+      <td className={t.td}><ConceptCell concept={e.concept} category={e.category} /></td>
       <td className={t.td}>
-        <input aria-label="Fecha" type="date" className={cell} value={d.dueDate} onChange={(ev) => setD({ ...d, dueDate: ev.target.value })} />
+        <input aria-label="Fecha" type="date" className={`${cell} w-36`} value={d.dueDate} onChange={(ev) => setD({ ...d, dueDate: ev.target.value })} />
       </td>
       <td className={t.td}>
-        <input aria-label="Monto" type="number" className={`${cell} text-right`} value={d.amount} onChange={(ev) => setD({ ...d, amount: toInt(ev.target.value) })} />
+        <MoneyInput aria-label="Monto" className={`${cell} w-32 text-right`} value={d.amount} onChange={(amount) => setD({ ...d, amount })} />
       </td>
       <td className={t.td}>
         <StatusSelect value={e.status} options={STATUSES} onChange={(status) => save({ ...d, status })} />
       </td>
       <td className={`${t.td} whitespace-nowrap text-right`}>
-        {dirty && <button type="button" className={btn.tonal} onClick={() => save({ ...d, status: e.status })}>Guardar</button>}{' '}
-        <button type="button" className={btn.danger} onClick={async () => { await api.deleteFixed(e.id); onChange() }}>Eliminar</button>
+        {dirty && <IconButton label="Guardar" d={PATHS.check} tone="primary" onClick={() => save({ ...d, status: e.status })} />}
+        <IconButton label="Eliminar" d={PATHS.trash} tone="danger" onClick={async () => { await api.deleteFixed(e.id); onChange() }} />
       </td>
     </tr>
   )
@@ -58,14 +60,14 @@ export default function FixedExpensesTable({ monthId, year, month, rows, summary
       <TableWrap>
         <table className={t.table}>
           <thead>
-            <tr><Th>Categoría</Th><Th>Concepto</Th><Th>Fecha</Th><Th right>Monto</Th><Th>Estado</Th><Th /></tr>
+            <tr><Th>Concepto</Th><Th>Fecha</Th><Th right>Monto</Th><Th>Estado</Th><Th /></tr>
           </thead>
           <tbody>
             {rows.map((r) => <Row key={`${r.id}-${r.amount}-${r.dueDate}-${r.status}`} e={r} onChange={onChange} />)}
           </tbody>
           <tfoot>
             <tr className={t.foot}>
-              <td className={t.td} colSpan={3}>Total gastos</td>
+              <td className={t.td} colSpan={2}>Total gastos</td>
               <td className={`${t.td} text-right`}>{formatCOP(summary.gastosFijos)}</td>
               <td className={t.td} colSpan={2}>{formatCOP(summary.gastosPagados)} pagados</td>
             </tr>
@@ -76,7 +78,7 @@ export default function FixedExpensesTable({ monthId, year, month, rows, summary
         <input aria-label="Categoría" placeholder="Categoría" className={`${field} w-40`} value={n.category} onChange={(e) => setN({ ...n, category: e.target.value })} />
         <input aria-label="Concepto" placeholder="Concepto" required className={`${field} w-48`} value={n.concept} onChange={(e) => setN({ ...n, concept: e.target.value })} />
         <input aria-label="Fecha" type="date" required className={field} value={n.dueDate} onChange={(e) => setN({ ...n, dueDate: e.target.value })} />
-        <input aria-label="Monto" type="number" placeholder="Monto" className={`${field} w-36 text-right`} value={n.amount} onChange={(e) => setN({ ...n, amount: toInt(e.target.value) })} />
+        <MoneyInput aria-label="Monto" placeholder="Monto" className={`${field} w-40 text-right`} value={n.amount} onChange={(amount) => setN({ ...n, amount })} />
         <button type="submit" disabled={busy} className={btn.filled}>Agregar gasto</button>
       </form>
     </Section>

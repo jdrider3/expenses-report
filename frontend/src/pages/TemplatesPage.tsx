@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api, type FixedTemplate, type IncomeTemplate } from '../api'
 import { toInt } from '../util'
+import { PATHS, IconButton } from '../ui/icons'
+import { MoneyInput } from '../ui/MoneyInput'
 import { Section, TableWrap, Th } from '../ui/Section'
 import { btn, cell, field, t } from '../ui/styles'
 import { useBusy } from '../ui/useBusy'
@@ -17,11 +19,11 @@ function FixedRow({ tpl, onChange }: { tpl: FixedTemplate; onChange: () => void 
       <td className={t.td}><input aria-label="Categoría" className={cell} value={d.category} onChange={(e) => setD({ ...d, category: e.target.value })} /></td>
       <td className={t.td}><input aria-label="Concepto" className={cell} value={d.concept} onChange={(e) => setD({ ...d, concept: e.target.value })} /></td>
       <td className={t.td}><input aria-label="Día" type="number" min={1} max={31} className={`${cell} w-16 text-right`} value={d.dueDay} onChange={(e) => setD({ ...d, dueDay: toInt(e.target.value) })} /></td>
-      <td className={t.td}><input aria-label="Monto" type="number" className={`${cell} text-right`} value={d.defaultAmount} onChange={(e) => setD({ ...d, defaultAmount: toInt(e.target.value) })} /></td>
+      <td className={t.td}><MoneyInput aria-label="Monto" className={`${cell} w-32 text-right`} value={d.defaultAmount} onChange={(defaultAmount) => setD({ ...d, defaultAmount })} /></td>
       <td className={`${t.td} text-center`}><Active value={d.active} onChange={(active) => setD({ ...d, active })} /></td>
       <td className={`${t.td} whitespace-nowrap text-right`}>
-        {dirty && <button type="button" className={btn.tonal} onClick={async () => { await api.saveFixedTemplate(d); onChange() }}>Guardar</button>}{' '}
-        <button type="button" className={btn.danger} onClick={async () => { await api.deleteFixedTemplate(tpl.id); onChange() }}>Eliminar</button>
+        {dirty && <IconButton label="Guardar" d={PATHS.check} tone="primary" onClick={async () => { await api.saveFixedTemplate(d); onChange() }} />}
+        <IconButton label="Eliminar" d={PATHS.trash} tone="danger" onClick={async () => { await api.deleteFixedTemplate(tpl.id); onChange() }} />
       </td>
     </tr>
   )
@@ -33,11 +35,11 @@ function IncomeRow({ tpl, onChange }: { tpl: IncomeTemplate; onChange: () => voi
   return (
     <tr className={t.tr}>
       <td className={t.td}><input aria-label="Fuente" className={cell} value={d.source} onChange={(e) => setD({ ...d, source: e.target.value })} /></td>
-      <td className={t.td}><input aria-label="Monto" type="number" className={`${cell} text-right`} value={d.defaultAmount} onChange={(e) => setD({ ...d, defaultAmount: toInt(e.target.value) })} /></td>
+      <td className={t.td}><MoneyInput aria-label="Monto" className={`${cell} w-32 text-right`} value={d.defaultAmount} onChange={(defaultAmount) => setD({ ...d, defaultAmount })} /></td>
       <td className={`${t.td} text-center`}><Active value={d.active} onChange={(active) => setD({ ...d, active })} /></td>
       <td className={`${t.td} whitespace-nowrap text-right`}>
-        {dirty && <button type="button" className={btn.tonal} onClick={async () => { await api.saveIncomeTemplate(d); onChange() }}>Guardar</button>}{' '}
-        <button type="button" className={btn.danger} onClick={async () => { await api.deleteIncomeTemplate(tpl.id); onChange() }}>Eliminar</button>
+        {dirty && <IconButton label="Guardar" d={PATHS.check} tone="primary" onClick={async () => { await api.saveIncomeTemplate(d); onChange() }} />}
+        <IconButton label="Eliminar" d={PATHS.trash} tone="danger" onClick={async () => { await api.deleteIncomeTemplate(tpl.id); onChange() }} />
       </td>
     </tr>
   )
@@ -78,7 +80,7 @@ export default function TemplatesPage() {
           <input aria-label="Categoría" placeholder="Categoría" className={`${field} w-40`} value={nf.category} onChange={(e) => setNf({ ...nf, category: e.target.value })} />
           <input aria-label="Concepto" placeholder="Concepto" required className={`${field} w-48`} value={nf.concept} onChange={(e) => setNf({ ...nf, concept: e.target.value })} />
           <input aria-label="Día" type="number" min={1} max={31} className={`${field} w-20 text-right`} value={nf.dueDay} onChange={(e) => setNf({ ...nf, dueDay: toInt(e.target.value) })} />
-          <input aria-label="Monto" type="number" placeholder="Monto" className={`${field} w-36 text-right`} value={nf.defaultAmount} onChange={(e) => setNf({ ...nf, defaultAmount: toInt(e.target.value) })} />
+          <MoneyInput aria-label="Monto" placeholder="Monto" className={`${field} w-40 text-right`} value={nf.defaultAmount} onChange={(defaultAmount) => setNf({ ...nf, defaultAmount })} />
           <button type="submit" disabled={busyF} className={btn.filled}>Agregar gasto fijo</button>
         </form>
       </Section>
@@ -95,7 +97,7 @@ export default function TemplatesPage() {
           onSubmit={(e) => { e.preventDefault(); return runI(async () => { await api.saveIncomeTemplate(ni); setNi({ ...ni, source: '' }); load() }) }}
         >
           <input aria-label="Fuente" placeholder="Fuente" required className={`${field} w-48`} value={ni.source} onChange={(e) => setNi({ ...ni, source: e.target.value })} />
-          <input aria-label="Monto" type="number" placeholder="Monto" className={`${field} w-36 text-right`} value={ni.defaultAmount} onChange={(e) => setNi({ ...ni, defaultAmount: toInt(e.target.value) })} />
+          <MoneyInput aria-label="Monto" placeholder="Monto" className={`${field} w-40 text-right`} value={ni.defaultAmount} onChange={(defaultAmount) => setNi({ ...ni, defaultAmount })} />
           <button type="submit" disabled={busyI} className={btn.filled}>Agregar ingreso</button>
         </form>
       </Section>

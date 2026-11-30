@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api'
 import { fixed, summary } from '../test/fixtures'
-import { money as formatCOP } from '../test/format'
+import { money as formatCOP, moneyValue } from '../test/format'
 import FixedExpensesTable from './FixedExpensesTable'
 
 vi.mock('../api', () => ({ api: { saveFixed: vi.fn(), deleteFixed: vi.fn() } }))
@@ -24,7 +24,7 @@ beforeEach(() => {
 describe('FixedExpensesTable', () => {
   it('lists each expense with its status', () => {
     setup()
-    expect(within(rowOf('Arriendo')).getByLabelText('Monto')).toHaveValue(1_500_000)
+    expect(within(rowOf('Arriendo')).getByLabelText('Monto')).toHaveValue(moneyValue(1_500_000))
     expect(within(rowOf('Arriendo')).getByLabelText('Estado')).toHaveValue('Pendiente')
     expect(within(rowOf('Claro Hogar')).getByLabelText('Estado')).toHaveValue('Pagado')
   })

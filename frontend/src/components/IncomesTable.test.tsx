@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api'
 import { income, summary } from '../test/fixtures'
-import { money as formatCOP } from '../test/format'
+import { money as formatCOP, moneyValue } from '../test/format'
 import IncomesTable from './IncomesTable'
 
 vi.mock('../api', () => ({ api: { saveIncome: vi.fn(), deleteIncome: vi.fn() } }))
@@ -23,7 +23,7 @@ beforeEach(() => {
 describe('IncomesTable', () => {
   it('lists incomes with amount and status', () => {
     setup()
-    expect(within(rowOf('Salario 1')).getByLabelText('Monto')).toHaveValue(4_000_000)
+    expect(within(rowOf('Salario 1')).getByLabelText('Monto')).toHaveValue(moneyValue(4_000_000))
     expect(within(rowOf('Arriendo (ingreso)')).getByLabelText('Estado')).toHaveValue('Recibido')
   })
 
@@ -69,7 +69,7 @@ describe('IncomesTable', () => {
 
     expect(api.saveIncome).toHaveBeenCalledWith({ monthId: 1, source: 'Bono', amount: 500_000, status: 'Pendiente' })
     await waitFor(() => expect(f.getByLabelText('Fuente')).toHaveValue(''))
-    expect(f.getByLabelText('Monto')).toHaveValue(0)
+    expect(f.getByLabelText('Monto')).toHaveValue(moneyValue(0))
   })
 
   it('requires a source', async () => {
