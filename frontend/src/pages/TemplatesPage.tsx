@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, type FixedTemplate, type FundSettings, type IncomeTemplate, type SavingsSettings } from '../api'
 import { toInt } from '../util'
 import { FundFields } from '../components/FundFields'
+import { EntryDialog } from '../ui/EntryDialog'
 import { PATHS, IconButton } from '../ui/icons'
 import { MoneyInput } from '../ui/MoneyInput'
 import { Section, TableWrap, Th } from '../ui/Section'
@@ -49,10 +50,7 @@ function IncomeRow({ tpl, onChange }: { tpl: IncomeTemplate; onChange: () => voi
 export default function TemplatesPage() {
   const [fixed, setFixed] = useState<FixedTemplate[]>([])
   const [incomes, setIncomes] = useState<IncomeTemplate[]>([])
-  const [nf, setNf] = useState({ category: '', concept: '', dueDay: 1, defaultAmount: 0, active: true })
-  const [ni, setNi] = useState({ source: '', defaultAmount: 0, active: true })
-  const [busyF, runF] = useBusy()
-  const [busyI, runI] = useBusy()
+  const [adding, setAdding] = useState<'fixed' | 'income' | null>(null)
   const [fund, setFund] = useState<FundSettings | null>(null)
   const [fundError, setFundError] = useState('')
   const [busyFund, runFund] = useBusy()
@@ -133,16 +131,9 @@ export default function TemplatesPage() {
             <tbody>{fixed.map((tpl) => <FixedRow key={`${tpl.id}-${JSON.stringify(tpl)}`} tpl={tpl} onChange={load} />)}</tbody>
           </table>
         </TableWrap>
-        <form
-          className="flex flex-wrap items-center gap-2 px-4 py-3"
-          onSubmit={(e) => { e.preventDefault(); return runF(async () => { await api.saveFixedTemplate(nf); setNf({ ...nf, concept: '' }); load() }) }}
-        >
-          <input aria-label="Categoría" placeholder="Categoría" className={`${field} w-40`} value={nf.category} onChange={(e) => setNf({ ...nf, category: e.target.value })} />
-          <input aria-label="Concepto" placeholder="Concepto" required className={`${field} w-48`} value={nf.concept} onChange={(e) => setNf({ ...nf, concept: e.target.value })} />
-          <input aria-label="Día" type="number" min={1} max={31} className={`${field} w-20 text-right`} value={nf.dueDay} onChange={(e) => setNf({ ...nf, dueDay: toInt(e.target.value) })} />
-          <MoneyInput aria-label="Monto" placeholder="Monto" className={`${field} w-40 text-right`} value={nf.defaultAmount} onChange={(defaultAmount) => setNf({ ...nf, defaultAmount })} />
-          <button type="submit" disabled={busyF} className={btn.filled}>Agregar gasto fijo</button>
-        </form>
+        <div className="px-4 py-3">
+          <button type="button" className={btn.filled} onClick={() => setAdding('fixed')}>Agregar gasto fijo</button>
+        </div>
       </Section>
 
       <Section title="Fuentes de ingreso">
@@ -152,15 +143,30 @@ export default function TemplatesPage() {
             <tbody>{incomes.map((tpl) => <IncomeRow key={`${tpl.id}-${JSON.stringify(tpl)}`} tpl={tpl} onChange={load} />)}</tbody>
           </table>
         </TableWrap>
-        <form
-          className="flex flex-wrap items-center gap-2 px-4 py-3"
-          onSubmit={(e) => { e.preventDefault(); return runI(async () => { await api.saveIncomeTemplate(ni); setNi({ ...ni, source: '' }); load() }) }}
-        >
-          <input aria-label="Fuente" placeholder="Fuente" required className={`${field} w-48`} value={ni.source} onChange={(e) => setNi({ ...ni, source: e.target.value })} />
-          <MoneyInput aria-label="Monto" placeholder="Monto" className={`${field} w-40 text-right`} value={ni.defaultAmount} onChange={(defaultAmount) => setNi({ ...ni, defaultAmount })} />
-          <button type="submit" disabled={busyI} className={btn.filled}>Agregar ingreso</button>
-        </form>
+        <div className="px-4 py-3">
+          <button type="button" className={btn.filled} onClick={() => setAdding('income')}>Agregar ingreso</button>
+        </div>
       </Section>
+      {adding === 'fixed' && (
+        <EntryDialog
+          title="Nuevo gasto fijo" nameLabel="Concepto" withCategory withDueDay
+          onSubmit={async (v) => {
+            await api.saveFixedTemplate({ category: v.category, concept: v.name, dueDay: v.dueDay ?? 1, defaultAmount: v.amount, active: true })
+            load()
+          }}
+          onClose={() => setAdding(null)}
+        />
+      )}
+      {adding === 'income' && (
+        <EntryDialog
+          title="Nueva fuente de ingreso" nameLabel="Fuente"
+          onSubmit={async (v) => {
+            await api.saveIncomeTemplate({ source: v.name, defaultAmount: v.amount, active: true })
+            load()
+          }}
+          onClose={() => setAdding(null)}
+        />
+      )}
     </main>
   )
 }
