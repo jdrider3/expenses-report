@@ -104,6 +104,20 @@ describe('MonthsPage', () => {
       expect(api.createMonth).toHaveBeenCalledWith(expect.any(Number), expect.any(Number), true, expect.anything(), 750_000)
     })
 
+    it('keeps what the user typed when the plantilla loads late', async () => {
+      let load!: (s: { defaultBase: number; goal: number }) => void
+      vi.mocked(api.getSavingsSettings).mockReturnValue(new Promise((r) => { load = r }))
+      vi.mocked(api.createMonth).mockResolvedValue(monthDetail())
+      setup()
+      fireEvent.change(await screen.findByLabelText('Ahorro inicial'), { target: { value: '750000' } })
+      load({ defaultBase: 500_000, goal: 0 })
+      await waitFor(() => expect(api.getSavingsSettings).toHaveBeenCalled())
+      await new Promise((r) => setTimeout(r, 0))
+      expect(screen.getByLabelText('Ahorro inicial')).toHaveValue(moneyValue(750_000))
+      await userEvent.click(screen.getByRole('button', { name: 'Crear' }))
+      expect(api.createMonth).toHaveBeenCalledWith(expect.any(Number), expect.any(Number), true, expect.anything(), 750_000)
+    })
+
     it('shows the error when the savings plantilla cannot be loaded', async () => {
       vi.mocked(api.getSavingsSettings).mockRejectedValue(new Error('sin ahorro'))
       setup()

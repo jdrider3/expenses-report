@@ -585,7 +585,7 @@ func TestCreateMonthSavingsBase(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			id, err := s.CreateMonthWithSavings(2026, tt.month, false, FundSettings{}, tt.base)
+			id, err := s.CreateMonthWithSavings(context.Background(), 2026, tt.month, false, FundSettings{}, tt.base)
 			if !errors.Is(err, tt.err) {
 				t.Fatalf("err = %v, want %v", err, tt.err)
 			}
@@ -606,7 +606,7 @@ func TestCreateMonthSavingsBase(t *testing.T) {
 func TestSavingsBaseIsListedWithMonths(t *testing.T) {
 	s := newStore(t)
 	base := 42
-	if _, err := s.CreateMonthWithSavings(2026, 1, false, FundSettings{}, &base); err != nil {
+	if _, err := s.CreateMonthWithSavings(context.Background(), 2026, 1, false, FundSettings{}, &base); err != nil {
 		t.Fatal(err)
 	}
 	months, err := s.ListMonths()

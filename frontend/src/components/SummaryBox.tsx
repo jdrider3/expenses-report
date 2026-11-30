@@ -1,7 +1,7 @@
 import type { Summary } from '../api'
 import { formatCOP } from '../util'
 
-// ahorro: the month's savings (starting amount, plus what the close sent to Ahorro); goal 0 means no goal set.
+// ahorro: the month's savings (its starting amount, fixed at creation; never part of Saldo); goal 0 means no goal set.
 export default function SummaryBox({ s, ahorro, meta }: { s: Summary; ahorro: number; meta: number }) {
   const pills: [string, number][] = [
     ['Ingresos esperados', s.ingresosEsperados],

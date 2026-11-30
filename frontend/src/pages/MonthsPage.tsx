@@ -16,7 +16,10 @@ export default function MonthsPage() {
   const [month, setMonth] = useState(now.getMonth() + 1)
   const [copyPrevious, setCopyPrevious] = useState(true)
   const [fund, setFund] = useState<FundSettings>({ frequency: 'Quincenal', aporte1: 0, aporte2: 0 })
-  const [savingsBase, setSavingsBase] = useState(0)
+  // null until the user types: the plantilla default shows meanwhile, and a late load never overwrites typing.
+  const [savingsEdit, setSavingsEdit] = useState<number | null>(null)
+  const [savingsDefault, setSavingsDefault] = useState(0)
+  const savingsBase = savingsEdit ?? savingsDefault
   const [error, setError] = useState('')
   const [busy, run] = useBusy()
   const { ask, dialog } = useConfirm()
@@ -26,7 +29,7 @@ export default function MonthsPage() {
   // The plantilla holds the default budget for Otros gastos; the user can still adjust it per month.
   useEffect(() => { api.getFundSettings().then(setFund).catch((e) => setError(e.message)) }, [])
   // Same for the starting Ahorro of the month.
-  useEffect(() => { api.getSavingsSettings().then((s) => setSavingsBase(s.defaultBase)).catch((e) => setError(e.message)) }, [])
+  useEffect(() => { api.getSavingsSettings().then((s) => setSavingsDefault(s.defaultBase)).catch((e) => setError(e.message)) }, [])
 
   const create = (e: React.FormEvent) => {
     e.preventDefault()
@@ -73,7 +76,7 @@ export default function MonthsPage() {
               aria-label="Ahorro inicial"
               className={`${field} w-40 text-right text-sm text-zinc-900`}
               value={savingsBase}
-              onChange={setSavingsBase}
+              onChange={setSavingsEdit}
             />
           </div>
           <button type="submit" disabled={busy} className={btn.filled}>Crear</button>

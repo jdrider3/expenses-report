@@ -71,7 +71,7 @@ func (a *API) Handler() http.Handler {
 		if !decode(w, r, &in) {
 			return
 		}
-		id, err := a.S.CreateMonthWithSavings(in.Year, in.Month, in.CopyPrevious, in.FundSettings, in.SavingsBase)
+		id, err := a.S.CreateMonthWithSavings(r.Context(), in.Year, in.Month, in.CopyPrevious, in.FundSettings, in.SavingsBase)
 		if err != nil {
 			fail(w, err)
 			return
