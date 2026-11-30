@@ -16,6 +16,32 @@ describe('ContributionsCard', () => {
     expect(card).toHaveTextContent(formatCOP(3_300_000))
   })
 
+  it('is labelled Informativo and shows the available amount with a progress bar', () => {
+    render(<ContributionsCard contributions={contributions} summary={summary({ presupuestoFondo: 1000, disponibleFondo: 800 })} />)
+    expect(screen.getByText('Informativo')).toBeInTheDocument()
+    const bar = screen.getByRole('progressbar', { name: 'Presupuesto disponible' })
+    expect(bar).toHaveAttribute('aria-valuenow', '80')
+    expect(bar.firstElementChild).toHaveClass('bg-ok')
+    expect(screen.getByText(formatCOP(800))).toHaveClass('text-ok')
+  })
+
+  it.each([
+    [400, 40, 'bg-warn', 'text-warn'],
+    [50, 5, 'bg-neg', 'text-neg'],
+    [-200, 0, 'bg-neg', 'text-neg'],
+  ])('colors the bar by remaining budget: %i available', (disponible, percent, bar, text) => {
+    render(<ContributionsCard contributions={contributions} summary={summary({ presupuestoFondo: 1000, disponibleFondo: disponible })} />)
+    const progress = screen.getByRole('progressbar')
+    expect(progress).toHaveAttribute('aria-valuenow', String(percent))
+    expect(progress.firstElementChild).toHaveClass(bar)
+    expect(screen.getByText(formatCOP(disponible))).toHaveClass(text)
+  })
+
+  it('shows an empty bar and no color when there is no budget', () => {
+    render(<ContributionsCard contributions={[]} summary={summary({ presupuestoFondo: 0, disponibleFondo: 0 })} />)
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0')
+  })
+
   it('is information only: no inputs and no save buttons', () => {
     setup()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()

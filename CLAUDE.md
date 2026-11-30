@@ -28,7 +28,7 @@ Frontend (run from `frontend/`):
 Backend layers (`backend/internal/`):
 - `db`: opens SQLite (pure-Go `modernc.org/sqlite`, no CGO), applies `schema.sql`, and runs `seed.go` to load initial templates on first run (generic examples, or the git-ignored `seed.json` next to the database; never commit real financial data).
 - `store`: all SQL and validation (`ErrInvalid` etc.). `api` maps these errors to HTTP statuses via `fail`.
-- `summary`: pure function `Calculate` for month totals, deliberately independent of the storage layer. Items with status `N/A` are ignored. Saldo del mes = expected income − fixed expenses − fund contributions.
+- `summary`: pure function `Calculate` for month totals, deliberately independent of the storage layer. Items with status `N/A` are ignored. Saldo del mes = expected income − fixed expenses − Otros gastos actually spent (the fund contributions are an informational budget and do not enter the Saldo).
 - `api`: `guard` (in `guard.go`) rejects non-loopback hosts, unknown origins and non-JSON writes. Go 1.22+ `ServeMux` patterns (`"GET /api/months/{id}"`). Entity endpoints (fixed-expenses, incomes, variable-expenses, templates) are registered through the generic `crud` helper in `api.go`; add new simple entities there.
 
 Data model: **templates** (`fixed_templates`, `income_templates`) are the editable recurring definitions. Creating a month (`Store.CreateMonth`) copies the active templates into per-month rows (`fixed_expenses`, `incomes`), optionally copying amounts from the previous month. The budget for Otros gastos (Fondo común) has a plantilla, the single-row `fund_settings` (frequency Quincenal or Mensual plus default aportes, `GET/PUT /api/templates/fund`). Creating a month takes the frequency and aportes (`CreateMonth(..., FundSettings)`, `POST /api/months` fields `frequency`, `aporte1`, `aporte2`; the form prefills them from the plantilla) and stores one (Mensual) or two (Quincenal) `fund_contributions` that are never edited afterwards, so the card is read-only. Each month also has `variable_expenses` drawn against that fund. Amounts are integers. Statuses are CHECK-constrained in the schema (`Pendiente/Pagado/N/A` for expenses, `Pendiente/Recibido/N/A` for incomes), so changes need to be made in the schema, the store validation, and the frontend.
@@ -80,4 +80,4 @@ Every change must ship with unit tests, in both the backend and the frontend. A 
 
 ## Open question
 
-The README notes that personal contributions appear in both fixed expenses and the common fund in the original Excel, and it is unconfirmed whether they are double counted in the month balance.
+In the original Excel, personal contributions appear in both fixed expenses and the common fund. Since the fund budget no longer enters the month balance, a double count is only possible if a contribution is also entered as an Otros gasto; this is unconfirmed.

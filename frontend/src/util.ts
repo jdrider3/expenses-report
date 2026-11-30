@@ -16,3 +16,42 @@ export const toInt = (v: string) => {
   const n = parseInt(v, 10)
   return Number.isFinite(n) ? n : 0
 }
+
+// Otros gastos budget level, by the share of the budget still available.
+export type FundLevel = 'none' | 'ok' | 'warn' | 'neg' | 'over'
+
+export function fundLevel(available: number, budget: number): FundLevel {
+  if (budget <= 0) return available < 0 ? 'over' : 'none'
+  if (available <= 0) return 'over'
+  const share = available / budget
+  if (share > 0.5) return 'ok'
+  if (share >= 0.1) return 'warn'
+  return 'neg'
+}
+
+// Running available balance after each expense, in date order (ties by id).
+export function withRunningBalance<T extends { id: number; date: string; amount: number }>(rows: T[], budget: number) {
+  let left = budget
+  return [...rows]
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
+    .map((row) => {
+      left -= row.amount
+      return { row, available: left }
+    })
+}
+
+// Fraction of the month already elapsed at `now`: 0 for future months, 1 for past ones.
+export function monthElapsed(year: number, month: number, now: Date = new Date()): number {
+  const start = year * 12 + (month - 1)
+  const current = now.getFullYear() * 12 + now.getMonth()
+  if (current < start) return 0
+  if (current > start) return 1
+  return now.getDate() / new Date(year, month, 0).getDate()
+}
+
+// "ahead" when more than 10 points of the budget are spent beyond the share of the month elapsed.
+export function spendPace(spent: number, budget: number, elapsed: number) {
+  if (budget <= 0) return null
+  const spentShare = spent / budget
+  return { spentShare, elapsed, ahead: spentShare > elapsed + 0.1 }
+}

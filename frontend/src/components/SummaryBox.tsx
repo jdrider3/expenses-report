@@ -5,7 +5,7 @@ export default function SummaryBox({ s }: { s: Summary }) {
   const pills: [string, number][] = [
     ['Ingresos esperados', s.ingresosEsperados],
     ['Gastos fijos', s.gastosFijos],
-    ['Aporte fondo común', s.presupuestoFondo],
+    ['Otros gastos', s.gastadoFondo],
   ]
   return (
     <section
@@ -15,7 +15,7 @@ export default function SummaryBox({ s }: { s: Summary }) {
       <div>
         <div className="text-sm text-white/80">Saldo del mes</div>
         <div className={`text-4xl font-medium ${s.saldoMes < 0 ? 'text-red-200' : ''}`}>{formatCOP(s.saldoMes)}</div>
-        <div className="mt-1 text-xs text-white/80">ingresos − gastos fijos − aporte fondo</div>
+        <div className="mt-1 text-xs text-white/80">ingresos − gastos fijos − otros gastos</div>
       </div>
       <div className="flex flex-wrap gap-3">
         {pills.map(([label, v]) => (

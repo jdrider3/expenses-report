@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MONTH_NAMES, formatCOP, monthLabel, today, toInt } from './util'
+import { MONTH_NAMES, formatCOP, fundLevel, monthElapsed, monthLabel, spendPace, today, toInt, withRunningBalance } from './util'
 
 const plain = (s: string) => s.replace(/\s/g, ' ')
 
@@ -42,5 +42,66 @@ describe('toInt', () => {
 describe('today', () => {
   it('is an ISO date', () => {
     expect(today()).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+})
+
+describe('fundLevel', () => {
+  it.each([
+    [3_300_000, 3_300_000, 'ok'],
+    [1_651, 3_300, 'ok'],
+    [1_650, 3_300, 'warn'],
+    [330, 3_300, 'warn'],
+    [329, 3_300, 'neg'],
+    [1, 3_300, 'neg'],
+    [0, 3_300, 'over'],
+    [-50, 3_300, 'over'],
+    [0, 0, 'none'],
+    [-50, 0, 'over'],
+  ])('available %i of %i is %s', (available, budget, want) => {
+    expect(fundLevel(available, budget)).toBe(want)
+  })
+})
+
+describe('withRunningBalance', () => {
+  it('subtracts each expense in date order, breaking ties by id', () => {
+    const rows = [
+      { id: 3, date: '2026-12-10', amount: 100 },
+      { id: 2, date: '2026-12-02', amount: 300 },
+      { id: 1, date: '2026-12-02', amount: 50 },
+    ]
+    const got = withRunningBalance(rows, 1000)
+    expect(got.map((g) => [g.row.id, g.available])).toEqual([[1, 950], [2, 650], [3, 550]])
+  })
+
+  it('does not mutate its input and goes negative when overspent', () => {
+    const rows = [{ id: 1, date: '2026-12-01', amount: 500 }]
+    expect(withRunningBalance(rows, 200)[0].available).toBe(-300)
+    expect(rows).toEqual([{ id: 1, date: '2026-12-01', amount: 500 }])
+  })
+})
+
+describe('monthElapsed', () => {
+  const now = new Date(2026, 11, 15) // 15 December 2026
+  it('is 0 for a future month and 1 for a past one', () => {
+    expect(monthElapsed(2027, 1, now)).toBe(0)
+    expect(monthElapsed(2026, 11, now)).toBe(1)
+    expect(monthElapsed(2025, 12, now)).toBe(1)
+  })
+  it('is the share of days elapsed for the current month', () => {
+    expect(monthElapsed(2026, 12, now)).toBeCloseTo(15 / 31)
+  })
+  it('defaults to the real clock', () => {
+    expect(monthElapsed(1999, 1)).toBe(1)
+  })
+})
+
+describe('spendPace', () => {
+  it('has no pace without a budget', () => {
+    expect(spendPace(100, 0, 0.5)).toBeNull()
+  })
+  it('is ahead only when spending exceeds the elapsed share by more than 10 points', () => {
+    expect(spendPace(600, 1000, 0.4)?.ahead).toBe(true)
+    expect(spendPace(500, 1000, 0.4)?.ahead).toBe(false)
+    expect(spendPace(100, 1000, 0.4)).toMatchObject({ spentShare: 0.1, elapsed: 0.4, ahead: false })
   })
 })

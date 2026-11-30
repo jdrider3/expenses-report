@@ -43,5 +43,5 @@ go test ./...
 ## Notas
 - La primera vez se cargan plantillas de gastos fijos e ingresos (editables en **Plantillas**).
 - **Crear mes** copia las plantillas activas; opcionalmente copia los montos del mes anterior.
-- Saldo del mes = ingresos esperados − gastos fijos − aportes al fondo común. En el Excel los aportes personales aparecen
-  tanto en gastos fijos como en el fondo común; falta confirmar si se cuentan doble.
+- Saldo del mes = ingresos esperados − gastos fijos − otros gastos (lo realmente gastado). Los aportes al fondo común son
+  solo informativos: fijan el presupuesto de Otros gastos (con alertas de color según lo que queda) pero no entran al saldo.

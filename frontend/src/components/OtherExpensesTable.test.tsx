@@ -10,8 +10,9 @@ import OtherExpensesTable from './OtherExpensesTable'
 vi.mock('../api', () => ({ api: { saveVariable: vi.fn(), deleteVariable: vi.fn() } }))
 
 const onChange = vi.fn()
-const setup = (rows: VariableExpense[] = [variable(), variable({ id: 2, concept: 'Gasolina', category: 'Transporte', amount: 150_000 })]) =>
-  render(<OtherExpensesTable monthId={1} rows={rows} summary={summary()} onChange={onChange} />)
+const ROWS = [variable(), variable({ id: 2, concept: 'Gasolina', category: 'Transporte', amount: 150_000, date: '2026-12-07' })]
+const setup = (rows: VariableExpense[] = ROWS, s = summary(), year = 2026, month = 12) =>
+  render(<OtherExpensesTable monthId={1} year={year} month={month} rows={rows} summary={s} onChange={onChange} />)
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -38,6 +39,48 @@ describe('OtherExpensesTable', () => {
     expect(screen.getByText(/Gastado de/).closest('tr')).toHaveTextContent(`${formatCOP(3_300_000)}${formatCOP(500_000)}`)
     expect(screen.getByText('Disponible', { selector: 'td' }).closest('tr')).toHaveTextContent(formatCOP(2_800_000))
     expect(screen.getByRole('region', { name: 'Otros gastos' })).toHaveTextContent(`Disponible ${formatCOP(2_800_000)}`)
+  })
+
+  it('shows the running available balance after each expense, in date order', () => {
+    setup()
+    expect(screen.getByText('Mercado').closest('tr')).toHaveTextContent(formatCOP(3_050_000))
+    expect(screen.getByText('Gasolina').closest('tr')).toHaveTextContent(formatCOP(2_900_000))
+  })
+
+  it('colors the available figure green while more than half of the budget is left', () => {
+    setup()
+    expect(screen.getByText('Disponible', { selector: 'td' }).nextElementSibling).toHaveClass('text-ok')
+    expect(screen.queryByText('Excedido')).not.toBeInTheDocument()
+  })
+
+  it('turns amber below 50% and red below 10%, with a warning', () => {
+    const { unmount } = setup(ROWS, summary({ presupuestoFondo: 1000, gastadoFondo: 600, disponibleFondo: 400 }))
+    expect(screen.getByText('Disponible', { selector: 'td' }).nextElementSibling).toHaveClass('text-warn')
+    expect(screen.getByText('Queda menos de la mitad')).toBeInTheDocument()
+    unmount()
+    setup(ROWS, summary({ presupuestoFondo: 1000, gastadoFondo: 950, disponibleFondo: 50 }))
+    expect(screen.getByText('Disponible', { selector: 'td' }).nextElementSibling).toHaveClass('text-neg')
+    expect(screen.getByText('Queda menos del 10%')).toBeInTheDocument()
+  })
+
+  it('marks the fund as Excedido when expenses exceed the budget', () => {
+    setup(ROWS, summary({ presupuestoFondo: 100_000, gastadoFondo: 400_000, disponibleFondo: -300_000 }))
+    expect(screen.getByText('Excedido')).toHaveClass('text-neg')
+    expect(screen.getByRole('region', { name: 'Otros gastos' })).toHaveTextContent(/Excedido/)
+    expect(screen.getByText('Gasolina').closest('tr')).toHaveTextContent(formatCOP(-300_000))
+  })
+
+  it('warns about a high spending pace when the fund is used faster than the month passes', () => {
+    setup(ROWS, summary({ presupuestoFondo: 1000, gastadoFondo: 600, disponibleFondo: 400 }), 2099, 1)
+    expect(screen.getByText(/Ritmo de gasto alto: 60% del presupuesto gastado, 0% del mes transcurrido/)).toBeInTheDocument()
+  })
+
+  it('shows no pace warning for a past month or without a budget', () => {
+    const { unmount } = setup(ROWS, summary({ presupuestoFondo: 1000, gastadoFondo: 600, disponibleFondo: 400 }), 2000, 1)
+    expect(screen.queryByText(/Ritmo de gasto alto/)).not.toBeInTheDocument()
+    unmount()
+    setup([], summary({ presupuestoFondo: 0, gastadoFondo: 0, disponibleFondo: 0 }), 2099, 1)
+    expect(screen.queryByText(/Ritmo de gasto alto/)).not.toBeInTheDocument()
   })
 
   it('deletes a row', async () => {
