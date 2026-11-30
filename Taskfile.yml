@@ -1,0 +1,87 @@
+# https://taskfile.dev  (Windows: `winget install Task.Task`)
+# Run `task` to list all tasks. Run `task check` before committing.
+version: '3'
+
+tasks:
+  default:
+    cmds:
+      - task --list
+    silent: true
+
+  # --- Run locally ---
+  be-dev:
+    desc: Run the backend on 127.0.0.1:8080
+    dir: backend
+    cmds:
+      - go run ./cmd/server
+
+  fe-dev:
+    desc: Run the frontend dev server on http://localhost:5173
+    dir: frontend
+    cmds:
+      - npm install
+      - npm run dev
+
+  # --- Backend ---
+  be-test:
+    desc: Backend unit tests
+    dir: backend
+    cmds:
+      - go test ./...
+
+  be-cover:
+    desc: Backend tests with coverage (CI requires >= 80% total)
+    dir: backend
+    cmds:
+      - go test ./internal/... -coverprofile=coverage.out
+      - go tool cover -func=coverage.out
+
+  be-lint:
+    desc: Backend gofmt, go vet and golangci-lint
+    dir: backend
+    cmds:
+      - cmd: test -z "$(gofmt -l .)" || { echo "gofmt needed on:"; gofmt -l .; exit 1; }
+      - go vet ./...
+      - golangci-lint run ./...
+
+  # --- Frontend ---
+  fe-test:
+    desc: Frontend unit tests (Vitest)
+    dir: frontend
+    cmds:
+      - npm test
+
+  fe-cover:
+    desc: Frontend tests with coverage (CI requires >= 80%)
+    dir: frontend
+    cmds:
+      - npm run test:coverage
+
+  fe-lint:
+    desc: Frontend Biome lint
+    dir: frontend
+    cmds:
+      - npm run lint
+
+  fe-build:
+    desc: Frontend type-check and production build
+    dir: frontend
+    cmds:
+      - npm run build
+
+  # --- Both sides ---
+  test:
+    desc: Backend and frontend tests
+    deps: [be-test, fe-test]
+
+  lint:
+    desc: Backend and frontend lint
+    deps: [be-lint, fe-lint]
+
+  check:
+    desc: Everything CI runs (lint, build, tests with coverage); run before committing
+    cmds:
+      - task: lint
+      - task: fe-build
+      - task: be-cover
+      - task: fe-cover

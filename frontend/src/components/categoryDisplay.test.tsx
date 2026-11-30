@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event'
 import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { fixed, summary, variable } from '../test/fixtures'
@@ -42,9 +43,14 @@ describe('Gastos fijos: categories and compact columns', () => {
     expect(button.textContent).toBe('')
   })
 
-  it('still lets the user type a free-text category in the add form', () => {
+  // The inline free-text input was replaced by a predefined list in the add dialog (see EntryDialog.test.tsx).
+  it('offers predefined categories, plus "Otra…" for free text, in the add dialog', async () => {
     setup([])
-    expect(screen.getByLabelText('Categoría')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Agregar gasto' }))
+    const dlg = within(screen.getByRole('dialog', { name: 'Nuevo gasto fijo' }))
+    expect(dlg.getByRole('option', { name: 'Vivienda' })).toBeInTheDocument()
+    await userEvent.selectOptions(dlg.getByLabelText('Categoría'), 'Otra…')
+    expect(dlg.getByLabelText('Otra categoría')).toBeInTheDocument()
   })
 })
 

@@ -47,31 +47,41 @@ describe('OtherExpensesTable', () => {
     await waitFor(() => expect(onChange).toHaveBeenCalled())
   })
 
-  describe('add form', () => {
-    const form = () => screen.getByRole('button', { name: 'Agregar gasto' }).closest('form') as HTMLFormElement
-
-    it('defaults the date to today', () => {
+  describe('add dialog', () => {
+    const open = async () => {
       setup()
-      expect(within(form()).getByLabelText('Fecha')).toHaveValue(today())
+      await userEvent.click(screen.getByRole('button', { name: 'Agregar gasto' }))
+      return within(screen.getByRole('dialog', { name: 'Nuevo gasto' }))
+    }
+
+    it('has no inline form until the button is pressed', () => {
+      setup()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('Concepto')).not.toBeInTheDocument()
     })
 
-    it('creates an expense and clears the form', async () => {
-      setup()
-      const f = within(form())
-      fireEvent.change(f.getByLabelText('Fecha'), { target: { value: '2026-12-09' } })
-      fireEvent.change(f.getByLabelText('Concepto'), { target: { value: 'Cine' } })
-      fireEvent.change(f.getByLabelText('Categoría'), { target: { value: 'Ocio' } })
-      fireEvent.change(f.getByLabelText('Monto'), { target: { value: '60000' } })
-      await userEvent.click(f.getByRole('button', { name: 'Agregar gasto' }))
-
-      expect(api.saveVariable).toHaveBeenCalledWith({ monthId: 1, date: '2026-12-09', concept: 'Cine', category: 'Ocio', amount: 60_000 })
-      await waitFor(() => expect(f.getByLabelText('Concepto')).toHaveValue(''))
-      expect(onChange).toHaveBeenCalled()
+    it('opens a dialog that names the kind of expense, with the date set to today', async () => {
+      const dlg = await open()
+      expect(dlg.getByLabelText('Fecha')).toHaveValue(today())
     })
 
-    it('requires a concept', async () => {
-      setup()
-      await userEvent.click(within(form()).getByRole('button', { name: 'Agregar gasto' }))
+    it('creates an expense with a predefined category and refreshes', async () => {
+      const dlg = await open()
+      fireEvent.change(dlg.getByLabelText('Fecha'), { target: { value: '2026-12-09' } })
+      fireEvent.change(dlg.getByLabelText('Concepto'), { target: { value: 'Cine' } })
+      await userEvent.selectOptions(dlg.getByLabelText('Categoría'), 'Compras')
+      fireEvent.change(dlg.getByLabelText('Monto'), { target: { value: '60000' } })
+      await userEvent.click(dlg.getByRole('button', { name: 'Guardar' }))
+
+      expect(api.saveVariable).toHaveBeenCalledWith({ monthId: 1, date: '2026-12-09', concept: 'Cine', category: 'Compras', amount: 60_000 })
+      await waitFor(() => expect(onChange).toHaveBeenCalled())
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+
+    it('closes without saving on Cancelar', async () => {
+      const dlg = await open()
+      await userEvent.click(dlg.getByRole('button', { name: 'Cancelar' }))
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
       expect(api.saveVariable).not.toHaveBeenCalled()
     })
   })

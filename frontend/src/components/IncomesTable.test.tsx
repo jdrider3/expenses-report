@@ -59,22 +59,42 @@ describe('IncomesTable', () => {
     await waitFor(() => expect(onChange).toHaveBeenCalled())
   })
 
-  it('creates a Pendiente income and clears the form', async () => {
-    setup()
-    const form = screen.getByRole('button', { name: 'Agregar ingreso' }).closest('form') as HTMLFormElement
-    const f = within(form)
-    fireEvent.change(f.getByLabelText('Fuente'), { target: { value: 'Bono' } })
-    fireEvent.change(f.getByLabelText('Monto'), { target: { value: '500000' } })
-    await userEvent.click(f.getByRole('button', { name: 'Agregar ingreso' }))
+  describe('add dialog', () => {
+    const open = async () => {
+      setup()
+      await userEvent.click(screen.getByRole('button', { name: 'Agregar ingreso' }))
+      return within(screen.getByRole('dialog', { name: 'Nuevo ingreso' }))
+    }
 
-    expect(api.saveIncome).toHaveBeenCalledWith({ monthId: 1, source: 'Bono', amount: 500_000, status: 'Pendiente' })
-    await waitFor(() => expect(f.getByLabelText('Fuente')).toHaveValue(''))
-    expect(f.getByLabelText('Monto')).toHaveValue(moneyValue(0))
-  })
+    it('has no inline form until the button is pressed', () => {
+      setup()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('Fuente')).not.toBeInTheDocument()
+    })
 
-  it('requires a source', async () => {
-    setup()
-    await userEvent.click(screen.getByRole('button', { name: 'Agregar ingreso' }))
-    expect(api.saveIncome).not.toHaveBeenCalled()
+    it('opens a dialog that names the kind of income, without date or category', async () => {
+      const dlg = await open()
+      expect(dlg.getByLabelText('Fuente')).toBeInTheDocument()
+      expect(dlg.queryByLabelText('Fecha')).not.toBeInTheDocument()
+      expect(dlg.queryByLabelText('Categoría')).not.toBeInTheDocument()
+    })
+
+    it('creates a Pendiente income and refreshes', async () => {
+      const dlg = await open()
+      fireEvent.change(dlg.getByLabelText('Fuente'), { target: { value: 'Bono' } })
+      fireEvent.change(dlg.getByLabelText('Monto'), { target: { value: '500000' } })
+      await userEvent.click(dlg.getByRole('button', { name: 'Guardar' }))
+
+      expect(api.saveIncome).toHaveBeenCalledWith({ monthId: 1, source: 'Bono', amount: 500_000, status: 'Pendiente' })
+      await waitFor(() => expect(onChange).toHaveBeenCalled())
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+
+    it('closes without saving on Cancelar', async () => {
+      const dlg = await open()
+      await userEvent.click(dlg.getByRole('button', { name: 'Cancelar' }))
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(api.saveIncome).not.toHaveBeenCalled()
+    })
   })
 })
