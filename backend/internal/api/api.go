@@ -24,6 +24,8 @@ func fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no encontrado"})
+	case errors.Is(err, store.ErrConflict):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 	case errors.Is(err, store.ErrInvalid):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 	default:
@@ -85,6 +87,38 @@ func (a *API) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET /api/months/{id}", func(w http.ResponseWriter, r *http.Request) {
 		d, err := a.S.GetMonth(pathID(r))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, 200, d)
+	})
+	mux.HandleFunc("POST /api/months/{id}/close", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Destination string `json:"destination"`
+		}
+		if !decode(w, r, &in) {
+			return
+		}
+		id := pathID(r)
+		if err := a.S.CloseMonth(r.Context(), id, in.Destination); err != nil {
+			fail(w, err)
+			return
+		}
+		d, err := a.S.GetMonth(id)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, 200, d)
+	})
+	mux.HandleFunc("POST /api/months/{id}/reopen", func(w http.ResponseWriter, r *http.Request) {
+		id := pathID(r)
+		if err := a.S.ReopenMonth(r.Context(), id); err != nil {
+			fail(w, err)
+			return
+		}
+		d, err := a.S.GetMonth(id)
 		if err != nil {
 			fail(w, err)
 			return

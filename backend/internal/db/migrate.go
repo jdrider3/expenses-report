@@ -9,6 +9,12 @@ import (
 // (CREATE TABLE IF NOT EXISTS does not alter them). Each entry is applied once.
 var columnMigrations = []struct{ table, column, def string }{
 	{"months", "savings_base", "INTEGER NOT NULL DEFAULT 0"},
+	// Closing a month: when, where the Saldo went (Ahorro or Siguiente) and the stored report (JSON).
+	{"months", "closed_at", "TEXT"},
+	{"months", "close_destination", "TEXT"},
+	{"months", "close_snapshot", "TEXT"},
+	// Set on the "Saldo del mes anterior" income created by closing the month with that id.
+	{"incomes", "carry_from_month_id", "INTEGER"},
 }
 
 func hasColumn(d *sql.DB, table, column string) (bool, error) {

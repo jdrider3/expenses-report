@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -11,6 +12,9 @@ import (
 
 var ErrNotFound = errors.New("not found")
 var ErrInvalid = errors.New("invalid input")
+
+// ErrConflict means the request is valid but not allowed in the current state (for example, a closed month).
+var ErrConflict = errors.New("conflict")
 
 type Store struct{ DB *sql.DB }
 
@@ -52,7 +56,7 @@ func daysIn(year, month int) int {
 // ---------- Months ----------
 
 func (s *Store) ListMonths() ([]Month, error) {
-	rows, err := s.DB.Query(`SELECT id,year,month,savings_base FROM months ORDER BY year DESC, month DESC`)
+	rows, err := s.DB.Query(`SELECT id,year,month,savings_base,COALESCE(closed_at,'') FROM months ORDER BY year DESC, month DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +64,7 @@ func (s *Store) ListMonths() ([]Month, error) {
 	out := []Month{}
 	for rows.Next() {
 		var m Month
-		if err := rows.Scan(&m.ID, &m.Year, &m.Month, &m.SavingsBase); err != nil {
+		if err := rows.Scan(&m.ID, &m.Year, &m.Month, &m.SavingsBase, &m.ClosedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, m)
@@ -69,6 +73,9 @@ func (s *Store) ListMonths() ([]Month, error) {
 }
 
 func (s *Store) DeleteMonth(id int64) error {
+	if err := s.ensureOpen(id); err != nil {
+		return err
+	}
 	return checkRows(s.DB.Exec(`DELETE FROM months WHERE id=?`, id))
 }
 
@@ -188,6 +195,11 @@ func (s *Store) CreateMonthWithSavings(ctx context.Context, year, month int, cop
 		}
 	}
 
+	// Saldo carried over from a closed previous month.
+	if err := applyCarryTo(tx, id, year, month); err != nil {
+		return 0, err
+	}
+
 	// fund contributions
 	amounts := [2]int{fund.Aporte1, fund.Aporte2}
 	count := 2
@@ -204,11 +216,19 @@ func (s *Store) CreateMonthWithSavings(ctx context.Context, year, month int, cop
 
 func (s *Store) GetMonth(id int64) (*MonthDetail, error) {
 	d := &MonthDetail{Fixed: []FixedExpense{}, Incomes: []Income{}, Contributions: []Contribution{}, Variable: []VariableExpense{}}
-	if err := s.DB.QueryRow(`SELECT id,year,month,savings_base FROM months WHERE id=?`, id).Scan(&d.Month.ID, &d.Month.Year, &d.Month.Month, &d.Month.SavingsBase); err != nil {
+	var snapshot string
+	if err := s.DB.QueryRow(`SELECT id,year,month,savings_base,COALESCE(closed_at,''),COALESCE(close_snapshot,'') FROM months WHERE id=?`, id).
+		Scan(&d.Month.ID, &d.Month.Year, &d.Month.Month, &d.Month.SavingsBase, &d.Month.ClosedAt, &snapshot); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
+	}
+	if snapshot != "" {
+		d.Report = &CloseReport{}
+		if err := json.Unmarshal([]byte(snapshot), d.Report); err != nil {
+			return nil, fmt.Errorf("read close report: %w", err)
+		}
 	}
 	var sumFixed, sumInc []summary.Item
 	var sumContrib, sumVar []int
@@ -228,13 +248,13 @@ func (s *Store) GetMonth(id int64) (*MonthDetail, error) {
 	}
 	rows.Close()
 
-	rows, err = s.DB.Query(`SELECT id,month_id,source,amount,status FROM incomes WHERE month_id=? ORDER BY id`, id)
+	rows, err = s.DB.Query(`SELECT id,month_id,source,amount,status,carry_from_month_id IS NOT NULL FROM incomes WHERE month_id=? ORDER BY id`, id)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var e Income
-		if err := rows.Scan(&e.ID, &e.MonthID, &e.Source, &e.Amount, &e.Status); err != nil {
+		if err := rows.Scan(&e.ID, &e.MonthID, &e.Source, &e.Amount, &e.Status, &e.Carry); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -286,6 +306,9 @@ func (s *Store) SaveFixed(e *FixedExpense) error {
 	if e.Concept == "" || e.DueDate == "" || !inList(e.Status, "Pendiente", "Pagado", "N/A") {
 		return ErrInvalid
 	}
+	if err := s.ensureWritable("fixed_expenses", e.ID, e.MonthID); err != nil {
+		return err
+	}
 	if e.ID == 0 {
 		res, err := s.DB.Exec(`INSERT INTO fixed_expenses(month_id,category,concept,due_date,amount,status) VALUES(?,?,?,?,?,?)`,
 			e.MonthID, e.Category, e.Concept, e.DueDate, e.Amount, e.Status)
@@ -300,6 +323,9 @@ func (s *Store) SaveFixed(e *FixedExpense) error {
 }
 
 func (s *Store) DeleteFixed(id int64) error {
+	if err := s.ensureWritable("fixed_expenses", id, 0); err != nil {
+		return err
+	}
 	return checkRows(s.DB.Exec(`DELETE FROM fixed_expenses WHERE id=?`, id))
 }
 
@@ -308,6 +334,9 @@ func (s *Store) DeleteFixed(id int64) error {
 func (s *Store) SaveIncome(e *Income) error {
 	if e.Source == "" || !inList(e.Status, "Pendiente", "Recibido", "N/A") {
 		return ErrInvalid
+	}
+	if err := s.ensureWritable("incomes", e.ID, e.MonthID); err != nil {
+		return err
 	}
 	if e.ID == 0 {
 		res, err := s.DB.Exec(`INSERT INTO incomes(month_id,source,amount,status) VALUES(?,?,?,?)`, e.MonthID, e.Source, e.Amount, e.Status)
@@ -321,6 +350,9 @@ func (s *Store) SaveIncome(e *Income) error {
 }
 
 func (s *Store) DeleteIncome(id int64) error {
+	if err := s.ensureWritable("incomes", id, 0); err != nil {
+		return err
+	}
 	return checkRows(s.DB.Exec(`DELETE FROM incomes WHERE id=?`, id))
 }
 
@@ -329,6 +361,9 @@ func (s *Store) DeleteIncome(id int64) error {
 func (s *Store) SaveVariable(e *VariableExpense) error {
 	if e.Concept == "" || e.Date == "" {
 		return ErrInvalid
+	}
+	if err := s.ensureWritable("variable_expenses", e.ID, e.MonthID); err != nil {
+		return err
 	}
 	if e.ID == 0 {
 		res, err := s.DB.Exec(`INSERT INTO variable_expenses(month_id,date,concept,category,amount) VALUES(?,?,?,?,?)`,
@@ -344,6 +379,9 @@ func (s *Store) SaveVariable(e *VariableExpense) error {
 }
 
 func (s *Store) DeleteVariable(id int64) error {
+	if err := s.ensureWritable("variable_expenses", id, 0); err != nil {
+		return err
+	}
 	return checkRows(s.DB.Exec(`DELETE FROM variable_expenses WHERE id=?`, id))
 }
 
