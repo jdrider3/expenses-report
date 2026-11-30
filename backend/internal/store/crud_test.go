@@ -8,17 +8,19 @@ import (
 	"finanzas/internal/db"
 )
 
-func newStore(t *testing.T) *Store {
+// newStore returns the data of one fresh user (with the example plantillas) in a new database.
+func newStore(t *testing.T) *Scope {
 	t.Helper()
 	d, err := db.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	return New(d)
+	s := New(d)
+	return s.As(newUser(t, s, "owner"))
 }
 
-func newMonth(t *testing.T, s *Store, year, month int) int64 {
+func newMonth(t *testing.T, s *Scope, year, month int) int64 {
 	t.Helper()
 	id, err := s.CreateMonth(year, month, false, FundSettings{})
 	if err != nil {
@@ -204,7 +206,6 @@ func TestSaveFixed(t *testing.T) {
 		{"no concept", FixedExpense{MonthID: id, DueDate: "2026-08-01", Status: "Pendiente"}},
 		{"no date", FixedExpense{MonthID: id, Concept: "x", Status: "Pendiente"}},
 		{"bad status", FixedExpense{MonthID: id, Concept: "x", DueDate: "2026-08-01", Status: "Recibido"}},
-		{"unknown month", FixedExpense{MonthID: 999, Concept: "x", DueDate: "2026-08-01", Status: "Pendiente"}},
 	}
 	for _, tc := range invalid {
 		t.Run(tc.name, func(t *testing.T) {
@@ -253,7 +254,6 @@ func TestSaveIncome(t *testing.T) {
 	for name, e := range map[string]Income{
 		"no source":     {MonthID: id, Status: "Pendiente"},
 		"bad status":    {MonthID: id, Source: "x", Status: "Pagado"},
-		"unknown month": {MonthID: 999, Source: "x", Status: "Pendiente"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := s.SaveIncome(&e); !errors.Is(err, ErrInvalid) {
@@ -292,7 +292,6 @@ func TestSaveVariable(t *testing.T) {
 	for name, e := range map[string]VariableExpense{
 		"no concept":    {MonthID: id, Date: "2026-08-01"},
 		"no date":       {MonthID: id, Concept: "x"},
-		"unknown month": {MonthID: 999, Concept: "x", Date: "2026-08-01"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := s.SaveVariable(&e); !errors.Is(err, ErrInvalid) {

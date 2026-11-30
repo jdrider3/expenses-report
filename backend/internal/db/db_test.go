@@ -16,22 +16,15 @@ func count(t *testing.T, d *sql.DB, table string) int {
 	return n
 }
 
-func TestOpenInMemoryAppliesSchemaAndSeeds(t *testing.T) {
+func TestOpenAppliesTheSchemaWithoutAccountsOrData(t *testing.T) {
 	d, err := Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-
-	if got := count(t, d, "fixed_templates"); got != len(fixedSeeds) {
-		t.Errorf("fixed templates %d want %d", got, len(fixedSeeds))
-	}
-	if got := count(t, d, "income_templates"); got != len(incomeSeeds) {
-		t.Errorf("income templates %d want %d", got, len(incomeSeeds))
-	}
-	for _, table := range []string{"months", "fixed_expenses", "incomes", "fund_contributions", "variable_expenses"} {
+	for _, table := range []string{"users", "months", "fixed_templates", "income_templates", "fixed_expenses", "incomes", "fund_contributions", "variable_expenses", "fund_settings", "savings_settings"} {
 		if got := count(t, d, table); got != 0 {
-			t.Errorf("%s should start empty, has %d", table, got)
+			t.Errorf("%s should start empty (accounts and templates come from Bootstrap), has %d", table, got)
 		}
 	}
 }
@@ -48,40 +41,128 @@ func TestOpenEnforcesForeignKeys(t *testing.T) {
 	}
 }
 
-func TestSeedIsIdempotent(t *testing.T) {
+func TestBootstrapOnAFreshDatabaseSeedsTheOwnerOnly(t *testing.T) {
 	d, err := Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if err := Seed(d); err != nil {
+	if err := Bootstrap(d, cfg); err != nil {
 		t.Fatal(err)
 	}
+	if got := count(t, d, "users"); got != 2 {
+		t.Fatalf("users = %d, want admin and owner", got)
+	}
 	if got := count(t, d, "fixed_templates"); got != len(fixedSeeds) {
-		t.Errorf("seeding twice duplicated fixed templates: %d", got)
+		t.Errorf("fixed templates %d want %d", got, len(fixedSeeds))
 	}
 	if got := count(t, d, "income_templates"); got != len(incomeSeeds) {
-		t.Errorf("seeding twice duplicated income templates: %d", got)
+		t.Errorf("income templates %d want %d", got, len(incomeSeeds))
+	}
+	var n int
+	if err := d.QueryRow(`SELECT COUNT(*) FROM fixed_templates f JOIN users u ON u.id=f.user_id WHERE u.username='juan'`).Scan(&n); err != nil || n != len(fixedSeeds) {
+		t.Errorf("templates must belong to the owner, not the admin: %d, %v", n, err)
+	}
+	var email sql.NullString
+	if err := d.QueryRow(`SELECT email FROM users WHERE username='admin'`).Scan(&email); err != nil || email.Valid {
+		t.Errorf("the admin has no email: %+v, %v", email, err)
 	}
 }
 
-func TestSeedDoesNotOverwriteUserTemplates(t *testing.T) {
+func TestBootstrapIsANoOpOnceAccountsExist(t *testing.T) {
 	d, err := Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if _, err := d.Exec(`DELETE FROM fixed_templates`); err != nil {
+	for i := 0; i < 2; i++ {
+		if err := Bootstrap(d, cfg); err != nil {
+			t.Fatalf("run %d: %v", i, err)
+		}
+	}
+	if got := count(t, d, "users"); got != 2 {
+		t.Errorf("users = %d", got)
+	}
+	if got := count(t, d, "fixed_templates"); got != len(fixedSeeds) {
+		t.Errorf("running twice duplicated templates: %d", got)
+	}
+}
+
+func TestBootstrapNeedsBothAccountsOnFirstRun(t *testing.T) {
+	d, err := Open(":memory:")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Exec(`INSERT INTO fixed_templates(category,concept,due_day) VALUES('c','mine',1)`); err != nil {
+	defer d.Close()
+	for name, c := range map[string]BootstrapConfig{
+		"no admin password": {AdminUsername: "admin", OwnerUsername: "juan", OwnerHash: "h"},
+		"no owner":          {AdminUsername: "admin", AdminHash: "h"},
+	} {
+		if err := Bootstrap(d, c); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+	if got := count(t, d, "users"); got != 0 {
+		t.Errorf("a failed bootstrap must create nothing, users = %d", got)
+	}
+}
+
+func TestBootstrapUsesTheSeedFileWhenGiven(t *testing.T) {
+	d, err := Open(":memory:")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Seed(d); err != nil {
+	defer d.Close()
+	path := filepath.Join(t.TempDir(), "seed.json")
+	if err := os.WriteFile(path, []byte(validSeed), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := count(t, d, "fixed_templates"); got != 1 {
-		t.Fatalf("seed must only run on an empty table, got %d rows", got)
+	c := cfg
+	c.SeedPath = path
+	if err := Bootstrap(d, c); err != nil {
+		t.Fatal(err)
+	}
+	var concept string
+	if err := d.QueryRow(`SELECT concept FROM fixed_templates`).Scan(&concept); err != nil || concept != "mine" {
+		t.Errorf("seed file ignored: %q, %v", concept, err)
+	}
+	c.OwnerUsername, c.SeedPath = "other", filepath.Join(t.TempDir(), "missing.json")
+	if err := Bootstrap(d, c); err != nil { // already bootstrapped: nothing to read
+		t.Fatal(err)
+	}
+}
+
+func TestBootstrapRejectsAnInvalidSeedFile(t *testing.T) {
+	d, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	path := filepath.Join(t.TempDir(), "seed.json")
+	if err := os.WriteFile(path, []byte(`{`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := cfg
+	c.SeedPath = path
+	if err := Bootstrap(d, c); err == nil {
+		t.Fatal("expected an error for a malformed seed file")
+	}
+}
+
+func TestBootstrapReportsErrorsOnClosedDatabase(t *testing.T) {
+	d, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	if err := Bootstrap(d, cfg); err == nil {
+		t.Fatal("expected an error")
+	}
+}
+
+func TestSeedPathForSitsNextToTheDatabase(t *testing.T) {
+	if got, want := SeedPathFor(filepath.Join("data", "finanzas.db")), filepath.Join("data", "seed.json"); got != want {
+		t.Errorf("got %q want %q", got, want)
 	}
 }
 
@@ -91,7 +172,10 @@ func TestOpenCreatesParentDirAndPersists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Exec(`INSERT INTO months(year,month) VALUES(2026,1)`); err != nil {
+	if err := Bootstrap(d, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`INSERT INTO months(user_id,year,month) VALUES((SELECT id FROM users WHERE username='juan'),2026,1)`); err != nil {
 		t.Fatal(err)
 	}
 	d.Close()
@@ -107,8 +191,8 @@ func TestOpenCreatesParentDirAndPersists(t *testing.T) {
 	if got := count(t, d2, "months"); got != 1 {
 		t.Errorf("data not persisted: %d months", got)
 	}
-	if got := count(t, d2, "fixed_templates"); got != len(fixedSeeds) {
-		t.Errorf("reopening reseeded templates: %d", got)
+	if got := count(t, d2, "users"); got != 2 {
+		t.Errorf("accounts not persisted: %d", got)
 	}
 }
 
@@ -129,17 +213,6 @@ func TestOpenFailsOnUnusableDatabaseFile(t *testing.T) {
 	}
 	if _, err := Open(path); err == nil {
 		t.Fatal("expected an error for a corrupt database file")
-	}
-}
-
-func TestSeedReportsErrorsOnClosedDatabase(t *testing.T) {
-	d, err := Open(":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	d.Close()
-	if err := Seed(d); err == nil {
-		t.Fatal("expected an error")
 	}
 }
 
@@ -168,17 +241,6 @@ func TestOpenMigratesAnOldMonthsTableWithoutLosingData(t *testing.T) {
 			t.Fatalf("open %d: year %d base %d", i, year, base)
 		}
 		d.Close()
-	}
-}
-
-func TestOpenCreatesSavingsSettingsRow(t *testing.T) {
-	d, err := Open(":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer d.Close()
-	if got := count(t, d, "savings_settings"); got != 1 {
-		t.Fatalf("savings_settings rows = %d, want 1", got)
 	}
 }
 
