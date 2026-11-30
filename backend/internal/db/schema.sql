@@ -55,3 +55,13 @@ CREATE TABLE IF NOT EXISTS variable_expenses (
   category TEXT NOT NULL DEFAULT '',
   amount INTEGER NOT NULL DEFAULT 0
 );
+
+-- Default budget for Otros gastos, copied into each new month (a single row, id = 1).
+-- Quincenal: two contributions (aporte1, aporte2). Mensual: one contribution (aporte1).
+CREATE TABLE IF NOT EXISTS fund_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  frequency TEXT NOT NULL DEFAULT 'Quincenal' CHECK (frequency IN ('Quincenal','Mensual')),
+  aporte1 INTEGER NOT NULL DEFAULT 0,
+  aporte2 INTEGER NOT NULL DEFAULT 0
+);
+INSERT OR IGNORE INTO fund_settings(id) VALUES (1);

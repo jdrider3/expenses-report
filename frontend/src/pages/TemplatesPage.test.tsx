@@ -10,6 +10,7 @@ vi.mock('../api', () => ({
     listFixedTemplates: vi.fn(), listIncomeTemplates: vi.fn(),
     saveFixedTemplate: vi.fn(), deleteFixedTemplate: vi.fn(),
     saveIncomeTemplate: vi.fn(), deleteIncomeTemplate: vi.fn(),
+    getFundSettings: vi.fn(), saveFundSettings: vi.fn(),
   },
 }))
 
@@ -23,6 +24,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(api.listFixedTemplates).mockResolvedValue(FIXED)
   vi.mocked(api.listIncomeTemplates).mockResolvedValue(INCOMES)
+  vi.mocked(api.getFundSettings).mockResolvedValue({ frequency: 'Quincenal', aporte1: 1_650_000, aporte2: 1_500_000 })
+  vi.mocked(api.saveFundSettings).mockResolvedValue(undefined as never)
   for (const fn of [api.saveFixedTemplate, api.saveIncomeTemplate, api.deleteFixedTemplate, api.deleteIncomeTemplate]) {
     vi.mocked(fn).mockResolvedValue(undefined as never)
   }
@@ -129,6 +132,44 @@ describe('TemplatesPage', () => {
 
       expect(api.saveIncomeTemplate).toHaveBeenCalledWith({ source: 'Bono', defaultAmount: 500_000, active: true })
       await waitFor(() => expect(f.getByLabelText('Fuente')).toHaveValue(''))
+    })
+  })
+
+  describe('Presupuesto para Otros gastos', () => {
+    const section = async () => within(await screen.findByRole('region', { name: 'Presupuesto para Otros gastos' }))
+
+    it('shows the default frequency and aportes, and says what the budget is for', async () => {
+      render(<TemplatesPage />)
+      const sec = await section()
+      await waitFor(() => expect(sec.getByLabelText('Aporte quincena 1')).toHaveValue(moneyValue(1_650_000)))
+      expect(sec.getByLabelText('Frecuencia')).toHaveValue('Quincenal')
+      expect(sec.getByLabelText('Aporte quincena 2')).toHaveValue(moneyValue(1_500_000))
+      expect(sec.getByText(/presupuesto disponible para Otros gastos/i)).toBeInTheDocument()
+    })
+
+    it('asks for a single monthly aporte when the frequency is Mensual', async () => {
+      render(<TemplatesPage />)
+      const sec = await section()
+      await userEvent.selectOptions(await sec.findByLabelText('Frecuencia'), 'Mensual')
+      expect(sec.getByLabelText('Aporte mensual')).toBeInTheDocument()
+      expect(sec.queryByLabelText('Aporte quincena 2')).not.toBeInTheDocument()
+    })
+
+    it('saves the edited plantilla', async () => {
+      render(<TemplatesPage />)
+      const sec = await section()
+      await userEvent.selectOptions(await sec.findByLabelText('Frecuencia'), 'Mensual')
+      fireEvent.change(sec.getByLabelText('Aporte mensual'), { target: { value: '3000000' } })
+      await userEvent.click(sec.getByRole('button', { name: 'Guardar presupuesto' }))
+      expect(api.saveFundSettings).toHaveBeenCalledWith({ frequency: 'Mensual', aporte1: 3_000_000, aporte2: 1_500_000 })
+    })
+
+    it('shows an error when saving fails', async () => {
+      vi.mocked(api.saveFundSettings).mockRejectedValue(new Error('aportes inválidos'))
+      render(<TemplatesPage />)
+      const sec = await section()
+      await userEvent.click(await sec.findByRole('button', { name: 'Guardar presupuesto' }))
+      expect(await sec.findByRole('alert')).toHaveTextContent('aportes inválidos')
     })
   })
 })

@@ -33,6 +33,20 @@ type Contribution struct {
 	Amount   int   `json:"amount"`
 }
 
+// Fund frequencies: how the budget for Otros gastos is contributed.
+const (
+	Quincenal = "Quincenal" // two contributions per month
+	Mensual   = "Mensual"   // one contribution per month
+)
+
+// FundSettings is the budget for Otros gastos: the default stored in the plantilla and the
+// plan a month is created with. Aporte2 is only used when Frequency is Quincenal.
+type FundSettings struct {
+	Frequency string `json:"frequency"`
+	Aporte1   int    `json:"aporte1"`
+	Aporte2   int    `json:"aporte2"`
+}
+
 type VariableExpense struct {
 	ID       int64  `json:"id"`
 	MonthID  int64  `json:"monthId"`

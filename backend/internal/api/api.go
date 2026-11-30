@@ -63,14 +63,13 @@ func (a *API) Handler() http.Handler {
 			Year         int  `json:"year"`
 			Month        int  `json:"month"`
 			CopyPrevious bool `json:"copyPrevious"`
-			// Aportes quincenales: fixed for the month, set only here.
-			AporteQuincena1 int `json:"aporteQuincena1"`
-			AporteQuincena2 int `json:"aporteQuincena2"`
+			// Budget for Otros gastos: fixed for the month, set only here.
+			store.FundSettings
 		}
 		if !decode(w, r, &in) {
 			return
 		}
-		id, err := a.S.CreateMonth(in.Year, in.Month, in.CopyPrevious, [2]int{in.AporteQuincena1, in.AporteQuincena2})
+		id, err := a.S.CreateMonth(in.Year, in.Month, in.CopyPrevious, in.FundSettings)
 		if err != nil {
 			fail(w, err)
 			return
@@ -178,6 +177,31 @@ func (a *API) Handler() http.Handler {
 			return
 		}
 		writeJSON(w, 200, t)
+	})
+
+	mux.HandleFunc("GET /api/templates/fund", func(w http.ResponseWriter, r *http.Request) {
+		f, err := a.S.GetFundSettings(r.Context())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, 200, f)
+	})
+	mux.HandleFunc("PUT /api/templates/fund", func(w http.ResponseWriter, r *http.Request) {
+		var in store.FundSettings
+		if !decode(w, r, &in) {
+			return
+		}
+		if err := a.S.SaveFundSettings(r.Context(), in); err != nil {
+			fail(w, err)
+			return
+		}
+		f, err := a.S.GetFundSettings(r.Context())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, 200, f)
 	})
 
 	return guard(mux)

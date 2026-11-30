@@ -12,7 +12,7 @@ func TestCreateMonthFromTemplates(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := New(d)
-	id, err := s.CreateMonth(2026, 2, false, [2]int{})
+	id, err := s.CreateMonth(2026, 2, false, FundSettings{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestCreateMonthFromTemplates(t *testing.T) {
 			t.Fatalf("bad row %+v", f)
 		}
 	}
-	if _, err := s.CreateMonth(2026, 2, false, [2]int{}); err == nil {
+	if _, err := s.CreateMonth(2026, 2, false, FundSettings{}); err == nil {
 		t.Fatal("expected duplicate error")
 	}
 
@@ -46,7 +46,7 @@ func TestCreateMonthFromTemplates(t *testing.T) {
 	if err := s.SaveFixed(&f); err != nil {
 		t.Fatal(err)
 	}
-	id2, err := s.CreateMonth(2026, 3, true, [2]int{})
+	id2, err := s.CreateMonth(2026, 3, true, FundSettings{})
 	if err != nil {
 		t.Fatal(err)
 	}

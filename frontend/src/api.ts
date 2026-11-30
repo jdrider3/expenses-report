@@ -6,6 +6,9 @@ export interface FixedExpense { id: number; monthId: number; category: string; c
 export interface Income { id: number; monthId: number; source: string; amount: number; status: IncomeStatus }
 export interface Contribution { id: number; monthId: number; quincena: number; amount: number }
 export interface VariableExpense { id: number; monthId: number; date: string; concept: string; category: string; amount: number }
+// Budget for Otros gastos: Quincenal = two aportes, Mensual = one (aporte2 unused).
+export type FundFrequency = 'Quincenal' | 'Mensual'
+export interface FundSettings { frequency: FundFrequency; aporte1: number; aporte2: number }
 export interface FixedTemplate { id: number; category: string; concept: string; dueDay: number; defaultAmount: number; active: boolean }
 export interface IncomeTemplate { id: number; source: string; defaultAmount: number; active: boolean }
 export interface Summary {
@@ -39,11 +42,9 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
 
 export const api = {
   listMonths: () => req<Month[]>('GET', '/api/months'),
-  // aportes: the fixed Aportes quincenales (quincena 1 and 2), set only at creation.
-  createMonth: (year: number, month: number, copyPrevious: boolean, aportes: readonly [number, number]) =>
-    req<MonthDetail>('POST', '/api/months', {
-      year, month, copyPrevious, aporteQuincena1: aportes[0], aporteQuincena2: aportes[1],
-    }),
+  // fund: the budget for Otros gastos, fixed for the month and set only at creation.
+  createMonth: (year: number, month: number, copyPrevious: boolean, fund: FundSettings) =>
+    req<MonthDetail>('POST', '/api/months', { year, month, copyPrevious, ...fund }),
   getMonth: (id: number) => req<MonthDetail>('GET', `/api/months/${id}`),
   deleteMonth: (id: number) => req<void>('DELETE', `/api/months/${id}`),
 
@@ -60,6 +61,8 @@ export const api = {
   deleteVariable: (id: number) => req<void>('DELETE', `/api/variable-expenses/${id}`),
 
 
+  getFundSettings: () => req<FundSettings>('GET', '/api/templates/fund'),
+  saveFundSettings: (f: FundSettings) => req<FundSettings>('PUT', '/api/templates/fund', f),
   listFixedTemplates: () => req<FixedTemplate[]>('GET', '/api/templates/fixed'),
   saveFixedTemplate: (t: Omit<FixedTemplate, 'id'> & { id?: number }) =>
     t.id ? req('PUT', `/api/templates/fixed/${t.id}`, t) : req('POST', '/api/templates/fixed', t),

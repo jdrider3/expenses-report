@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { api, type Month } from '../api'
+import { api, type FundSettings, type Month } from '../api'
+import { FundFields } from '../components/FundFields'
 import { MONTH_NAMES, monthLabel } from '../util'
-import { MoneyInput } from '../ui/MoneyInput'
 import { btn, field } from '../ui/styles'
 import { useBusy } from '../ui/useBusy'
 import { useConfirm } from '../ui/useConfirm'
@@ -14,20 +14,22 @@ export default function MonthsPage() {
   const [year, setYear] = useState(now.getFullYear())
   const [month, setMonth] = useState(now.getMonth() + 1)
   const [copyPrevious, setCopyPrevious] = useState(true)
-  const [aportes, setAportes] = useState<[number, number]>([0, 0])
+  const [fund, setFund] = useState<FundSettings>({ frequency: 'Quincenal', aporte1: 0, aporte2: 0 })
   const [error, setError] = useState('')
   const [busy, run] = useBusy()
   const { ask, dialog } = useConfirm()
 
   const load = useCallback(() => api.listMonths().then(setMonths).catch((e) => setError(e.message)), [])
   useEffect(() => { load() }, [load])
+  // The plantilla holds the default budget for Otros gastos; the user can still adjust it per month.
+  useEffect(() => { api.getFundSettings().then(setFund).catch((e) => setError(e.message)) }, [])
 
   const create = (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
     return run(async () => {
       try {
-        const d = await api.createMonth(year, month, copyPrevious, aportes)
+        const d = await api.createMonth(year, month, copyPrevious, fund)
         nav(`/meses/${d.month.id}`)
       } catch (err) {
         setError((err as Error).message)
@@ -59,24 +61,13 @@ export default function MonthsPage() {
               {MONTH_NAMES.map((n, i) => <option key={n} value={i + 1}>{n}</option>)}
             </select>
           </label>
-          {([0, 1] as const).map((i) => (
-            <div key={i} className="flex flex-col gap-1 text-xs text-zinc-500">
-              <label htmlFor={`aporte-${i + 1}`}>Aporte quincena {i + 1}</label>
-              <MoneyInput
-                id={`aporte-${i + 1}`}
-                aria-label={`Aporte quincena ${i + 1}`}
-                className={`${field} w-40 text-right text-sm text-zinc-900`}
-                value={aportes[i]}
-                onChange={(v) => setAportes((a) => (i === 0 ? [v, a[1]] : [a[0], v]))}
-              />
-            </div>
-          ))}
+          <FundFields value={fund} onChange={setFund} />
           <button type="submit" disabled={busy} className={btn.filled}>Crear</button>
           <label className="flex basis-full items-start gap-2">
             <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={copyPrevious} onChange={(e) => setCopyPrevious(e.target.checked)} />
             <span>
               Copiar montos del mes anterior
-              <span className="block text-xs text-zinc-500">Si lo desmarcas, se usan los montos de las plantillas. Los aportes quincenales siempre son los que escribas aquí.</span>
+              <span className="block text-xs text-zinc-500">Si lo desmarcas, se usan los montos de las plantillas. El presupuesto para Otros gastos arranca con el valor de la plantilla y queda fijo al crear el mes.</span>
             </span>
           </label>
         </form>

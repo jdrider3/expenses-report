@@ -7,7 +7,7 @@ import { moneyValue } from '../test/format'
 import { monthDetail } from '../test/fixtures'
 import MonthsPage from './MonthsPage'
 
-vi.mock('../api', () => ({ api: { listMonths: vi.fn(), createMonth: vi.fn(), deleteMonth: vi.fn() } }))
+vi.mock('../api', () => ({ api: { listMonths: vi.fn(), createMonth: vi.fn(), deleteMonth: vi.fn(), getFundSettings: vi.fn() } }))
 
 const MONTHS = [{ id: 2, year: 2026, month: 12 }, { id: 1, year: 2026, month: 11 }]
 
@@ -25,6 +25,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(api.listMonths).mockResolvedValue(MONTHS)
   vi.mocked(api.deleteMonth).mockResolvedValue(undefined)
+  vi.mocked(api.getFundSettings).mockResolvedValue({ frequency: 'Quincenal', aporte1: 0, aporte2: 0 })
 })
 
 describe('MonthsPage', () => {
@@ -61,7 +62,7 @@ describe('MonthsPage', () => {
       fill()
       await userEvent.click(screen.getByRole('button', { name: 'Crear' }))
 
-      expect(api.createMonth).toHaveBeenCalledWith(2027, 3, true, [1_650_000, 1_500_000])
+      expect(api.createMonth).toHaveBeenCalledWith(2027, 3, true, { frequency: 'Quincenal', aporte1: 1_650_000, aporte2: 1_500_000 })
       expect(await screen.findByText('página del mes')).toBeInTheDocument()
     })
 
@@ -72,13 +73,30 @@ describe('MonthsPage', () => {
       fill()
       await userEvent.click(screen.getByRole('checkbox', { name: /Copiar montos del mes anterior/ }))
       await userEvent.click(screen.getByRole('button', { name: 'Crear' }))
-      expect(api.createMonth).toHaveBeenCalledWith(2027, 3, false, [1_650_000, 1_500_000])
+      expect(api.createMonth).toHaveBeenCalledWith(2027, 3, false, { frequency: 'Quincenal', aporte1: 1_650_000, aporte2: 1_500_000 })
     })
 
-    it('asks for both quincenal contributions, starting at zero pesos', async () => {
+    it('prefills the budget from the plantilla', async () => {
+      vi.mocked(api.getFundSettings).mockResolvedValue({ frequency: 'Quincenal', aporte1: 1_650_000, aporte2: 1_500_000 })
       setup()
-      expect(await screen.findByLabelText('Aporte quincena 1')).toHaveValue(moneyValue(0))
-      expect(screen.getByLabelText('Aporte quincena 2')).toHaveValue(moneyValue(0))
+      await waitFor(() => expect(screen.getByLabelText('Aporte quincena 1')).toHaveValue(moneyValue(1_650_000)))
+      expect(screen.getByLabelText('Aporte quincena 2')).toHaveValue(moneyValue(1_500_000))
+    })
+
+    it('creates a Mensual month with a single aporte when the plantilla is Mensual', async () => {
+      vi.mocked(api.getFundSettings).mockResolvedValue({ frequency: 'Mensual', aporte1: 3_000_000, aporte2: 0 })
+      vi.mocked(api.createMonth).mockResolvedValue(monthDetail())
+      setup()
+      await waitFor(() => expect(screen.getByLabelText('Aporte mensual')).toHaveValue(moneyValue(3_000_000)))
+      expect(screen.queryByLabelText('Aporte quincena 2')).not.toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Crear' }))
+      expect(api.createMonth).toHaveBeenCalledWith(expect.any(Number), expect.any(Number), true, { frequency: 'Mensual', aporte1: 3_000_000, aporte2: 0 })
+    })
+
+    it('lets the user override the plantilla frequency for this month', async () => {
+      setup()
+      await userEvent.selectOptions(await screen.findByLabelText('Frecuencia'), 'Mensual')
+      expect(screen.getByLabelText('Aporte mensual')).toBeInTheDocument()
     })
 
     it('shows the error and stays on the page when creation fails', async () => {
