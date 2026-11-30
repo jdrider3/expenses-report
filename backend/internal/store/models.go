@@ -8,6 +8,28 @@ type Month struct {
 	Month int   `json:"month"`
 	// SavingsBase is the month's starting Ahorro. It is set when the month is created and never edited.
 	SavingsBase int `json:"savingsBase"`
+	// ClosedAt is set once the month is closed; a closed month is read-only.
+	ClosedAt string `json:"closedAt,omitempty"`
+}
+
+// Where the final Saldo of a closed month goes.
+const (
+	DestAhorro    = "Ahorro"    // added to the month's Ahorro
+	DestSiguiente = "Siguiente" // becomes an income at the start of the next month
+)
+
+// CarrySource is the concept of the income created in the next month by a close.
+const CarrySource = "Saldo del mes anterior"
+
+// CloseReport is the snapshot stored when a month is closed.
+type CloseReport struct {
+	Summary      summary.Summary `json:"summary"`
+	Destination  string          `json:"destination"`
+	AhorroBase   int             `json:"ahorroBase"`
+	AhorroCierre int             `json:"ahorroCierre"`
+	AhorroMeta   int             `json:"ahorroMeta"`
+	// Incomes still Pendiente at close time (a warning, not a blocker).
+	PendingIncomes []string `json:"pendingIncomes"`
 }
 
 // SavingsSettings is the plantilla for Ahorro: the default base for new months and the goal.
@@ -32,6 +54,8 @@ type Income struct {
 	Source  string `json:"source"`
 	Amount  int    `json:"amount"`
 	Status  string `json:"status"`
+	// Carry marks the income created by closing the previous month with its Saldo sent to this month.
+	Carry bool `json:"carry"`
 }
 
 type Contribution struct {
@@ -88,4 +112,5 @@ type MonthDetail struct {
 	Variable      []VariableExpense `json:"variable"`
 	Summary       summary.Summary   `json:"summary"`
 	SavingsGoal   int               `json:"savingsGoal"`
+	Report        *CloseReport      `json:"report,omitempty"`
 }
