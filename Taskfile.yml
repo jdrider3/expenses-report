@@ -2,6 +2,10 @@
 # Run `task` to list all tasks. Run `task check` before committing.
 version: '3'
 
+# Local-only: loads backend/.env (git-ignored, see backend/.env.example) into the tasks. Optional; a missing
+# file is ignored. Deployments set real environment variables instead.
+dotenv: ['backend/.env']
+
 tasks:
   default:
     cmds:
