@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { api, type FixedExpense, type FixedStatus, type Summary } from '../api'
 import { formatCOP } from '../util'
 import { ConceptCell } from '../ui/category'
+import { EntryDialog, type EntryValues } from '../ui/EntryDialog'
 import { PATHS, IconButton } from '../ui/icons'
 import { MoneyInput } from '../ui/MoneyInput'
 import { Section, TableWrap, Th } from '../ui/Section'
 import { StatusSelect } from '../ui/StatusSelect'
-import { btn, cell, field, t } from '../ui/styles'
-import { useBusy } from '../ui/useBusy'
+import { btn, cell, t } from '../ui/styles'
 
 const STATUSES: readonly FixedStatus[] = ['Pendiente', 'Pagado', 'N/A']
 
@@ -42,17 +42,12 @@ function Row({ e, onChange }: { e: FixedExpense; onChange: () => void }) {
 
 export default function FixedExpensesTable({ monthId, year, month, rows, summary, className, onChange }:
   { monthId: number; year: number; month: number; rows: FixedExpense[]; summary: Summary; className?: string; onChange: () => void }) {
-  const blank = { category: '', concept: '', dueDate: `${year}-${String(month).padStart(2, '0')}-01`, amount: 0 }
-  const [n, setN] = useState(blank)
-  const [busy, run] = useBusy()
+  const [adding, setAdding] = useState(false)
+  const firstDay = `${year}-${String(month).padStart(2, '0')}-01`
 
-  const add = (ev: React.FormEvent) => {
-    ev.preventDefault()
-    return run(async () => {
-      await api.saveFixed({ monthId, ...n, status: 'Pendiente' })
-      setN(blank)
-      onChange()
-    })
+  const add = async (v: EntryValues) => {
+    await api.saveFixed({ monthId, category: v.category, concept: v.name, dueDate: v.date, amount: v.amount, status: 'Pendiente' })
+    onChange()
   }
 
   return (
@@ -74,13 +69,12 @@ export default function FixedExpensesTable({ monthId, year, month, rows, summary
           </tfoot>
         </table>
       </TableWrap>
-      <form onSubmit={add} className="flex flex-wrap items-center gap-2 px-4 py-3">
-        <input aria-label="Categoría" placeholder="Categoría" className={`${field} w-40`} value={n.category} onChange={(e) => setN({ ...n, category: e.target.value })} />
-        <input aria-label="Concepto" placeholder="Concepto" required className={`${field} w-48`} value={n.concept} onChange={(e) => setN({ ...n, concept: e.target.value })} />
-        <input aria-label="Fecha" type="date" required className={field} value={n.dueDate} onChange={(e) => setN({ ...n, dueDate: e.target.value })} />
-        <MoneyInput aria-label="Monto" placeholder="Monto" className={`${field} w-40 text-right`} value={n.amount} onChange={(amount) => setN({ ...n, amount })} />
-        <button type="submit" disabled={busy} className={btn.filled}>Agregar gasto</button>
-      </form>
+      <div className="px-4 py-3">
+        <button type="button" className={btn.filled} onClick={() => setAdding(true)}>Agregar gasto</button>
+      </div>
+      {adding && (
+        <EntryDialog title="Nuevo gasto fijo" nameLabel="Concepto" withCategory date={firstDay} onSubmit={add} onClose={() => setAdding(false)} />
+      )}
     </Section>
   )
 }

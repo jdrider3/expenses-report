@@ -71,46 +71,43 @@ describe('FixedExpensesTable', () => {
     await waitFor(() => expect(onChange).toHaveBeenCalled())
   })
 
-  describe('add form', () => {
-    const form = () => screen.getByRole('button', { name: 'Agregar gasto' }).closest('form') as HTMLFormElement
-
-    it('defaults the date to the first day of the month', () => {
+  describe('add dialog', () => {
+    const open = async () => {
       setup()
-      expect(within(form()).getByLabelText('Fecha')).toHaveValue('2026-12-01')
+      await userEvent.click(screen.getByRole('button', { name: 'Agregar gasto' }))
+      return within(screen.getByRole('dialog', { name: 'Nuevo gasto fijo' }))
+    }
+
+    it('has no inline form until the button is pressed', () => {
+      setup()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('Concepto')).not.toBeInTheDocument()
     })
 
-    it('creates a Pendiente expense and clears the form', async () => {
-      setup()
-      const f = within(form())
-      fireEvent.change(f.getByLabelText('Categoría'), { target: { value: 'Salud' } })
-      fireEvent.change(f.getByLabelText('Concepto'), { target: { value: 'Plan Complementario' } })
-      fireEvent.change(f.getByLabelText('Monto'), { target: { value: '720000' } })
-      await userEvent.click(f.getByRole('button', { name: 'Agregar gasto' }))
+    it('opens a dialog that names the kind of expense, with the date on the first day of the month', async () => {
+      const dlg = await open()
+      expect(dlg.getByLabelText('Fecha')).toHaveValue('2026-12-01')
+    })
+
+    it('creates a Pendiente expense and refreshes the month', async () => {
+      const dlg = await open()
+      await userEvent.selectOptions(dlg.getByLabelText('Categoría'), 'Salud')
+      fireEvent.change(dlg.getByLabelText('Concepto'), { target: { value: 'Plan Complementario' } })
+      fireEvent.change(dlg.getByLabelText('Monto'), { target: { value: '720000' } })
+      await userEvent.click(dlg.getByRole('button', { name: 'Guardar' }))
 
       expect(api.saveFixed).toHaveBeenCalledWith({
         monthId: 1, category: 'Salud', concept: 'Plan Complementario', dueDate: '2026-12-01', amount: 720_000, status: 'Pendiente',
       })
-      await waitFor(() => expect(f.getByLabelText('Concepto')).toHaveValue(''))
-      expect(onChange).toHaveBeenCalled()
+      await waitFor(() => expect(onChange).toHaveBeenCalled())
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     })
 
-    it('requires a concept', async () => {
-      setup()
-      await userEvent.click(within(form()).getByRole('button', { name: 'Agregar gasto' }))
+    it('closes without saving on Cancelar', async () => {
+      const dlg = await open()
+      await userEvent.click(dlg.getByRole('button', { name: 'Cancelar' }))
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
       expect(api.saveFixed).not.toHaveBeenCalled()
-    })
-
-    it('disables the submit button while the request is in flight', async () => {
-      let finish!: () => void
-      vi.mocked(api.saveFixed).mockReturnValue(new Promise<void>((r) => { finish = r }) as never)
-      setup()
-      const f = within(form())
-      fireEvent.change(f.getByLabelText('Concepto'), { target: { value: 'X' } })
-      await userEvent.click(f.getByRole('button', { name: 'Agregar gasto' }))
-      expect(f.getByRole('button', { name: 'Agregar gasto' })).toBeDisabled()
-
-      finish()
-      await waitFor(() => expect(f.getByRole('button', { name: 'Agregar gasto' })).toBeEnabled())
     })
   })
 })
