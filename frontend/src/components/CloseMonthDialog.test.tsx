@@ -117,6 +117,7 @@ describe('CloseMonthDialog', () => {
       const dlg = setup()
       await userEvent.click(dlg.getByRole('button', { name: 'Cerrar mes' }))
       expect(dlg.getByRole('button', { name: 'Cerrar mes' })).toBeDisabled()
+      expect(dlg.getByRole('button', { name: 'Cancelar' })).toBeDisabled()
       finish(monthDetail())
       await waitFor(() => expect(onClosed).toHaveBeenCalled())
     })

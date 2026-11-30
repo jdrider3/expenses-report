@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, type MonthDetail } from '../api'
-import { monthLabel } from '../util'
+import { localDate, monthLabel } from '../util'
 import SummaryBox from '../components/SummaryBox'
 import FixedExpensesTable from '../components/FixedExpensesTable'
 import IncomesTable from '../components/IncomesTable'
@@ -58,7 +58,7 @@ export default function MonthPage() {
       </div>
       {closed && (
         <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-muted-container px-4 py-3">
-          <span>Mes cerrado el {d.month.closedAt?.slice(0, 10)}. Está en modo lectura.</span>
+          <span>Mes cerrado el {localDate(d.month.closedAt ?? '')}. Está en modo lectura.</span>
           <button type="button" disabled={busy} className={btn.tonal} onClick={reopen}>Reabrir mes</button>
         </div>
       )}

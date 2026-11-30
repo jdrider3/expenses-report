@@ -11,6 +11,14 @@ export const monthLabel = (year: number, month: number) => `${MONTH_NAMES[month 
 
 export const today = () => new Date().toISOString().slice(0, 10)
 
+// SQLite stores closed_at as UTC "YYYY-MM-DD HH:MM:SS"; show it as a local calendar date (YYYY-MM-DD).
+export function localDate(utc: string): string {
+  const d = new Date(`${utc.replace(' ', 'T')}Z`)
+  if (Number.isNaN(d.getTime())) return utc.slice(0, 10)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
 // Number input helper: empty string -> 0
 export const toInt = (v: string) => {
   const n = parseInt(v, 10)

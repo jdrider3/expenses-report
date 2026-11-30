@@ -94,7 +94,7 @@ export function CloseMonthDialog({ month: d, onClosed, onCancel }: Props) {
 
       {error && <p role="alert" className="mt-3 text-sm text-neg">{error}</p>}
       <div className="mt-6 flex justify-end gap-2">
-        <button type="button" className="h-10 rounded-full px-5 font-medium text-primary hover:bg-primary-container" onClick={onCancel}>
+        <button type="button" className="h-10 rounded-full px-5 font-medium text-primary hover:bg-primary-container" disabled={busy} onClick={onCancel}>
           Cancelar
         </button>
         <button type="button" disabled={busy || blockers.length > 0} className={btn.filled} onClick={confirm}>

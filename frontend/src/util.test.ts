@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MONTH_NAMES, formatCOP, fundLevel, monthElapsed, monthLabel, spendPace, today, toInt, withRunningBalance } from './util'
+import { MONTH_NAMES, formatCOP, fundLevel, localDate, monthElapsed, monthLabel, spendPace, today, toInt, withRunningBalance } from './util'
 
 const plain = (s: string) => s.replace(/\s/g, ' ')
 
@@ -103,5 +103,17 @@ describe('spendPace', () => {
     expect(spendPace(600, 1000, 0.4)?.ahead).toBe(true)
     expect(spendPace(500, 1000, 0.4)?.ahead).toBe(false)
     expect(spendPace(100, 1000, 0.4)).toMatchObject({ spentShare: 0.1, elapsed: 0.4, ahead: false })
+  })
+})
+
+describe('localDate', () => {
+  it('converts the UTC timestamp from the backend to the local calendar date', () => {
+    const local = new Date(2026, 11, 31, 22, 30)
+    const stamp = local.toISOString().slice(0, 19).replace('T', ' ')
+    expect(localDate(stamp)).toBe('2026-12-31')
+  })
+
+  it('falls back to the date part when the value is not a timestamp', () => {
+    expect(localDate('2026-12-31 nonsense')).toBe('2026-12-31')
   })
 })
