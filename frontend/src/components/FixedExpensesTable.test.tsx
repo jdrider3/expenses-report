@@ -24,8 +24,8 @@ beforeEach(() => {
 describe('FixedExpensesTable', () => {
   it('lists each expense with its status', () => {
     setup()
-    expect(within(rowOf('Arriendo Cota')).getByLabelText('Monto')).toHaveValue(3_573_400)
-    expect(within(rowOf('Arriendo Cota')).getByLabelText('Estado')).toHaveValue('Pendiente')
+    expect(within(rowOf('Arriendo')).getByLabelText('Monto')).toHaveValue(1_500_000)
+    expect(within(rowOf('Arriendo')).getByLabelText('Estado')).toHaveValue('Pendiente')
     expect(within(rowOf('Claro Hogar')).getByLabelText('Estado')).toHaveValue('Pagado')
   })
 
@@ -39,7 +39,7 @@ describe('FixedExpensesTable', () => {
 
   it('offers Guardar only after the amount or date changes, then saves the edit', async () => {
     setup()
-    const row = rowOf('Arriendo Cota')
+    const row = rowOf('Arriendo')
     expect(within(row).queryByRole('button', { name: 'Guardar' })).not.toBeInTheDocument()
 
     fireEvent.change(within(row).getByLabelText('Monto'), { target: { value: '3600000' } })
@@ -51,7 +51,7 @@ describe('FixedExpensesTable', () => {
 
   it('saves a changed due date', async () => {
     setup()
-    const row = rowOf('Arriendo Cota')
+    const row = rowOf('Arriendo')
     fireEvent.change(within(row).getByLabelText('Fecha'), { target: { value: '2026-12-10' } })
     await userEvent.click(within(row).getByRole('button', { name: 'Guardar' }))
     expect(api.saveFixed).toHaveBeenCalledWith(expect.objectContaining({ id: 1, dueDate: '2026-12-10' }))
@@ -59,7 +59,7 @@ describe('FixedExpensesTable', () => {
 
   it('saves immediately when the status changes', async () => {
     setup()
-    await userEvent.selectOptions(within(rowOf('Arriendo Cota')).getByLabelText('Estado'), 'Pagado')
+    await userEvent.selectOptions(within(rowOf('Arriendo')).getByLabelText('Estado'), 'Pagado')
     expect(api.saveFixed).toHaveBeenCalledWith(expect.objectContaining({ id: 1, status: 'Pagado' }))
     await waitFor(() => expect(onChange).toHaveBeenCalled())
   })

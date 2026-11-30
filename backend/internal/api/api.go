@@ -191,5 +191,5 @@ func (a *API) Handler() http.Handler {
 		writeJSON(w, 200, in)
 	})
 
-	return mux
+	return guard(mux)
 }

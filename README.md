@@ -20,6 +20,19 @@ npm install
 npm run dev
 ```
 
+## Plantillas iniciales
+Con una base nueva se cargan ejemplos genéricos. Para usar las tuyas, crea `backend/data/seed.json`
+(ignorado por Git) antes del primer arranque:
+
+```json
+{
+  "fixed": [{ "category": "Vivienda", "concept": "Arriendo", "dueDay": 5, "amount": 0 }],
+  "incomes": [{ "source": "Salario", "amount": 0 }]
+}
+```
+
+La API solo acepta peticiones desde localhost y el frontend en los puertos 5173 o 4173.
+
 ## Pruebas
 
 ```powershell
@@ -30,5 +43,5 @@ go test ./...
 ## Notas
 - La primera vez se cargan plantillas de gastos fijos e ingresos (editables en **Plantillas**).
 - **Crear mes** copia las plantillas activas; opcionalmente copia los montos del mes anterior.
-- Saldo del mes = ingresos esperados − gastos fijos − aportes al fondo común. En el Excel los "Aporte JD/Aleja" aparecen
+- Saldo del mes = ingresos esperados − gastos fijos − aportes al fondo común. En el Excel los aportes personales aparecen
   tanto en gastos fijos como en el fondo común; falta confirmar si se cuentan doble.
