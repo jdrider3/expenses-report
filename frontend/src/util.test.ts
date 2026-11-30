@@ -56,6 +56,7 @@ describe('fundLevel', () => {
     [0, 3_300, 'over'],
     [-50, 3_300, 'over'],
     [0, 0, 'none'],
+    [-50, 0, 'over'],
   ])('available %i of %i is %s', (available, budget, want) => {
     expect(fundLevel(available, budget)).toBe(want)
   })

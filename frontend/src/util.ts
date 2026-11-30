@@ -21,7 +21,7 @@ export const toInt = (v: string) => {
 export type FundLevel = 'none' | 'ok' | 'warn' | 'neg' | 'over'
 
 export function fundLevel(available: number, budget: number): FundLevel {
-  if (budget <= 0) return 'none'
+  if (budget <= 0) return available < 0 ? 'over' : 'none'
   if (available <= 0) return 'over'
   const share = available / budget
   if (share > 0.5) return 'ok'
