@@ -8,6 +8,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
+Task runner: `Taskfile.yml` in the root wraps the commands below for Windows, where Make isn't available (install Task with `winget install Task.Task`). `task be-dev` / `task fe-dev` run the apps, `task test`, `task lint` and `task check` (lint + build + tests with coverage, i.e. what CI runs) cover both sides; `task --list` shows the rest (`be-test`, `fe-lint`, ...). **Run `task check` (or at least `task lint` and `task test`) after every code change and before committing.**
+
 Backend (run from `backend/`, Go module name `finanzas`):
 - Run: `go run ./cmd/server` (flags: `-addr 127.0.0.1:8080`, `-db data/finanzas.db`)
 - Test all: `go test ./...`; single test: `go test ./internal/store -run TestName`
@@ -35,7 +37,9 @@ Frontend (`frontend/src/`): `api.ts` is the single typed fetch client; pages (`M
 
 Styling: Tailwind CSS v4 only (via `@tailwindcss/vite`, no config file, no component library), Roboto from `@fontsource`, light theme only. Design tokens (`primary`, `primary-container`, `ok`, `warn`, `neg`, `page`, ...) live in the `@theme` block of `src/index.css`; use them instead of hard-coded hex values. The look is Material "tonal rows": a tonal page, white translucent rounded cards, pill-shaped rows and a gradient Saldo banner. Reuse `ui/styles.ts` for new tables and forms so pages stay consistent. Tailwind's reset removes native control styling, so every `input`/`select`/`button` needs classes. Prototype variants that were not chosen live on the `prototype/month-page-styles` and `prototype/category-icons` branches.
 
-Categories: a category is free text. `ui/category.tsx` derives its icon and color from the name (keyword rules, accent and case insensitive; unknown names get a generic tag icon and a stable color), so nothing is stored. To support a new category, add a rule there with literal Tailwind class names. Category lives inside the Concepto cell of Gastos fijos (not its own column) to keep that table from scrolling horizontally.
+Add dialogs: the "Agregar gasto/ingreso" buttons open `ui/EntryDialog` (native `<dialog>`, header says the kind of entry, date picker, `MoneyInput`, category select from `ui/categories.ts` plus an "Otra…" free-text escape) instead of inline forms, so the tables' layout isn't affected. The Plantillas page still uses inline forms.
+
+Categories: a category is free text in storage. `ui/category.tsx` derives its icon and color from the name (keyword rules, accent and case insensitive; unknown names get a generic tag icon and a stable color), so nothing is stored. To support a new category, add a rule there with literal Tailwind class names. Category lives inside the Concepto cell of Gastos fijos (not its own column) to keep that table from scrolling horizontally.
 
 Money: the app targets Colombia. Read-only amounts use `formatCOP` (`$ 3.573.400`, dot thousands, no decimals) and editable amounts use `MoneyInput`, which shows that format when idle and plain digits while focused. Don't use `type="number"` for pesos. In tests, use `test/format.ts` (`money` for text queries, `moneyValue` for input values) because the formatted text contains a non-breaking space.
 

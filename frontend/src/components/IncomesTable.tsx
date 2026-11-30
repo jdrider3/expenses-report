@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { api, type Income, type IncomeStatus, type Summary } from '../api'
 import { formatCOP } from '../util'
+import { EntryDialog, type EntryValues } from '../ui/EntryDialog'
 import { PATHS, IconButton } from '../ui/icons'
 import { MoneyInput } from '../ui/MoneyInput'
 import { Section, TableWrap, Th } from '../ui/Section'
 import { StatusSelect } from '../ui/StatusSelect'
-import { btn, cell, field, t } from '../ui/styles'
-import { useBusy } from '../ui/useBusy'
+import { btn, cell, t } from '../ui/styles'
 
 const STATUSES: readonly IncomeStatus[] = ['Pendiente', 'Recibido', 'N/A']
 
@@ -35,18 +35,11 @@ function Row({ e, onChange }: { e: Income; onChange: () => void }) {
 
 export default function IncomesTable({ monthId, rows, summary, onChange }:
   { monthId: number; rows: Income[]; summary: Summary; onChange: () => void }) {
-  const [source, setSource] = useState('')
-  const [amount, setAmount] = useState(0)
-  const [busy, run] = useBusy()
+  const [adding, setAdding] = useState(false)
 
-  const add = (ev: React.FormEvent) => {
-    ev.preventDefault()
-    return run(async () => {
-      await api.saveIncome({ monthId, source, amount, status: 'Pendiente' })
-      setSource('')
-      setAmount(0)
-      onChange()
-    })
+  const add = async (v: EntryValues) => {
+    await api.saveIncome({ monthId, source: v.name, amount: v.amount, status: 'Pendiente' })
+    onChange()
   }
 
   return (
@@ -66,11 +59,10 @@ export default function IncomesTable({ monthId, rows, summary, onChange }:
           </tfoot>
         </table>
       </TableWrap>
-      <form onSubmit={add} className="flex flex-wrap items-center gap-2 px-4 py-3">
-        <input aria-label="Fuente" placeholder="Fuente" required className={`${field} w-40`} value={source} onChange={(e) => setSource(e.target.value)} />
-        <MoneyInput aria-label="Monto" placeholder="Monto" className={`${field} w-40 text-right`} value={amount} onChange={setAmount} />
-        <button type="submit" disabled={busy} className={btn.filled}>Agregar ingreso</button>
-      </form>
+      <div className="px-4 py-3">
+        <button type="button" className={btn.filled} onClick={() => setAdding(true)}>Agregar ingreso</button>
+      </div>
+      {adding && <EntryDialog title="Nuevo ingreso" nameLabel="Fuente" onSubmit={add} onClose={() => setAdding(false)} />}
     </Section>
   )
 }
