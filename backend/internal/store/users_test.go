@@ -8,7 +8,6 @@ import (
 	"finanzas/internal/db"
 )
 
-
 func newUsersStore(t *testing.T) *Store {
 	t.Helper()
 	d, err := db.Open(":memory:")

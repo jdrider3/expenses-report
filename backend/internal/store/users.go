@@ -64,7 +64,9 @@ func (s *Store) now() time.Time {
 
 func validEmail(e string) bool { return len(e) <= 254 && emailRe.MatchString(e) }
 
-func isUnique(err error) bool { return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed") }
+func isUnique(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
+}
 
 // checkAccount enforces what makes an account usable: the admin is password-only, and every account
 // needs some way to sign in.

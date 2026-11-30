@@ -2,7 +2,6 @@ package store
 
 import (
 	"testing"
-
 )
 
 func TestCreateMonthFromTemplates(t *testing.T) {

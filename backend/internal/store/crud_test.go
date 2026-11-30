@@ -252,8 +252,8 @@ func TestSaveIncome(t *testing.T) {
 	id := newMonth(t, s, 2026, 8)
 
 	for name, e := range map[string]Income{
-		"no source":     {MonthID: id, Status: "Pendiente"},
-		"bad status":    {MonthID: id, Source: "x", Status: "Pagado"},
+		"no source":  {MonthID: id, Status: "Pendiente"},
+		"bad status": {MonthID: id, Source: "x", Status: "Pagado"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := s.SaveIncome(&e); !errors.Is(err, ErrInvalid) {
@@ -290,8 +290,8 @@ func TestSaveVariable(t *testing.T) {
 	id := newMonth(t, s, 2026, 8)
 
 	for name, e := range map[string]VariableExpense{
-		"no concept":    {MonthID: id, Date: "2026-08-01"},
-		"no date":       {MonthID: id, Concept: "x"},
+		"no concept": {MonthID: id, Date: "2026-08-01"},
+		"no date":    {MonthID: id, Concept: "x"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := s.SaveVariable(&e); !errors.Is(err, ErrInvalid) {
