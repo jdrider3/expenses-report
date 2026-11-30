@@ -1,17 +1,25 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, type MonthDetail } from '../api'
-import { monthLabel } from '../util'
+import { localDate, monthLabel } from '../util'
 import SummaryBox from '../components/SummaryBox'
 import FixedExpensesTable from '../components/FixedExpensesTable'
 import IncomesTable from '../components/IncomesTable'
 import ContributionsCard from '../components/ContributionsCard'
 import OtherExpensesTable from '../components/OtherExpensesTable'
+import { CloseMonthDialog } from '../components/CloseMonthDialog'
+import { CloseReportView } from '../components/CloseReportView'
+import { Section } from '../ui/Section'
+import { btn } from '../ui/styles'
+import { useBusy } from '../ui/useBusy'
 
 export default function MonthPage() {
   const id = Number(useParams().id)
   const [d, setD] = useState<MonthDetail | null>(null)
   const [error, setError] = useState('')
+  const [closing, setClosing] = useState(false)
+  const [actionError, setActionError] = useState('')
+  const [busy, run] = useBusy()
 
   const load = useCallback(
     () => api.getMonth(id).then(setD).catch((e) => setError(e.message)),
@@ -29,11 +37,40 @@ export default function MonthPage() {
   }
   if (!d) return <main className="p-6 text-zinc-500">Cargando…</main>
 
+  const closed = Boolean(d.month.closedAt)
+  const reopen = () => {
+    setActionError('')
+    return run(async () => {
+      try {
+        setD(await api.reopenMonth(id))
+      } catch (err) {
+        setActionError((err as Error).message)
+      }
+    })
+  }
+
   return (
     <main className="mx-auto max-w-[1400px] p-4 sm:p-6">
       <Link to="/" className="text-primary hover:underline">← Meses</Link>
-      <h1 className="mt-1 mb-4 text-2xl font-medium">{monthLabel(d.month.year, d.month.month)}</h1>
-      <SummaryBox s={d.summary} ahorro={d.month.savingsBase} meta={d.savingsGoal} />
+      <div className="mt-1 mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-medium">{monthLabel(d.month.year, d.month.month)}</h1>
+        {!closed && <button type="button" className={btn.filled} onClick={() => setClosing(true)}>Cerrar mes</button>}
+      </div>
+      {closed && (
+        <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-muted-container px-4 py-3">
+          <span>Mes cerrado el {localDate(d.month.closedAt ?? '')}. Está en modo lectura.</span>
+          <button type="button" disabled={busy} className={btn.tonal} onClick={reopen}>Reabrir mes</button>
+        </div>
+      )}
+      {actionError && <p role="alert" className="mb-4 rounded-2xl bg-neg/10 px-4 py-3 text-neg">Error: {actionError}</p>}
+      <SummaryBox s={d.summary} ahorro={d.report?.ahorroCierre ?? d.month.savingsBase} meta={d.savingsGoal} />
+      {d.report && (
+        <div className="mb-4">
+          <Section title="Reporte de cierre"><CloseReportView report={d.report} /></Section>
+        </div>
+      )}
+      {/* A closed month is read-only: the fieldset disables every control inside (the API refuses edits too). */}
+      <fieldset disabled={closed} className="m-0 min-w-0 border-0 p-0">
       <div className="grid gap-4 xl:grid-cols-12">
         <FixedExpensesTable
           className="xl:col-span-7"
@@ -50,6 +87,10 @@ export default function MonthPage() {
         </div>
         <OtherExpensesTable className="xl:col-span-12" monthId={id} year={d.month.year} month={d.month.month} rows={d.variable} summary={d.summary} onChange={load} />
       </div>
+      </fieldset>
+      {closing && (
+        <CloseMonthDialog month={d} onCancel={() => setClosing(false)} onClosed={(next) => { setD(next); setClosing(false) }} />
+      )}
     </main>
   )
 }

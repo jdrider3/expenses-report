@@ -2,11 +2,13 @@ export type FixedStatus = 'Pendiente' | 'Pagado' | 'N/A'
 export type IncomeStatus = 'Pendiente' | 'Recibido' | 'N/A'
 
 // savingsBase: the month's starting Ahorro, set at creation and never edited.
-export interface Month { id: number; year: number; month: number; savingsBase: number }
+// closedAt is set once the month is closed (a closed month is read-only).
+export interface Month { id: number; year: number; month: number; savingsBase: number; closedAt?: string }
 // Plantilla for Ahorro: the default starting amount for new months and the goal.
 export interface SavingsSettings { defaultBase: number; goal: number }
 export interface FixedExpense { id: number; monthId: number; category: string; concept: string; dueDate: string; amount: number; status: FixedStatus }
-export interface Income { id: number; monthId: number; source: string; amount: number; status: IncomeStatus }
+// carry: the "Saldo del mes anterior" income created by closing the previous month.
+export interface Income { id: number; monthId: number; source: string; amount: number; status: IncomeStatus; carry: boolean }
 export interface Contribution { id: number; monthId: number; quincena: number; amount: number }
 export interface VariableExpense { id: number; monthId: number; date: string; concept: string; category: string; amount: number }
 // Budget for Otros gastos: Quincenal = two aportes, Mensual = one (aporte2 unused).
@@ -20,6 +22,15 @@ export interface Summary {
   presupuestoFondo: number; gastadoFondo: number; disponibleFondo: number
   saldoMes: number
 }
+// Where the final Saldo of a month goes when it is closed.
+export type CloseDestination = 'Ahorro' | 'Siguiente'
+// Snapshot stored when a month is closed.
+export interface CloseReport {
+  summary: Summary
+  destination: CloseDestination
+  ahorroBase: number; ahorroCierre: number; ahorroMeta: number
+  pendingIncomes: string[]
+}
 export interface MonthDetail {
   month: Month
   fixed: FixedExpense[]
@@ -28,6 +39,7 @@ export interface MonthDetail {
   variable: VariableExpense[]
   summary: Summary
   savingsGoal: number
+  report?: CloseReport
 }
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -52,12 +64,16 @@ export const api = {
     req<MonthDetail>('POST', '/api/months', { year, month, copyPrevious, ...fund, savingsBase }),
   getMonth: (id: number) => req<MonthDetail>('GET', `/api/months/${id}`),
   deleteMonth: (id: number) => req<void>('DELETE', `/api/months/${id}`),
+  closeMonth: (id: number, destination: CloseDestination) =>
+    req<MonthDetail>('POST', `/api/months/${id}/close`, { destination }),
+  // The empty JSON body is needed: the API only accepts JSON writes.
+  reopenMonth: (id: number) => req<MonthDetail>('POST', `/api/months/${id}/reopen`, {}),
 
   saveFixed: (e: Omit<FixedExpense, 'id'> & { id?: number }) =>
     e.id ? req('PUT', `/api/fixed-expenses/${e.id}`, e) : req('POST', '/api/fixed-expenses', e),
   deleteFixed: (id: number) => req<void>('DELETE', `/api/fixed-expenses/${id}`),
 
-  saveIncome: (e: Omit<Income, 'id'> & { id?: number }) =>
+  saveIncome: (e: Omit<Income, 'id' | 'carry'> & { id?: number; carry?: boolean }) =>
     e.id ? req('PUT', `/api/incomes/${e.id}`, e) : req('POST', '/api/incomes', e),
   deleteIncome: (id: number) => req<void>('DELETE', `/api/incomes/${id}`),
 

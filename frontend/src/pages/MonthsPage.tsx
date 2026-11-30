@@ -98,7 +98,10 @@ export default function MonthsPage() {
           <ul className="space-y-1">
             {months.map((m) => (
               <li key={m.id} className="flex h-12 items-center justify-between rounded-full bg-primary-container/40 px-5 hover:bg-primary-container">
-                <Link className="font-medium text-primary hover:underline" to={`/meses/${m.id}`}>{monthLabel(m.year, m.month)}</Link>
+                <span className="flex items-center gap-3">
+                  <Link className="font-medium text-primary hover:underline" to={`/meses/${m.id}`}>{monthLabel(m.year, m.month)}</Link>
+                  {m.closedAt && <span className="rounded-full bg-muted-container px-2 py-0.5 text-xs font-medium text-muted">Cerrado</span>}
+                </span>
                 <button type="button" className={btn.danger} onClick={() => remove(m)}>Eliminar</button>
               </li>
             ))}
