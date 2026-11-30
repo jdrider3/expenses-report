@@ -30,11 +30,11 @@ tasks:
       - go test ./...
 
   be-cover:
-    desc: Backend tests with coverage (CI requires >= 80% total)
+    desc: Backend tests with the 80% total coverage gate CI enforces
     dir: backend
     cmds:
       - go test ./internal/... -coverprofile=coverage.out
-      - go tool cover -func=coverage.out
+      - go tool cover -func=coverage.out | go run ../scripts/covercheck.go 80
 
   be-lint:
     desc: Backend gofmt, go vet and golangci-lint

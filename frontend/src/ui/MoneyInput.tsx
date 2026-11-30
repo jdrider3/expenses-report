@@ -7,14 +7,16 @@ interface Props {
   className?: string
   'aria-label': string
   placeholder?: string
+  id?: string
 }
 
 // Whole-peso amount field. Shows Colombian formatting ("$ 3.573.400") while idle and the raw
 // digits while focused, so the caret never jumps while typing.
-export function MoneyInput({ value, onChange, className, 'aria-label': label, placeholder }: Props) {
+export function MoneyInput({ value, onChange, className, 'aria-label': label, placeholder, id }: Props) {
   const [focused, setFocused] = useState(false)
   return (
     <input
+      id={id}
       type="text"
       inputMode="numeric"
       aria-label={label}
