@@ -63,11 +63,14 @@ func (a *API) Handler() http.Handler {
 			Year         int  `json:"year"`
 			Month        int  `json:"month"`
 			CopyPrevious bool `json:"copyPrevious"`
+			// Aportes quincenales: fixed for the month, set only here.
+			AporteQuincena1 int `json:"aporteQuincena1"`
+			AporteQuincena2 int `json:"aporteQuincena2"`
 		}
 		if !decode(w, r, &in) {
 			return
 		}
-		id, err := a.S.CreateMonth(in.Year, in.Month, in.CopyPrevious)
+		id, err := a.S.CreateMonth(in.Year, in.Month, in.CopyPrevious, [2]int{in.AporteQuincena1, in.AporteQuincena2})
 		if err != nil {
 			fail(w, err)
 			return
@@ -175,20 +178,6 @@ func (a *API) Handler() http.Handler {
 			return
 		}
 		writeJSON(w, 200, t)
-	})
-
-	mux.HandleFunc("PUT /api/fund-contributions/{id}", func(w http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Amount int `json:"amount"`
-		}
-		if !decode(w, r, &in) {
-			return
-		}
-		if err := a.S.UpdateContribution(pathID(r), in.Amount); err != nil {
-			fail(w, err)
-			return
-		}
-		writeJSON(w, 200, in)
 	})
 
 	return guard(mux)

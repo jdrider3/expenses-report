@@ -19,7 +19,7 @@ func newStore(t *testing.T) *Store {
 
 func newMonth(t *testing.T, s *Store, year, month int) int64 {
 	t.Helper()
-	id, err := s.CreateMonth(year, month, false)
+	id, err := s.CreateMonth(year, month, false, [2]int{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestCreateMonthValidation(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := s.CreateMonth(tc.year, tc.month, false); !errors.Is(err, ErrInvalid) {
+			if _, err := s.CreateMonth(tc.year, tc.month, false, [2]int{}); !errors.Is(err, ErrInvalid) {
 				t.Fatalf("want ErrInvalid, got %v", err)
 			}
 		})
@@ -59,7 +59,7 @@ func TestCreateMonthValidation(t *testing.T) {
 func TestCreateMonthDuplicateIsInvalid(t *testing.T) {
 	s := newStore(t)
 	newMonth(t, s, 2026, 5)
-	if _, err := s.CreateMonth(2026, 5, false); !errors.Is(err, ErrInvalid) {
+	if _, err := s.CreateMonth(2026, 5, false, [2]int{}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("want ErrInvalid, got %v", err)
 	}
 }
@@ -109,7 +109,7 @@ func TestCreateMonthSkipsInactiveTemplates(t *testing.T) {
 	}
 }
 
-func TestCreateMonthCopyPreviousCarriesIncomesAndContributions(t *testing.T) {
+func TestCreateMonthCopyPreviousCarriesIncomes(t *testing.T) {
 	s := newStore(t)
 	m1, _ := s.GetMonth(newMonth(t, s, 2026, 1))
 	inc := m1.Incomes[0]
@@ -117,11 +117,8 @@ func TestCreateMonthCopyPreviousCarriesIncomesAndContributions(t *testing.T) {
 	if err := s.SaveIncome(&inc); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.UpdateContribution(m1.Contributions[1].ID, 777); err != nil {
-		t.Fatal(err)
-	}
 
-	id2, err := s.CreateMonth(2026, 2, true)
+	id2, err := s.CreateMonth(2026, 2, true, [2]int{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,13 +126,10 @@ func TestCreateMonthCopyPreviousCarriesIncomesAndContributions(t *testing.T) {
 	if m2.Incomes[0].Amount != 123 {
 		t.Errorf("income amount %d want 123", m2.Incomes[0].Amount)
 	}
-	if m2.Contributions[0].Amount != 0 || m2.Contributions[1].Amount != 777 {
-		t.Errorf("contributions %+v", m2.Contributions)
-	}
 
-	id3, _ := s.CreateMonth(2026, 3, false)
+	id3, _ := s.CreateMonth(2026, 3, false, [2]int{})
 	m3, _ := s.GetMonth(id3)
-	if m3.Incomes[0].Amount == 123 || m3.Contributions[1].Amount != 0 {
+	if m3.Incomes[0].Amount == 123 {
 		t.Error("without copyPrevious, template defaults must be used")
 	}
 }
@@ -329,21 +323,6 @@ func TestSaveVariable(t *testing.T) {
 	}
 }
 
-func TestUpdateContribution(t *testing.T) {
-	s := newStore(t)
-	m, _ := s.GetMonth(newMonth(t, s, 2026, 9))
-	if err := s.UpdateContribution(m.Contributions[0].ID, 500); err != nil {
-		t.Fatal(err)
-	}
-	m, _ = s.GetMonth(m.Month.ID)
-	if m.Summary.PresupuestoFondo != 500 {
-		t.Fatalf("presupuesto %d want 500", m.Summary.PresupuestoFondo)
-	}
-	if err := s.UpdateContribution(9999, 1); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("missing: %v", err)
-	}
-}
-
 func TestFixedTemplates(t *testing.T) {
 	s := newStore(t)
 	before, err := s.ListFixedTemplates()
@@ -439,7 +418,7 @@ func TestStoreReturnsErrorsWhenDatabaseIsClosed(t *testing.T) {
 	calls := map[string]func() error{
 		"ListMonths":          func() error { _, err := s.ListMonths(); return err },
 		"GetMonth":            func() error { _, err := s.GetMonth(id); return err },
-		"CreateMonth":         func() error { _, err := s.CreateMonth(2026, 11, false); return err },
+		"CreateMonth":         func() error { _, err := s.CreateMonth(2026, 11, false, [2]int{}); return err },
 		"ListFixedTemplates":  func() error { _, err := s.ListFixedTemplates(); return err },
 		"ListIncomeTemplates": func() error { _, err := s.ListIncomeTemplates(); return err },
 		"SaveFixedTemplate":   func() error { return s.SaveFixedTemplate(&FixedTemplate{Concept: "x", DueDay: 1}) },
@@ -454,6 +433,50 @@ func TestStoreReturnsErrorsWhenDatabaseIsClosed(t *testing.T) {
 			}
 			if errors.Is(err, ErrNotFound) {
 				t.Fatalf("a closed database must not look like not-found: %v", err)
+			}
+		})
+	}
+}
+
+func TestCreateMonthStoresFixedContributions(t *testing.T) {
+	s := newStore(t)
+	id, err := s.CreateMonth(2026, 1, false, [2]int{1_650_000, 1_500_000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _ := s.GetMonth(id)
+	if len(m.Contributions) != 2 || m.Contributions[0].Amount != 1_650_000 || m.Contributions[1].Amount != 1_500_000 {
+		t.Fatalf("contributions %+v", m.Contributions)
+	}
+	if m.Summary.PresupuestoFondo != 3_150_000 {
+		t.Errorf("presupuesto %d want 3150000", m.Summary.PresupuestoFondo)
+	}
+}
+
+func TestCreateMonthContributionsComeFromInputNotPreviousMonth(t *testing.T) {
+	s := newStore(t)
+	if _, err := s.CreateMonth(2026, 1, true, [2]int{100, 200}); err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.CreateMonth(2026, 2, true, [2]int{300, 400})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _ := s.GetMonth(id)
+	if m.Contributions[0].Amount != 300 || m.Contributions[1].Amount != 400 {
+		t.Fatalf("contributions %+v, want the values given at creation", m.Contributions)
+	}
+}
+
+func TestCreateMonthRejectsNegativeContributions(t *testing.T) {
+	for name, c := range map[string][2]int{"first": {-1, 0}, "second": {0, -5}} {
+		t.Run(name, func(t *testing.T) {
+			s := newStore(t)
+			if _, err := s.CreateMonth(2026, 1, false, c); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("got %v, want ErrInvalid", err)
+			}
+			if ms, _ := s.ListMonths(); len(ms) != 0 {
+				t.Fatal("rejected month must not be created")
 			}
 		})
 	}

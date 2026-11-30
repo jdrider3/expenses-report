@@ -39,8 +39,11 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
 
 export const api = {
   listMonths: () => req<Month[]>('GET', '/api/months'),
-  createMonth: (year: number, month: number, copyPrevious: boolean) =>
-    req<MonthDetail>('POST', '/api/months', { year, month, copyPrevious }),
+  // aportes: the fixed Aportes quincenales (quincena 1 and 2), set only at creation.
+  createMonth: (year: number, month: number, copyPrevious: boolean, aportes: readonly [number, number]) =>
+    req<MonthDetail>('POST', '/api/months', {
+      year, month, copyPrevious, aporteQuincena1: aportes[0], aporteQuincena2: aportes[1],
+    }),
   getMonth: (id: number) => req<MonthDetail>('GET', `/api/months/${id}`),
   deleteMonth: (id: number) => req<void>('DELETE', `/api/months/${id}`),
 
@@ -56,7 +59,6 @@ export const api = {
     e.id ? req('PUT', `/api/variable-expenses/${e.id}`, e) : req('POST', '/api/variable-expenses', e),
   deleteVariable: (id: number) => req<void>('DELETE', `/api/variable-expenses/${id}`),
 
-  updateContribution: (id: number, amount: number) => req('PUT', `/api/fund-contributions/${id}`, { amount }),
 
   listFixedTemplates: () => req<FixedTemplate[]>('GET', '/api/templates/fixed'),
   saveFixedTemplate: (t: Omit<FixedTemplate, 'id'> & { id?: number }) =>

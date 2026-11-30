@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api'
+import { moneyValue } from '../test/format'
 import { monthDetail } from '../test/fixtures'
 import MonthsPage from './MonthsPage'
 
@@ -49,6 +50,8 @@ describe('MonthsPage', () => {
     const fill = () => {
       fireEvent.change(screen.getByLabelText('Año'), { target: { value: '2027' } })
       fireEvent.change(screen.getByLabelText('Mes'), { target: { value: '3' } })
+      fireEvent.change(screen.getByLabelText('Aporte quincena 1'), { target: { value: '1650000' } })
+      fireEvent.change(screen.getByLabelText('Aporte quincena 2'), { target: { value: '1500000' } })
     }
 
     it('copies previous amounts by default and opens the new month', async () => {
@@ -58,7 +61,7 @@ describe('MonthsPage', () => {
       fill()
       await userEvent.click(screen.getByRole('button', { name: 'Crear' }))
 
-      expect(api.createMonth).toHaveBeenCalledWith(2027, 3, true)
+      expect(api.createMonth).toHaveBeenCalledWith(2027, 3, true, [1_650_000, 1_500_000])
       expect(await screen.findByText('página del mes')).toBeInTheDocument()
     })
 
@@ -69,7 +72,13 @@ describe('MonthsPage', () => {
       fill()
       await userEvent.click(screen.getByRole('checkbox', { name: /Copiar montos del mes anterior/ }))
       await userEvent.click(screen.getByRole('button', { name: 'Crear' }))
-      expect(api.createMonth).toHaveBeenCalledWith(2027, 3, false)
+      expect(api.createMonth).toHaveBeenCalledWith(2027, 3, false, [1_650_000, 1_500_000])
+    })
+
+    it('asks for both quincenal contributions, starting at zero pesos', async () => {
+      setup()
+      expect(await screen.findByLabelText('Aporte quincena 1')).toHaveValue(moneyValue(0))
+      expect(screen.getByLabelText('Aporte quincena 2')).toHaveValue(moneyValue(0))
     })
 
     it('shows the error and stays on the page when creation fails', async () => {

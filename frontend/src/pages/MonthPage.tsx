@@ -46,7 +46,7 @@ export default function MonthPage() {
         />
         <div className="flex flex-col gap-4 xl:col-span-5">
           <IncomesTable monthId={id} rows={d.incomes} summary={d.summary} onChange={load} />
-          <ContributionsCard contributions={d.contributions} summary={d.summary} onChange={load} />
+          <ContributionsCard contributions={d.contributions} summary={d.summary} />
         </div>
         <OtherExpensesTable className="xl:col-span-12" monthId={id} rows={d.variable} summary={d.summary} onChange={load} />
       </div>

@@ -73,9 +73,14 @@ func (s *Store) DeleteMonth(id int64) error {
 
 // CreateMonth creates a month from the active templates. If copyPrevious is set,
 // amounts come from the most recent earlier month (matched by template id).
-func (s *Store) CreateMonth(year, month int, copyPrevious bool) (int64, error) {
+// contributions are the fixed Aportes quincenales (quincena 1 and 2); they are set here
+// and never edited afterwards.
+func (s *Store) CreateMonth(year, month int, copyPrevious bool, contributions [2]int) (int64, error) {
 	if month < 1 || month > 12 || year < 2000 || year > 2100 {
 		return 0, ErrInvalid
+	}
+	if contributions[0] < 0 || contributions[1] < 0 {
+		return 0, fmt.Errorf("%w: los aportes no pueden ser negativos", ErrInvalid)
 	}
 	tx, err := s.DB.Begin()
 	if err != nil {
@@ -168,11 +173,7 @@ func (s *Store) CreateMonth(year, month int, copyPrevious bool) (int64, error) {
 
 	// fund contributions
 	for q := 1; q <= 2; q++ {
-		amount := 0
-		if prevID.Valid {
-			_ = tx.QueryRow(`SELECT amount FROM fund_contributions WHERE month_id=? AND quincena=?`, prevID.Int64, q).Scan(&amount)
-		}
-		if _, err := tx.Exec(`INSERT INTO fund_contributions(month_id,quincena,amount) VALUES(?,?,?)`, id, q, amount); err != nil {
+		if _, err := tx.Exec(`INSERT INTO fund_contributions(month_id,quincena,amount) VALUES(?,?,?)`, id, q, contributions[q-1]); err != nil {
 			return 0, err
 		}
 	}
@@ -319,12 +320,6 @@ func (s *Store) SaveVariable(e *VariableExpense) error {
 
 func (s *Store) DeleteVariable(id int64) error {
 	return checkRows(s.DB.Exec(`DELETE FROM variable_expenses WHERE id=?`, id))
-}
-
-// ---------- Fund contributions ----------
-
-func (s *Store) UpdateContribution(id int64, amount int) error {
-	return checkRows(s.DB.Exec(`UPDATE fund_contributions SET amount=? WHERE id=?`, amount, id))
 }
 
 // ---------- Templates ----------
