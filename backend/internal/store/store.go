@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"finanzas/internal/summary"
 )
@@ -16,7 +17,11 @@ var ErrInvalid = errors.New("invalid input")
 // ErrConflict means the request is valid but not allowed in the current state (for example, a closed month).
 var ErrConflict = errors.New("conflict")
 
-type Store struct{ DB *sql.DB }
+type Store struct {
+	DB *sql.DB
+	// Now is the clock used for session expiry; tests replace it. Nil means time.Now.
+	Now func() time.Time
+}
 
 func New(d *sql.DB) *Store { return &Store{DB: d} }
 
