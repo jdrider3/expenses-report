@@ -21,7 +21,7 @@ func SeedPathFor(dbPath string) string { return filepath.Join(filepath.Dir(dbPat
 // Bootstrap creates the admin and the owner when there are no accounts yet. A database from before
 // accounts existed is upgraded in place and all its data is assigned to the owner. It does nothing
 // once accounts exist.
-func Bootstrap(d *sql.DB, cfg BootstrapConfig) error {
+func Bootstrap(d *sql.DB, cfg BootstrapConfig) (retErr error) {
 	var users int
 	if err := d.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&users); err != nil {
 		return err
@@ -43,15 +43,16 @@ func Bootstrap(d *sql.DB, cfg BootstrapConfig) error {
 		}
 	}
 
-	// Rebuilding tables that other tables reference needs enforcement off, outside the transaction.
+	// Rebuilding tables that other tables reference needs enforcement off, outside the transaction. Both
+	// settings are restored whatever happens, and a failure to restore them is an error: running with foreign
+	// keys off would silently disable ON DELETE CASCADE and the user_id references.
 	if _, err := d.Exec(`PRAGMA foreign_keys = OFF`); err != nil {
 		return err
 	}
-	defer d.Exec(`PRAGMA foreign_keys = ON`) //nolint:errcheck
 	if _, err := d.Exec(`PRAGMA legacy_alter_table = ON`); err != nil {
-		return err
+		return errors.Join(err, restorePragmas(d))
 	}
-	defer d.Exec(`PRAGMA legacy_alter_table = OFF`) //nolint:errcheck
+	defer func() { retErr = errors.Join(retErr, restorePragmas(d)) }()
 
 	tx, err := d.Begin()
 	if err != nil {
@@ -83,6 +84,21 @@ func Bootstrap(d *sql.DB, cfg BootstrapConfig) error {
 		return err
 	}
 	return checkForeignKeys(d)
+}
+
+// restorePragmas switches foreign key enforcement back on and checks that it took effect.
+func restorePragmas(d *sql.DB) error {
+	if _, err := d.Exec(`PRAGMA legacy_alter_table = OFF`); err != nil {
+		return fmt.Errorf("restore legacy_alter_table: %w", err)
+	}
+	if _, err := d.Exec(`PRAGMA foreign_keys = ON`); err != nil {
+		return fmt.Errorf("restore foreign_keys: %w", err)
+	}
+	var on int
+	if err := d.QueryRow(`PRAGMA foreign_keys`).Scan(&on); err != nil || on != 1 {
+		return fmt.Errorf("foreign key enforcement is not on after bootstrap (value %d, err %v)", on, err)
+	}
+	return nil
 }
 
 func isLegacy(d *sql.DB) (bool, error) {

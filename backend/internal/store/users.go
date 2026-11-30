@@ -130,7 +130,10 @@ func (s *Store) CreateUser(ctx context.Context, in NewUser) (*User, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create user: %w", err)
 	}
-	id, _ := res.LastInsertId()
+	id, err := res.LastInsertId()
+	if err != nil {
+		return nil, fmt.Errorf("create user: %w", err)
+	}
 	if in.Role == RoleUser {
 		if err := db.SeedExamples(tx, id); err != nil {
 			return nil, fmt.Errorf("seed user: %w", err)
@@ -309,7 +312,9 @@ func (s *Store) SessionUser(ctx context.Context, tokenHash string) (*User, error
 		return nil, err
 	}
 	if now.Sub(time.Unix(created, 0)) >= sessionAbsolute || now.Sub(time.Unix(seen, 0)) > sessionIdle {
-		_, _ = s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash=?`, tokenHash)
+		if _, err := s.DB.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash=?`, tokenHash); err != nil {
+			return nil, fmt.Errorf("remove expired session: %w", err)
+		}
 		return nil, ErrNotFound
 	}
 	if _, err := s.DB.ExecContext(ctx, `UPDATE sessions SET last_seen=? WHERE token_hash=?`, now.Unix(), tokenHash); err != nil {

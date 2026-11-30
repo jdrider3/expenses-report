@@ -2,6 +2,8 @@ package auth
 
 import (
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -93,57 +95,93 @@ func TestTokens(t *testing.T) {
 	}
 }
 
-func TestLimiterLocksAfterRepeatedFailuresAndRecovers(t *testing.T) {
+func TestLimiterBlocksAfterTheAllowedAttemptsAndRecovers(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	l := NewLimiter(3, 10*time.Minute, 15*time.Minute)
 	l.now = func() time.Time { return now }
 
 	for i := 0; i < 3; i++ {
-		if wait, blocked := l.Blocked("ip:1"); blocked {
-			t.Fatalf("blocked after %d failures (wait %v)", i, wait)
+		if wait, ok := l.Attempt("ip:1"); !ok {
+			t.Fatalf("attempt %d refused (wait %v)", i+1, wait)
 		}
-		l.Fail("ip:1")
 	}
-	wait, blocked := l.Blocked("ip:1")
-	if !blocked || wait != 15*time.Minute {
-		t.Fatalf("after 3 failures: blocked=%v wait=%v", blocked, wait)
+	wait, ok := l.Attempt("ip:1")
+	if ok || wait != 15*time.Minute {
+		t.Fatalf("4th attempt: ok=%v wait=%v", ok, wait)
 	}
-	if _, blocked := l.Blocked("ip:2"); blocked {
+	if _, ok := l.Attempt("ip:2"); !ok {
 		t.Fatal("keys are independent")
 	}
 
 	now = now.Add(5 * time.Minute)
-	if wait, blocked := l.Blocked("ip:1"); !blocked || wait != 10*time.Minute {
-		t.Fatalf("5 minutes into the lockout: blocked=%v wait=%v", blocked, wait)
+	if wait, ok := l.Attempt("ip:1"); ok || wait != 10*time.Minute {
+		t.Fatalf("5 minutes into the lockout: ok=%v wait=%v", ok, wait)
 	}
 	now = now.Add(10*time.Minute + time.Second)
-	if _, blocked := l.Blocked("ip:1"); blocked {
+	if _, ok := l.Attempt("ip:1"); !ok {
 		t.Fatal("the lockout must end")
 	}
-	l.Fail("ip:1") // the counter starts over after a lockout
-	if _, blocked := l.Blocked("ip:1"); blocked {
-		t.Fatal("one failure after recovering must not lock again")
+	if _, ok := l.Attempt("ip:1"); !ok {
+		t.Fatal("the counter starts over after a lockout")
 	}
 }
 
-func TestLimiterForgetsOldFailuresAndResetsOnSuccess(t *testing.T) {
+func TestLimiterCountsConcurrentAttemptsExactly(t *testing.T) {
+	l := NewLimiter(5, time.Minute, time.Minute)
+	var allowed atomic.Int32
+	var wg sync.WaitGroup
+	for i := 0; i < 100; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, ok := l.Attempt("same"); ok {
+				allowed.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if allowed.Load() != 5 {
+		t.Fatalf("a burst let %d attempts through, want exactly 5", allowed.Load())
+	}
+}
+
+func TestLimiterForgetsOldAttemptsRefundsAndResets(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	l := NewLimiter(3, 10*time.Minute, 15*time.Minute)
 	l.now = func() time.Time { return now }
 
-	l.Fail("u")
-	l.Fail("u")
+	l.Attempt("u")
+	l.Attempt("u")
 	now = now.Add(11 * time.Minute) // outside the window: those two no longer count
-	l.Fail("u")
-	if _, blocked := l.Blocked("u"); blocked {
-		t.Fatal("failures outside the window must not add up")
+	l.Attempt("u")
+	if _, ok := l.Attempt("u"); !ok {
+		t.Fatal("attempts outside the window must not add up")
 	}
-	l.Fail("u")
+
 	l.Reset("u")
-	l.Fail("u")
-	l.Fail("u")
-	if _, blocked := l.Blocked("u"); blocked {
-		t.Fatal("a successful login must clear the failures")
+	for i := 0; i < 3; i++ {
+		if _, ok := l.Attempt("u"); !ok {
+			t.Fatalf("after Reset, attempt %d refused", i+1)
+		}
+	}
+	l.Reset("u")
+	l.Attempt("u")
+	l.Attempt("u")
+	l.Refund("u") // a successful login does not count against the address
+	l.Attempt("u")
+	if _, ok := l.Attempt("u"); !ok {
+		t.Fatal("a refunded attempt must not count")
+	}
+	l.Refund("never-seen") // harmless
+
+	// Refunding the attempt that tripped the limit lifts the lock it just set.
+	l.Reset("v")
+	l.Attempt("v")
+	l.Attempt("v")
+	l.Attempt("v") // third attempt: locks
+	l.Refund("v")
+	if _, ok := l.Attempt("v"); !ok {
+		t.Fatal("a refunded attempt must not leave the key locked")
 	}
 }
 
@@ -152,11 +190,30 @@ func TestLimiterDoesNotGrowWithoutBound(t *testing.T) {
 	l := NewLimiter(3, time.Minute, time.Minute)
 	l.now = func() time.Time { return now }
 	for i := 0; i < 1000; i++ {
-		l.Fail(strings.Repeat("k", 1) + time.Duration(i).String())
+		l.Attempt(time.Duration(i).String())
 	}
 	now = now.Add(time.Hour)
-	l.Fail("fresh") // forgotten entries are dropped when the limiter is next used
+	l.Attempt("fresh") // forgotten entries are dropped when the limiter is next used
 	if n := l.size(); n > 1 {
 		t.Fatalf("expired entries kept: %d", n)
+	}
+}
+
+func TestGateLimitsConcurrentWork(t *testing.T) {
+	g := NewGate(2)
+	for i := 0; i < 2; i++ {
+		if !g.TryAcquire() {
+			t.Fatalf("slot %d must be available", i+1)
+		}
+	}
+	if g.TryAcquire() {
+		t.Fatal("a third must be refused, not queued")
+	}
+	g.Release()
+	if !g.TryAcquire() {
+		t.Fatal("a released slot is reusable")
+	}
+	if NewGate(0).TryAcquire() {
+		t.Fatal("a gate with no slots refuses everything")
 	}
 }

@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"finanzas/internal/auth"
@@ -371,4 +373,130 @@ func TestUsersCannotReachEachOthersData(t *testing.T) {
 	if w := f.call(t, "GET", "/api/months/"+id, "", ana); w.Code != 200 {
 		t.Fatalf("ana's month must be untouched: %d", w.Code)
 	}
+}
+
+func TestTheAdminMustAlsoChangeAConfigSetPasswordFirst(t *testing.T) {
+	f := newAuthFixture(t)
+	if err := f.s.SetPassword(t.Context(), 1, mustHash(t, "temporary-admin-1"), true); err != nil {
+		t.Fatal(err)
+	}
+	tok := f.login(t, "root", "temporary-admin-1")
+
+	w := f.call(t, "GET", "/api/admin/users", "", tok)
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), `"code":"must_change_password"`) {
+		t.Fatalf("admin area before changing the password: %d %s", w.Code, w.Body)
+	}
+	if me := f.call(t, "GET", "/api/auth/me", "", tok); me.Code != 200 {
+		t.Fatalf("me must still work: %d", me.Code)
+	}
+	w = f.call(t, "POST", "/api/auth/password", `{"current":"temporary-admin-1","new":"a-brand-new-admin-pass"}`, tok)
+	if w.Code != 200 {
+		t.Fatalf("change: %d %s", w.Code, w.Body)
+	}
+	if w := f.call(t, "GET", "/api/admin/users", "", sessionOf(t, w).Value); w.Code != 200 {
+		t.Fatalf("admin area after changing the password: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestABurstOfLoginsCannotOutrunTheLimit(t *testing.T) {
+	f := newAuthFixture(t)
+	f.a.verify = auth.NewGate(100) // this test is about the attempt limit, not the concurrency gate
+	var wrong, locked atomic.Int32
+	var wg sync.WaitGroup
+	for i := 0; i < 40; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			switch f.call(t, "POST", "/api/auth/login", `{"username":"ana","password":"not-the-password"}`, "").Code {
+			case http.StatusUnauthorized:
+				wrong.Add(1)
+			case http.StatusTooManyRequests:
+				locked.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if wrong.Load() != 5 || locked.Load() != 35 {
+		t.Fatalf("40 parallel guesses: %d were checked and %d refused, want 5 and 35", wrong.Load(), locked.Load())
+	}
+}
+
+func TestLoginsAreRefusedWhenTooManyAreBeingChecked(t *testing.T) {
+	f := newAuthFixture(t)
+	f.a.verify = auth.NewGate(0) // every slot busy
+	w := f.call(t, "POST", "/api/auth/login", `{"username":"ana","password":"`+anaPW+`"}`, "")
+	if w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") == "" {
+		t.Fatalf("busy server: %d retry-after %q", w.Code, w.Header().Get("Retry-After"))
+	}
+	f.a.verify = auth.NewGate(2)
+	for i := 0; i < 5; i++ { // the refused attempts must not have counted against ana
+		f.login(t, "ana", anaPW)
+	}
+}
+
+func TestGuessingTheCurrentPasswordIsRateLimited(t *testing.T) {
+	f := newAuthFixture(t)
+	tok := f.login(t, "ana", anaPW)
+	wrong := `{"current":"not-the-password","new":"a-brand-new-password"}`
+	for i := 0; i < 5; i++ {
+		if w := f.call(t, "POST", "/api/auth/password", wrong, tok); w.Code != 400 {
+			t.Fatalf("guess %d: %d", i+1, w.Code)
+		}
+	}
+	right := `{"current":"` + anaPW + `","new":"a-brand-new-password"}`
+	w := f.call(t, "POST", "/api/auth/password", right, tok)
+	if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") == "" {
+		t.Fatalf("locked after repeated guesses: %d %s", w.Code, w.Body)
+	}
+	// The same lockout stops logins for that account, so guessing cannot just move to the login form.
+	if w := f.call(t, "POST", "/api/auth/login", `{"username":"ana","password":"`+anaPW+`"}`, ""); w.Code != http.StatusTooManyRequests {
+		t.Fatalf("login while locked: %d", w.Code)
+	}
+}
+
+func TestChangingThePasswordWithTheRightOneStillWorksAfterAFewTypos(t *testing.T) {
+	f := newAuthFixture(t)
+	tok := f.login(t, "ana", anaPW)
+	for i := 0; i < 3; i++ {
+		f.call(t, "POST", "/api/auth/password", `{"current":"typo-typo-typo","new":"a-brand-new-password"}`, tok)
+	}
+	if w := f.call(t, "POST", "/api/auth/password", `{"current":"`+anaPW+`","new":"a-brand-new-password"}`, tok); w.Code != 200 {
+		t.Fatalf("change after typos: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestAuthEndpointsRejectMalformedBodies(t *testing.T) {
+	f := newAuthFixture(t)
+	tok := f.login(t, "ana", anaPW)
+	good := `{"username":"ana","password":"` + anaPW + `"}`
+	for name, tc := range map[string]struct {
+		path, body, cookie string
+		want               int
+	}{
+		"login unknown field":      {"/api/auth/login", `{"username":"ana","password":"x","admin":true}`, "", 400},
+		"login trailing data":      {"/api/auth/login", good + `{"again":1}`, "", 400},
+		"login trailing garbage":   {"/api/auth/login", good + ` x`, "", 400},
+		"login oversized":          {"/api/auth/login", `{"username":"` + strings.Repeat("a", 2<<20) + `"}`, "", 413},
+		"password unknown field":   {"/api/auth/password", `{"current":"a","new":"b","role":"admin"}`, tok, 400},
+		"password trailing data":   {"/api/auth/password", `{"current":"a","new":"b"}{}`, tok, 400},
+		"password wrong json type": {"/api/auth/password", `{"current":1,"new":2}`, tok, 400},
+	} {
+		if w := f.call(t, "POST", tc.path, tc.body, tc.cookie); w.Code != tc.want {
+			t.Errorf("%s: %d %s, want %d", name, w.Code, truncate(w.Body.String()), tc.want)
+		}
+	}
+	// Strictness is for the credential endpoints; an ordinary write still ignores extra fields it does not know.
+	if w := f.call(t, "POST", "/api/months", `{"year":2026,"month":1,"somethingNew":true}`, tok); w.Code != 201 {
+		t.Errorf("a data endpoint must keep accepting extra fields: %d %s", w.Code, truncate(w.Body.String()))
+	}
+	if w := f.call(t, "POST", "/api/months", `{"year":2026,"month":2}{}`, tok); w.Code != 400 {
+		t.Errorf("trailing data on a data endpoint: %d", w.Code)
+	}
+}
+
+func truncate(s string) string {
+	if len(s) > 80 {
+		return s[:80]
+	}
+	return s
 }

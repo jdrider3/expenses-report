@@ -127,7 +127,7 @@ func TestErrorStatuses(t *testing.T) {
 		{"duplicate month", "POST", "/api/months", `{"year":2026,"month":1}`, 400, "invalid input"},
 		{"month out of range", "POST", "/api/months", `{"year":2026,"month":13}`, 400, "invalid input"},
 		{"malformed json", "POST", "/api/months", `{nope`, 400, "JSON inválido"},
-		{"oversized body", "POST", "/api/months", `{"year":2026,"pad":"` + strings.Repeat("x", 2<<20) + `"}`, 400, "JSON inválido"},
+		{"oversized body", "POST", "/api/months", `{"year":2026,"pad":"` + strings.Repeat("x", 2<<20) + `"}`, 413, "demasiado grande"}, // was 400: 413 is the correct status for a body over the limit
 		{"update non-numeric id", "PUT", "/api/fixed-expenses/abc", `{"concept":"x","dueDate":"2026-01-01","status":"Pendiente"}`, 400, "invalid input"},
 		{"update unknown fixed", "PUT", "/api/fixed-expenses/999", `{"concept":"x","dueDate":"2026-01-01","status":"Pendiente"}`, 404, "no encontrado"},
 		{"fixed bad status", "POST", "/api/fixed-expenses", `{"monthId":1,"concept":"x","dueDate":"2026-01-01","status":"Recibido"}`, 400, "invalid input"},

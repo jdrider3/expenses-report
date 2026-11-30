@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
@@ -21,6 +22,9 @@ type API struct {
 
 	limitersOnce sync.Once
 	byIP, byUser *auth.Limiter
+	// verify bounds how many password checks run at once (each allocates 64 MiB). Tests may replace it
+	// before the first request.
+	verify *auth.Gate
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -45,9 +49,33 @@ func fail(w http.ResponseWriter, err error) {
 	}
 }
 
-func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+// decode reads one JSON value from the body (at most 1 MiB, nothing after it). Unknown fields are ignored, so
+// older clients keep working; credential endpoints use decodeStrict.
+func decode(w http.ResponseWriter, r *http.Request, v any) bool { return decodeJSON(w, r, v, false) }
+
+// decodeStrict is decode that also rejects fields the endpoint does not know.
+func decodeStrict(w http.ResponseWriter, r *http.Request, v any) bool {
+	return decodeJSON(w, r, v, true)
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, v any, strict bool) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
+	dec := json.NewDecoder(r.Body)
+	if strict {
+		dec.DisallowUnknownFields()
+	}
+	err := dec.Decode(v)
+	if err == nil {
+		if _, next := dec.Token(); !errors.Is(next, io.EOF) {
+			err = errors.New("data after the JSON value")
+		}
+	}
+	if err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "cuerpo demasiado grande"})
+			return false
+		}
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "JSON inválido"})
 		return false
 	}

@@ -88,16 +88,14 @@ func VerifyPassword(pw, encoded string) bool {
 	return subtle.ConstantTimeCompare(got, want) == 1
 }
 
-var (
-	dummyOnce sync.Once
-	dummyHash string
-)
+// dummySalt is a fixed salt for SpendVerificationTime; the result is thrown away.
+var dummySalt = []byte("finanzas-dummy-salt")
 
-// SpendVerificationTime runs a full password verification that can never succeed. Login calls it when the
-// user does not exist, so the response time does not reveal which usernames are real.
+// SpendVerificationTime runs a password hash with the same cost as a real check and always returns false.
+// Login calls it when there is nothing to verify against (unknown user, no password), so the response time
+// does not reveal which usernames exist. It cannot fail: it hashes directly instead of storing a hash.
 func SpendVerificationTime(pw string) bool {
-	dummyOnce.Do(func() { dummyHash, _ = HashPassword("no-one-has-this-password-" + time.Now().String()) })
-	_ = VerifyPassword(pw, dummyHash)
+	argon2.IDKey([]byte(pw), dummySalt, argonTime, argonMemory, argonThreads, argonKeyLen)
 	return false
 }
 
@@ -117,8 +115,10 @@ func HashToken(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Limiter counts failed logins per key (an IP or a username). After max failures inside window the key is
-// blocked for lockout. It is in memory: it resets on restart, which is acceptable for a single instance.
+// Limiter allows each key (an IP or a username) max attempts inside window; after that it refuses for lockout.
+// An attempt is counted when it is made, atomically, so a burst of parallel requests cannot all slip through
+// before the failures are recorded. Callers Refund or Reset when the attempt turns out to be legitimate.
+// It lives in memory and resets on restart, which is acceptable for a single instance.
 type Limiter struct {
 	max          int
 	window, lock time.Duration
@@ -138,26 +138,19 @@ func NewLimiter(max int, window, lockout time.Duration) *Limiter {
 	return &Limiter{max: max, window: window, lock: lockout, now: time.Now, entries: map[string]*entry{}}
 }
 
-// Blocked reports whether key is locked out and for how long.
-func (l *Limiter) Blocked(key string) (time.Duration, bool) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if e, ok := l.entries[key]; ok {
-		if wait := e.lockedUntil.Sub(l.now()); wait > 0 {
-			return wait, true
-		}
-	}
-	return 0, false
-}
-
-// Fail records a failed attempt.
-func (l *Limiter) Fail(key string) {
+// Attempt counts an attempt for key. It returns false, with how long to wait, when key is locked out.
+func (l *Limiter) Attempt(key string) (wait time.Duration, ok bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
 	l.sweep(now)
-	e, ok := l.entries[key]
-	if !ok || l.stale(e, now) {
+	e, found := l.entries[key]
+	if found {
+		if w := e.lockedUntil.Sub(now); w > 0 {
+			return w, false
+		}
+	}
+	if !found || l.stale(e, now) {
 		e = &entry{first: now}
 		l.entries[key] = e
 	}
@@ -165,14 +158,46 @@ func (l *Limiter) Fail(key string) {
 	if e.count >= l.max {
 		e.lockedUntil = now.Add(l.lock)
 	}
+	return 0, true
 }
 
-// Reset forgets the failures of key (after a successful login).
+// Refund takes back one attempt (a successful login should not count against its address).
+func (l *Limiter) Refund(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if e, ok := l.entries[key]; ok {
+		if e.count--; e.count <= 0 {
+			delete(l.entries, key)
+		} else if e.count < l.max {
+			e.lockedUntil = time.Time{}
+		}
+	}
+}
+
+// Reset forgets key entirely (after a successful login).
 func (l *Limiter) Reset(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.entries, key)
 }
+
+// Gate bounds how much work runs at once. Password hashing allocates 64 MiB, so without a bound a burst of
+// requests could exhaust memory. Work that does not fit is refused, not queued.
+type Gate struct{ slots chan struct{} }
+
+func NewGate(n int) *Gate { return &Gate{slots: make(chan struct{}, n)} }
+
+// TryAcquire takes a slot if one is free. Every successful call must be paired with Release.
+func (g *Gate) TryAcquire() bool {
+	select {
+	case g.slots <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+func (g *Gate) Release() { <-g.slots }
 
 // stale reports whether an entry no longer matters: not locked, and its window has passed; or its lockout is over.
 func (l *Limiter) stale(e *entry, now time.Time) bool {

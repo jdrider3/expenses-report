@@ -20,12 +20,53 @@ const (
 	failedLogin    = "usuario o contraseña incorrectos"
 )
 
+const maxConcurrentChecks = 4
+
 func (a *API) limiters() (byIP, byUser *auth.Limiter) {
 	a.limitersOnce.Do(func() {
 		a.byIP = auth.NewLimiter(20, 15*time.Minute, 15*time.Minute)
 		a.byUser = auth.NewLimiter(5, 15*time.Minute, 15*time.Minute)
+		if a.verify == nil {
+			a.verify = auth.NewGate(maxConcurrentChecks)
+		}
 	})
 	return a.byIP, a.byUser
+}
+
+// attempt counts a password check against the address and the account. It answers 429 (or 503 when the server
+// is already checking too many passwords) and returns ok=false when the check must not run. When ok, the
+// caller must call done: with success=true the attempt is forgiven, otherwise it stays counted.
+func (a *API) attempt(w http.ResponseWriter, r *http.Request, username string) (done func(success bool), ok bool) {
+	byIP, byUser := a.limiters()
+	ipKey, userKey := "ip:"+clientIP(r), "user:"+strings.ToLower(username)
+	if wait, allowed := byIP.Attempt(ipKey); !allowed {
+		tooMany(w, wait)
+		return nil, false
+	}
+	if wait, allowed := byUser.Attempt(userKey); !allowed {
+		byIP.Refund(ipKey)
+		tooMany(w, wait)
+		return nil, false
+	}
+	if !a.verify.TryAcquire() {
+		byIP.Refund(ipKey)
+		byUser.Refund(userKey)
+		w.Header().Set("Retry-After", "1")
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "el servidor está ocupado; inténtalo de nuevo"})
+		return nil, false
+	}
+	return func(success bool) {
+		a.verify.Release()
+		if success {
+			byUser.Reset(userKey)
+			byIP.Refund(ipKey)
+		}
+	}, true
+}
+
+func tooMany(w http.ResponseWriter, wait time.Duration) {
+	w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
+	writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "demasiados intentos; espera unos minutos"})
 }
 
 func (a *API) setSession(w http.ResponseWriter, token string, maxAge int) {
@@ -57,9 +98,9 @@ func (a *API) authenticate(r *http.Request) (*store.User, error) {
 	return a.S.SessionUser(r.Context(), auth.HashToken(c.Value))
 }
 
-// requireRole wraps a handler so it only runs for a signed-in user. With a role, other roles get 403.
-// Regular users who still have to change their password can only reach the auth endpoints.
-func (a *API) requireRole(role string, h func(w http.ResponseWriter, r *http.Request, u *store.User)) http.HandlerFunc {
+// requireSession wraps a handler so it only runs for a signed-in account, whatever its role or password state.
+// Only the endpoints a person needs to finish signing in (me, change password) use it directly.
+func (a *API) requireSession(h func(w http.ResponseWriter, r *http.Request, u *store.User)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		u, err := a.authenticate(r)
 		if errors.Is(err, store.ErrNotFound) {
@@ -70,16 +111,24 @@ func (a *API) requireRole(role string, h func(w http.ResponseWriter, r *http.Req
 			fail(w, err)
 			return
 		}
-		if role != "" && u.Role != role {
+		h(w, r, u)
+	}
+}
+
+// requireRole wraps a handler so it only runs for a signed-in account with that role (other roles get 403).
+// Any account that still has to change its password, admin included, is stopped here until it does.
+func (a *API) requireRole(role string, h func(w http.ResponseWriter, r *http.Request, u *store.User)) http.HandlerFunc {
+	return a.requireSession(func(w http.ResponseWriter, r *http.Request, u *store.User) {
+		if u.Role != role {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "no tienes acceso a esto"})
 			return
 		}
-		if role == store.RoleUser && u.MustChangePassword {
+		if u.MustChangePassword {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "debes cambiar tu contraseña", "code": "must_change_password"})
 			return
 		}
 		h(w, r, u)
-	}
+	})
 }
 
 func clientIP(r *http.Request) string {
@@ -108,11 +157,11 @@ func (a *API) authRoutes(mux *http.ServeMux) {
 		writeJSON(w, http.StatusNoContent, nil)
 	})
 
-	mux.HandleFunc("GET /api/auth/me", a.requireRole("", func(w http.ResponseWriter, r *http.Request, u *store.User) {
+	mux.HandleFunc("GET /api/auth/me", a.requireSession(func(w http.ResponseWriter, r *http.Request, u *store.User) {
 		writeJSON(w, 200, u)
 	}))
 
-	mux.HandleFunc("POST /api/auth/password", a.requireRole("", a.changePassword))
+	mux.HandleFunc("POST /api/auth/password", a.requireSession(a.changePassword))
 
 	mux.HandleFunc("GET /api/admin/users", a.requireRole(store.RoleAdmin, func(w http.ResponseWriter, r *http.Request, _ *store.User) {
 		users, err := a.S.ListUsers(r.Context())
@@ -129,42 +178,32 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 		Username string `json:"username"`
 		Password string `json:"password"`
 	}
-	if !decode(w, r, &in) {
+	if !decodeStrict(w, r, &in) {
 		return
 	}
 	username := strings.TrimSpace(in.Username)
-	byIP, byUser := a.limiters()
-	ipKey, userKey := "ip:"+clientIP(r), "user:"+strings.ToLower(username)
-	for _, l := range []struct {
-		lim *auth.Limiter
-		key string
-	}{{byIP, ipKey}, {byUser, userKey}} {
-		if wait, blocked := l.lim.Blocked(l.key); blocked {
-			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
-			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "demasiados intentos; espera unos minutos"})
-			return
-		}
+	done, ok := a.attempt(w, r, username)
+	if !ok {
+		return
 	}
-
 	u, hash, err := a.S.UserByUsername(r.Context(), username)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		done(false)
 		fail(w, err)
 		return
 	}
-	ok := false
+	valid := false
 	if err == nil && hash != "" && len(in.Password) <= maxPasswordLen {
-		ok = auth.VerifyPassword(in.Password, hash) && u.Active
+		valid = auth.VerifyPassword(in.Password, hash) && u.Active
 	} else {
 		// Same work as a real check, so the response time does not reveal which usernames exist.
 		auth.SpendVerificationTime(in.Password)
 	}
-	if !ok {
-		byIP.Fail(ipKey)
-		byUser.Fail(userKey)
+	done(valid)
+	if !valid {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": failedLogin})
 		return
 	}
-	byUser.Reset(userKey)
 	if err := a.startSession(w, r, u.ID); err != nil {
 		fail(w, err)
 		return
@@ -177,15 +216,23 @@ func (a *API) changePassword(w http.ResponseWriter, r *http.Request, u *store.Us
 		Current string `json:"current"`
 		New     string `json:"new"`
 	}
-	if !decode(w, r, &in) {
+	if !decodeStrict(w, r, &in) {
+		return
+	}
+	// Guessing the current password is a password attack like any other: same limits as the login form.
+	done, ok := a.attempt(w, r, u.Username)
+	if !ok {
 		return
 	}
 	_, hash, err := a.S.UserByUsername(r.Context(), u.Username)
 	if err != nil {
+		done(false)
 		fail(w, err)
 		return
 	}
-	if hash == "" || len(in.Current) > maxPasswordLen || !auth.VerifyPassword(in.Current, hash) {
+	valid := hash != "" && len(in.Current) <= maxPasswordLen && auth.VerifyPassword(in.Current, hash)
+	done(valid)
+	if !valid {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "la contraseña actual no es correcta"})
 		return
 	}

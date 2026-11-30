@@ -88,3 +88,60 @@ func TestBootstrapAssignsLegacyDataToTheOwner(t *testing.T) {
 		t.Errorf("savings settings not carried over: %d %v", goal, err)
 	}
 }
+
+func pragma(t *testing.T, d *sql.DB, name string) int {
+	t.Helper()
+	var v int
+	if err := d.QueryRow(`PRAGMA ` + name).Scan(&v); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+// Bootstrap turns foreign key enforcement off while it rebuilds tables. If it were left off, ON DELETE CASCADE
+// (deleting a user or a month) and the user_id references would silently stop working.
+func TestBootstrapAlwaysRestoresForeignKeyEnforcement(t *testing.T) {
+	fresh, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fresh.Close()
+	legacy, err := Open(legacyDB(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer legacy.Close()
+	failing, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer failing.Close()
+
+	clash := cfg
+	clash.OwnerUsername = cfg.AdminUsername // the second insert fails after enforcement was switched off
+
+	for name, run := range map[string]func() error{
+		"fresh":  func() error { return Bootstrap(fresh, cfg) },
+		"legacy": func() error { return Bootstrap(legacy, cfg) },
+		"failed": func() error { return Bootstrap(failing, clash) },
+	} {
+		err := run()
+		if name == "failed" && err == nil {
+			t.Fatal("two accounts with the same username must fail")
+		}
+		if name != "failed" && err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	for name, d := range map[string]*sql.DB{"fresh": fresh, "legacy": legacy, "failed": failing} {
+		if got := pragma(t, d, "foreign_keys"); got != 1 {
+			t.Errorf("%s: foreign_keys = %d after Bootstrap, want 1", name, got)
+		}
+		if got := pragma(t, d, "legacy_alter_table"); got != 0 {
+			t.Errorf("%s: legacy_alter_table = %d after Bootstrap, want 0", name, got)
+		}
+	}
+	if got := count(t, failing, "users"); got != 0 {
+		t.Errorf("a failed bootstrap must create nothing, users = %d", got)
+	}
+}
