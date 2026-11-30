@@ -19,7 +19,6 @@ const FIXED: FixedTemplate[] = [{ id: 1, category: 'Vivienda', concept: 'Arriend
 const INCOMES: IncomeTemplate[] = [{ id: 7, source: 'Salario 1', defaultAmount: 4_000_000, active: true }]
 
 const rowWith = (text: string) => screen.getByDisplayValue(text).closest('tr') as HTMLElement
-const formOf = (button: string) => screen.getByRole('button', { name: button }).closest('form') as HTMLFormElement
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -106,27 +105,29 @@ describe('TemplatesPage', () => {
       expect(api.deleteFixedTemplate).toHaveBeenCalledWith(1)
     })
 
-    it('adds a plantilla and clears only the concept', async () => {
+    it('adds a plantilla through the dialog and reloads', async () => {
       render(<TemplatesPage />)
       await screen.findByDisplayValue('Arriendo')
-      const f = within(formOf('Agregar gasto fijo'))
-      fireEvent.change(f.getByLabelText('Categoría'), { target: { value: 'Salud' } })
-      fireEvent.change(f.getByLabelText('Concepto'), { target: { value: 'Plan Complementario' } })
-      fireEvent.change(f.getByLabelText('Día'), { target: { value: '20' } })
-      fireEvent.change(f.getByLabelText('Monto'), { target: { value: '720000' } })
-      await userEvent.click(f.getByRole('button', { name: 'Agregar gasto fijo' }))
+      expect(screen.queryByPlaceholderText('Concepto')).not.toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Agregar gasto fijo' }))
+      const dlg = within(screen.getByRole('dialog', { name: 'Nuevo gasto fijo' }))
+      await userEvent.selectOptions(dlg.getByLabelText('Categoría'), 'Salud')
+      fireEvent.change(dlg.getByLabelText('Concepto'), { target: { value: 'Plan Complementario' } })
+      fireEvent.change(dlg.getByLabelText('Día'), { target: { value: '20' } })
+      fireEvent.change(dlg.getByLabelText('Monto'), { target: { value: '720000' } })
+      await userEvent.click(dlg.getByRole('button', { name: 'Guardar' }))
 
       expect(api.saveFixedTemplate).toHaveBeenCalledWith({
         category: 'Salud', concept: 'Plan Complementario', dueDay: 20, defaultAmount: 720_000, active: true,
       })
-      await waitFor(() => expect(f.getByLabelText('Concepto')).toHaveValue(''))
-      expect(f.getByLabelText('Categoría')).toHaveValue('Salud')
+      await waitFor(() => expect(api.listFixedTemplates).toHaveBeenCalledTimes(2))
     })
 
     it('requires a concept', async () => {
       render(<TemplatesPage />)
       await screen.findByDisplayValue('Arriendo')
       await userEvent.click(screen.getByRole('button', { name: 'Agregar gasto fijo' }))
+      await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Guardar' }))
       expect(api.saveFixedTemplate).not.toHaveBeenCalled()
     })
   })
@@ -148,16 +149,18 @@ describe('TemplatesPage', () => {
       expect(api.deleteIncomeTemplate).toHaveBeenCalledWith(7)
     })
 
-    it('adds an income source and clears the name', async () => {
+    it('adds an income source through the dialog and reloads', async () => {
       render(<TemplatesPage />)
       await screen.findByDisplayValue('Salario 1')
-      const f = within(formOf('Agregar ingreso'))
-      fireEvent.change(f.getByLabelText('Fuente'), { target: { value: 'Bono' } })
-      fireEvent.change(f.getByLabelText('Monto'), { target: { value: '500000' } })
-      await userEvent.click(f.getByRole('button', { name: 'Agregar ingreso' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Agregar ingreso' }))
+      const dlg = within(screen.getByRole('dialog', { name: 'Nueva fuente de ingreso' }))
+      expect(dlg.queryByLabelText('Día')).not.toBeInTheDocument()
+      fireEvent.change(dlg.getByLabelText('Fuente'), { target: { value: 'Bono' } })
+      fireEvent.change(dlg.getByLabelText('Monto'), { target: { value: '500000' } })
+      await userEvent.click(dlg.getByRole('button', { name: 'Guardar' }))
 
       expect(api.saveIncomeTemplate).toHaveBeenCalledWith({ source: 'Bono', defaultAmount: 500_000, active: true })
-      await waitFor(() => expect(f.getByLabelText('Fuente')).toHaveValue(''))
+      await waitFor(() => expect(api.listIncomeTemplates).toHaveBeenCalledTimes(2))
     })
   })
 

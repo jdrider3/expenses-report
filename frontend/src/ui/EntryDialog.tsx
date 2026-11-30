@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { toInt } from '../util'
 import { MoneyInput } from './MoneyInput'
 import { CATEGORIES } from './categories'
 import { btn, field } from './styles'
 import { useBusy } from './useBusy'
 
-export interface EntryValues { name: string; category: string; date: string; amount: number }
+export interface EntryValues { name: string; category: string; date: string; amount: number; dueDay?: number }
 
 interface Props {
   /** Header that says what kind of entry this is, e.g. "Nuevo gasto fijo". */
@@ -13,6 +14,8 @@ interface Props {
   nameLabel: string
   /** Shows the category list (with an "Otra…" escape). */
   withCategory?: boolean
+  /** Asks for the day of the month it is due (1-31), for recurring plantillas. */
+  withDueDay?: boolean
   /** Initial date; omit for entries without a date. */
   date?: string
   onSubmit: (values: EntryValues) => Promise<void>
@@ -23,12 +26,13 @@ const OTHER = 'Otra…'
 const label = 'flex flex-col gap-1 text-sm font-medium text-zinc-600'
 
 // Modal form for adding an expense or income. Mount it when needed and unmount it from onClose.
-export function EntryDialog({ title, nameLabel, withCategory = false, date, onSubmit, onClose }: Props) {
+export function EntryDialog({ title, nameLabel, withCategory = false, withDueDay = false, date, onSubmit, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const [name, setName] = useState('')
   const [choice, setChoice] = useState('')
   const [custom, setCustom] = useState('')
   const [day, setDay] = useState(date ?? '')
+  const [dueDay, setDueDay] = useState(1)
   const [amount, setAmount] = useState(0)
   const [error, setError] = useState('')
   const [busy, run] = useBusy()
@@ -43,7 +47,7 @@ export function EntryDialog({ title, nameLabel, withCategory = false, date, onSu
     const category = choice === OTHER ? custom.trim() : choice
     return run(async () => {
       try {
-        await onSubmit({ name, category, date: day, amount })
+        await onSubmit({ name, category, date: day, amount, ...(withDueDay && { dueDay }) })
         onClose()
       } catch {
         setError('No se pudo guardar. Inténtalo de nuevo.')
@@ -84,6 +88,12 @@ export function EntryDialog({ title, nameLabel, withCategory = false, date, onSu
           <label className={label}>
             Fecha
             <input type="date" required className={field} value={day} onChange={(e) => setDay(e.target.value)} />
+          </label>
+        )}
+        {withDueDay && (
+          <label className={label}>
+            Día
+            <input type="number" min={1} max={31} required className={`${field} text-right`} value={dueDay} onChange={(e) => setDueDay(toInt(e.target.value))} />
           </label>
         )}
         <div className={label}>

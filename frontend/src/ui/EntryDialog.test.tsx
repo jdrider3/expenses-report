@@ -54,6 +54,15 @@ describe('EntryDialog', () => {
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ category: 'Mascotas' }))
   })
 
+  it('asks for the due day and submits it when withDueDay is set', async () => {
+    const { dlg, onSubmit } = setup({ withDueDay: true, date: undefined })
+    expect(dlg.getByLabelText('Día')).toHaveValue(1)
+    fireEvent.change(dlg.getByLabelText('Concepto'), { target: { value: 'Gym' } })
+    fireEvent.change(dlg.getByLabelText('Día'), { target: { value: '15' } })
+    await userEvent.click(dlg.getByRole('button', { name: 'Guardar' }))
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ name: 'Gym', dueDay: 15 }))
+  })
+
   it('requires a name', async () => {
     const { dlg, onSubmit } = setup()
     await userEvent.click(dlg.getByRole('button', { name: 'Guardar' }))
