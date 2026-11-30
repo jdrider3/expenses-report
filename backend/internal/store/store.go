@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -73,9 +74,15 @@ func (s *Store) DeleteMonth(id int64) error {
 
 // CreateMonth creates a month from the active templates. If copyPrevious is set,
 // amounts come from the most recent earlier month (matched by template id).
-func (s *Store) CreateMonth(year, month int, copyPrevious bool) (int64, error) {
+// fund is the budget for Otros gastos: Quincenal creates two contributions, Mensual one.
+// The contributions are set here and never edited afterwards.
+func (s *Store) CreateMonth(year, month int, copyPrevious bool, fund FundSettings) (int64, error) {
 	if month < 1 || month > 12 || year < 2000 || year > 2100 {
 		return 0, ErrInvalid
+	}
+	fund, err := fund.normalized()
+	if err != nil {
+		return 0, err
 	}
 	tx, err := s.DB.Begin()
 	if err != nil {
@@ -167,12 +174,13 @@ func (s *Store) CreateMonth(year, month int, copyPrevious bool) (int64, error) {
 	}
 
 	// fund contributions
-	for q := 1; q <= 2; q++ {
-		amount := 0
-		if prevID.Valid {
-			_ = tx.QueryRow(`SELECT amount FROM fund_contributions WHERE month_id=? AND quincena=?`, prevID.Int64, q).Scan(&amount)
-		}
-		if _, err := tx.Exec(`INSERT INTO fund_contributions(month_id,quincena,amount) VALUES(?,?,?)`, id, q, amount); err != nil {
+	amounts := [2]int{fund.Aporte1, fund.Aporte2}
+	count := 2
+	if fund.Frequency == Mensual {
+		count = 1
+	}
+	for q := 1; q <= count; q++ {
+		if _, err := tx.Exec(`INSERT INTO fund_contributions(month_id,quincena,amount) VALUES(?,?,?)`, id, q, amounts[q-1]); err != nil {
 			return 0, err
 		}
 	}
@@ -321,10 +329,43 @@ func (s *Store) DeleteVariable(id int64) error {
 	return checkRows(s.DB.Exec(`DELETE FROM variable_expenses WHERE id=?`, id))
 }
 
-// ---------- Fund contributions ----------
+// ---------- Fund settings (plantilla of the budget for Otros gastos) ----------
 
-func (s *Store) UpdateContribution(id int64, amount int) error {
-	return checkRows(s.DB.Exec(`UPDATE fund_contributions SET amount=? WHERE id=?`, amount, id))
+// normalized validates the settings; an empty frequency means Quincenal, and Mensual ignores Aporte2.
+func (f FundSettings) normalized() (FundSettings, error) {
+	if f.Frequency == "" {
+		f.Frequency = Quincenal
+	}
+	if f.Frequency != Quincenal && f.Frequency != Mensual {
+		return f, fmt.Errorf("%w: frecuencia desconocida %q", ErrInvalid, f.Frequency)
+	}
+	if f.Aporte1 < 0 || f.Aporte2 < 0 {
+		return f, fmt.Errorf("%w: los aportes no pueden ser negativos", ErrInvalid)
+	}
+	if f.Frequency == Mensual {
+		f.Aporte2 = 0
+	}
+	return f, nil
+}
+
+func (s *Store) GetFundSettings(ctx context.Context) (FundSettings, error) {
+	var f FundSettings
+	err := s.DB.QueryRowContext(ctx, `SELECT frequency,aporte1,aporte2 FROM fund_settings WHERE id=1`).Scan(&f.Frequency, &f.Aporte1, &f.Aporte2)
+	if err != nil {
+		return f, fmt.Errorf("get fund settings: %w", err)
+	}
+	return f, nil
+}
+
+func (s *Store) SaveFundSettings(ctx context.Context, f FundSettings) error {
+	f, err := f.normalized()
+	if err != nil {
+		return err
+	}
+	if _, err := s.DB.ExecContext(ctx, `UPDATE fund_settings SET frequency=?, aporte1=?, aporte2=? WHERE id=1`, f.Frequency, f.Aporte1, f.Aporte2); err != nil {
+		return fmt.Errorf("save fund settings: %w", err)
+	}
+	return nil
 }
 
 // ---------- Templates ----------

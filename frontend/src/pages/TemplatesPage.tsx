@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { api, type FixedTemplate, type IncomeTemplate } from '../api'
+import { api, type FixedTemplate, type FundSettings, type IncomeTemplate } from '../api'
 import { toInt } from '../util'
+import { FundFields } from '../components/FundFields'
 import { PATHS, IconButton } from '../ui/icons'
 import { MoneyInput } from '../ui/MoneyInput'
 import { Section, TableWrap, Th } from '../ui/Section'
@@ -52,10 +53,14 @@ export default function TemplatesPage() {
   const [ni, setNi] = useState({ source: '', defaultAmount: 0, active: true })
   const [busyF, runF] = useBusy()
   const [busyI, runI] = useBusy()
+  const [fund, setFund] = useState<FundSettings | null>(null)
+  const [fundError, setFundError] = useState('')
+  const [busyFund, runFund] = useBusy()
 
   const load = () => {
     api.listFixedTemplates().then(setFixed)
     api.listIncomeTemplates().then(setIncomes)
+    api.getFundSettings().then(setFund)
   }
   useEffect(load, [])
 
@@ -65,6 +70,28 @@ export default function TemplatesPage() {
         <h1 className="text-2xl font-medium">Gastos e ingresos recurrentes</h1>
         <p className="mt-1 text-zinc-600">Se copian a cada mes nuevo. Cambiarlos no modifica meses ya creados.</p>
       </div>
+
+      <Section title="Presupuesto para Otros gastos">
+        <p className="px-4 pb-1 text-xs text-zinc-500">
+          Presupuesto disponible para Otros gastos. Se propone al crear cada mes y queda fijo en ese mes.
+        </p>
+        {fund && (
+          <form
+            className="flex flex-wrap items-end gap-3 px-4 py-3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              setFundError('')
+              return runFund(async () => {
+                try { await api.saveFundSettings(fund) } catch (err) { setFundError((err as Error).message) }
+              })
+            }}
+          >
+            <FundFields value={fund} onChange={setFund} />
+            <button type="submit" disabled={busyFund} className={btn.filled}>Guardar presupuesto</button>
+          </form>
+        )}
+        {fundError && <p role="alert" className="px-4 pb-3 text-sm text-neg">Error: {fundError}</p>}
+      </Section>
 
       <Section title="Gastos fijos">
         <TableWrap>

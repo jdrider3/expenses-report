@@ -27,12 +27,14 @@ describe('request handling', () => {
   })
 
   it('sends JSON bodies with a content type', async () => {
-    await api.createMonth(2026, 3, true)
+    await api.createMonth(2026, 3, true, { frequency: 'Quincenal', aporte1: 1_650_000, aporte2: 1_500_000 })
     const [url, init] = lastCall()
     expect(url).toBe('/api/months')
     expect(init.method).toBe('POST')
     expect(init.headers).toEqual({ 'Content-Type': 'application/json' })
-    expect(JSON.parse(init.body as string)).toEqual({ year: 2026, month: 3, copyPrevious: true })
+    expect(JSON.parse(init.body as string)).toEqual({
+      year: 2026, month: 3, copyPrevious: true, frequency: 'Quincenal', aporte1: 1_650_000, aporte2: 1_500_000,
+    })
   })
 
   it('returns undefined for 204 No Content without reading a body', async () => {
@@ -45,7 +47,7 @@ describe('request handling', () => {
 
   it('throws the message sent by the server', async () => {
     fetchMock.mockResolvedValue(reply({ error: 'el mes ya existe' }, { ok: false, status: 400, statusText: 'Bad Request' }))
-    await expect(api.createMonth(2026, 1, false)).rejects.toThrow('el mes ya existe')
+    await expect(api.createMonth(2026, 1, false, { frequency: 'Quincenal', aporte1: 0, aporte2: 0 })).rejects.toThrow('el mes ya existe')
   })
 
   it('falls back to the status text when the error has no message', async () => {
@@ -63,15 +65,19 @@ describe('request handling', () => {
 })
 
 describe('endpoints', () => {
+  it('reads and saves the fund plantilla', async () => {
+    await api.getFundSettings()
+    expect([lastCall()[0], lastCall()[1].method]).toEqual(['/api/templates/fund', 'GET'])
+    await api.saveFundSettings({ frequency: 'Mensual', aporte1: 3_000_000, aporte2: 0 })
+    const [url, init] = lastCall()
+    expect([url, init.method, JSON.parse(init.body as string)]).toEqual([
+      '/api/templates/fund', 'PUT', { frequency: 'Mensual', aporte1: 3_000_000, aporte2: 0 },
+    ])
+  })
+
   it('reads a single month', async () => {
     await api.getMonth(7)
     expect(lastCall()[0]).toBe('/api/months/7')
-  })
-
-  it('updates a fund contribution amount', async () => {
-    await api.updateContribution(3, 1500)
-    const [url, init] = lastCall()
-    expect([url, init.method, JSON.parse(init.body as string)]).toEqual(['/api/fund-contributions/3', 'PUT', { amount: 1500 }])
   })
 
   it.each([

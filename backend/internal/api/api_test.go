@@ -115,8 +115,7 @@ func TestErrorStatuses(t *testing.T) {
 		{"fixed bad status", "POST", "/api/fixed-expenses", `{"monthId":1,"concept":"x","dueDate":"2026-01-01","status":"Recibido"}`, 400, "invalid input"},
 		{"delete unknown income", "DELETE", "/api/incomes/999", "", 404, "no encontrado"},
 		{"template bad day", "POST", "/api/templates/fixed", `{"concept":"x","dueDay":40}`, 400, "invalid input"},
-		{"contribution unknown", "PUT", "/api/fund-contributions/999", `{"amount":5}`, 404, "no encontrado"},
-		{"contribution malformed", "PUT", "/api/fund-contributions/1", `[`, 400, "JSON inválido"},
+		{"negative contribution", "POST", "/api/months", `{"year":2026,"month":2,"aporte1":-1}`, 400, "invalid input"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -227,18 +226,19 @@ func TestTemplatesListEndpoints(t *testing.T) {
 	}
 }
 
-func TestUpdateContributionEndpoint(t *testing.T) {
+func TestContributionsAreSetAtCreationAndCannotBeEdited(t *testing.T) {
 	h, _ := newServer(t)
-	m := createMonth(t, h, 2026, 4)
-	id := itoa(int(m.Contributions[0].ID))
-
-	w := do(t, h, "PUT", "/api/fund-contributions/"+id, `{"amount":1234}`)
-	if w.Code != 200 || decodeBody[map[string]int](t, w)["amount"] != 1234 {
-		t.Fatalf("update: %d %s", w.Code, w.Body)
+	w := do(t, h, "POST", "/api/months", `{"year":2026,"month":4,"aporte1":1650000,"aporte2":1500000}`)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", w.Code, w.Body)
 	}
-	got := decodeBody[store.MonthDetail](t, do(t, h, "GET", "/api/months/"+itoa(int(m.Month.ID)), ""))
-	if got.Summary.PresupuestoFondo != 1234 {
-		t.Fatalf("presupuesto %d want 1234", got.Summary.PresupuestoFondo)
+	m := decodeBody[store.MonthDetail](t, w)
+	if m.Contributions[0].Amount != 1_650_000 || m.Contributions[1].Amount != 1_500_000 || m.Summary.PresupuestoFondo != 3_150_000 {
+		t.Fatalf("contributions %+v summary %+v", m.Contributions, m.Summary)
+	}
+	id := itoa(int(m.Contributions[0].ID))
+	if w := do(t, h, "PUT", "/api/fund-contributions/"+id, `{"amount":1}`); w.Code != http.StatusNotFound && w.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("editing a contribution must not be possible, got %d", w.Code)
 	}
 }
 
@@ -249,5 +249,42 @@ func TestUnknownRouteAndMethod(t *testing.T) {
 	}
 	if w := do(t, h, "PATCH", "/api/months", ""); w.Code != http.StatusMethodNotAllowed {
 		t.Errorf("unsupported method: %d", w.Code)
+	}
+}
+
+func TestFundTemplateEndpoints(t *testing.T) {
+	h, _ := newServer(t)
+	w := do(t, h, "GET", "/api/templates/fund", "")
+	if w.Code != 200 || decodeBody[store.FundSettings](t, w) != (store.FundSettings{Frequency: store.Quincenal}) {
+		t.Fatalf("defaults: %d %s", w.Code, w.Body)
+	}
+	w = do(t, h, "PUT", "/api/templates/fund", `{"frequency":"Mensual","aporte1":3000000,"aporte2":0}`)
+	if w.Code != 200 {
+		t.Fatalf("save: %d %s", w.Code, w.Body)
+	}
+	got := decodeBody[store.FundSettings](t, do(t, h, "GET", "/api/templates/fund", ""))
+	if got != (store.FundSettings{Frequency: store.Mensual, Aporte1: 3_000_000}) {
+		t.Fatalf("saved %+v", got)
+	}
+	if w := do(t, h, "PUT", "/api/templates/fund", `{"frequency":"Semanal"}`); w.Code != 400 {
+		t.Fatalf("invalid frequency: %d", w.Code)
+	}
+	if w := do(t, h, "PUT", "/api/templates/fund", `[`); w.Code != 400 {
+		t.Fatalf("malformed: %d", w.Code)
+	}
+}
+
+func TestCreateMensualMonth(t *testing.T) {
+	h, _ := newServer(t)
+	w := do(t, h, "POST", "/api/months", `{"year":2026,"month":6,"frequency":"Mensual","aporte1":3000000}`)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", w.Code, w.Body)
+	}
+	m := decodeBody[store.MonthDetail](t, w)
+	if len(m.Contributions) != 1 || m.Summary.PresupuestoFondo != 3_000_000 {
+		t.Fatalf("contributions %+v summary %+v", m.Contributions, m.Summary)
+	}
+	if w := do(t, h, "POST", "/api/months", `{"year":2026,"month":7,"frequency":"Semanal"}`); w.Code != 400 {
+		t.Fatalf("invalid frequency: %d", w.Code)
 	}
 }
