@@ -31,11 +31,12 @@ export const variable = (over: Partial<VariableExpense> = {}): VariableExpense =
 })
 
 export const monthDetail = (over: Partial<MonthDetail> = {}): MonthDetail => ({
-  month: { id: 1, year: 2026, month: 12 },
+  month: { id: 1, year: 2026, month: 12, savingsBase: 500_000 },
   fixed: [fixed()],
   incomes: [income()],
   contributions: [contribution(), contribution({ id: 2, quincena: 2 })],
   variable: [variable()],
   summary: summary(),
+  savingsGoal: 5_000_000,
   ...over,
 })

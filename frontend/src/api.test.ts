@@ -27,13 +27,13 @@ describe('request handling', () => {
   })
 
   it('sends JSON bodies with a content type', async () => {
-    await api.createMonth(2026, 3, true, { frequency: 'Quincenal', aporte1: 1_650_000, aporte2: 1_500_000 })
+    await api.createMonth(2026, 3, true, { frequency: 'Quincenal', aporte1: 1_650_000, aporte2: 1_500_000 }, 500_000)
     const [url, init] = lastCall()
     expect(url).toBe('/api/months')
     expect(init.method).toBe('POST')
     expect(init.headers).toEqual({ 'Content-Type': 'application/json' })
     expect(JSON.parse(init.body as string)).toEqual({
-      year: 2026, month: 3, copyPrevious: true, frequency: 'Quincenal', aporte1: 1_650_000, aporte2: 1_500_000,
+      year: 2026, month: 3, copyPrevious: true, frequency: 'Quincenal', aporte1: 1_650_000, aporte2: 1_500_000, savingsBase: 500_000,
     })
   })
 
@@ -47,7 +47,7 @@ describe('request handling', () => {
 
   it('throws the message sent by the server', async () => {
     fetchMock.mockResolvedValue(reply({ error: 'el mes ya existe' }, { ok: false, status: 400, statusText: 'Bad Request' }))
-    await expect(api.createMonth(2026, 1, false, { frequency: 'Quincenal', aporte1: 0, aporte2: 0 })).rejects.toThrow('el mes ya existe')
+    await expect(api.createMonth(2026, 1, false, { frequency: 'Quincenal', aporte1: 0, aporte2: 0 }, 0)).rejects.toThrow('el mes ya existe')
   })
 
   it('falls back to the status text when the error has no message', async () => {
@@ -65,6 +65,16 @@ describe('request handling', () => {
 })
 
 describe('endpoints', () => {
+  it('reads and saves the savings plantilla', async () => {
+    await api.getSavingsSettings()
+    expect([lastCall()[0], lastCall()[1].method]).toEqual(['/api/templates/savings', 'GET'])
+    await api.saveSavingsSettings({ defaultBase: 500_000, goal: 5_000_000 })
+    const [url, init] = lastCall()
+    expect([url, init.method, JSON.parse(init.body as string)]).toEqual([
+      '/api/templates/savings', 'PUT', { defaultBase: 500_000, goal: 5_000_000 },
+    ])
+  })
+
   it('reads and saves the fund plantilla', async () => {
     await api.getFundSettings()
     expect([lastCall()[0], lastCall()[1].method]).toEqual(['/api/templates/fund', 'GET'])

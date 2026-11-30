@@ -65,3 +65,11 @@ CREATE TABLE IF NOT EXISTS fund_settings (
   aporte2 INTEGER NOT NULL DEFAULT 0
 );
 INSERT OR IGNORE INTO fund_settings(id) VALUES (1);
+
+-- Ahorro: default base amount for each new month and the savings goal (a single row, id = 1).
+CREATE TABLE IF NOT EXISTS savings_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  default_base INTEGER NOT NULL DEFAULT 0,
+  goal INTEGER NOT NULL DEFAULT 0
+);
+INSERT OR IGNORE INTO savings_settings(id) VALUES (1);

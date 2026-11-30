@@ -6,6 +6,14 @@ type Month struct {
 	ID    int64 `json:"id"`
 	Year  int   `json:"year"`
 	Month int   `json:"month"`
+	// SavingsBase is the month's starting Ahorro. It is set when the month is created and never edited.
+	SavingsBase int `json:"savingsBase"`
+}
+
+// SavingsSettings is the plantilla for Ahorro: the default base for new months and the goal.
+type SavingsSettings struct {
+	DefaultBase int `json:"defaultBase"`
+	Goal        int `json:"goal"`
 }
 
 type FixedExpense struct {
@@ -79,4 +87,5 @@ type MonthDetail struct {
 	Contributions []Contribution    `json:"contributions"`
 	Variable      []VariableExpense `json:"variable"`
 	Summary       summary.Summary   `json:"summary"`
+	SavingsGoal   int               `json:"savingsGoal"`
 }

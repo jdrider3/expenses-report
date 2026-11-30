@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api'
 import { monthDetail } from '../test/fixtures'
+import { money } from '../test/format'
 import MonthPage from './MonthPage'
 
 vi.mock('../api', () => ({ api: { getMonth: vi.fn() } }))
@@ -26,6 +27,13 @@ describe('MonthPage', () => {
     expect(screen.getByText('Cargando…')).toBeInTheDocument()
     expect(await screen.findByRole('heading', { level: 1, name: 'Diciembre 2026' })).toBeInTheDocument()
     expect(api.getMonth).toHaveBeenCalledWith(1)
+  })
+
+  it("shows the month's Ahorro and the goal in the summary banner", async () => {
+    vi.mocked(api.getMonth).mockResolvedValue(monthDetail({ month: { id: 1, year: 2026, month: 12, savingsBase: 800_000 }, savingsGoal: 6_000_000 }))
+    setup()
+    const banner = await screen.findByRole('region', { name: 'Resumen del mes' })
+    expect(banner).toHaveTextContent(`Ahorro${money(800_000)}meta ${money(6_000_000)}`)
   })
 
   it('renders the summary banner and the five sections', async () => {

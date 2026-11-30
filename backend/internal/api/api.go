@@ -63,13 +63,15 @@ func (a *API) Handler() http.Handler {
 			Year         int  `json:"year"`
 			Month        int  `json:"month"`
 			CopyPrevious bool `json:"copyPrevious"`
+			// Starting Ahorro of the month; omitted means the plantilla default. Never edited afterwards.
+			SavingsBase *int `json:"savingsBase"`
 			// Budget for Otros gastos: fixed for the month, set only here.
 			store.FundSettings
 		}
 		if !decode(w, r, &in) {
 			return
 		}
-		id, err := a.S.CreateMonth(in.Year, in.Month, in.CopyPrevious, in.FundSettings)
+		id, err := a.S.CreateMonthWithSavings(r.Context(), in.Year, in.Month, in.CopyPrevious, in.FundSettings, in.SavingsBase)
 		if err != nil {
 			fail(w, err)
 			return
@@ -177,6 +179,31 @@ func (a *API) Handler() http.Handler {
 			return
 		}
 		writeJSON(w, 200, t)
+	})
+
+	mux.HandleFunc("GET /api/templates/savings", func(w http.ResponseWriter, r *http.Request) {
+		v, err := a.S.GetSavingsSettings(r.Context())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, 200, v)
+	})
+	mux.HandleFunc("PUT /api/templates/savings", func(w http.ResponseWriter, r *http.Request) {
+		var in store.SavingsSettings
+		if !decode(w, r, &in) {
+			return
+		}
+		if err := a.S.SaveSavingsSettings(r.Context(), in); err != nil {
+			fail(w, err)
+			return
+		}
+		v, err := a.S.GetSavingsSettings(r.Context())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, 200, v)
 	})
 
 	mux.HandleFunc("GET /api/templates/fund", func(w http.ResponseWriter, r *http.Request) {

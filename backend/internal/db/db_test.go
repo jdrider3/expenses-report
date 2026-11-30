@@ -142,3 +142,53 @@ func TestSeedReportsErrorsOnClosedDatabase(t *testing.T) {
 		t.Fatal("expected an error")
 	}
 }
+
+func TestOpenMigratesAnOldMonthsTableWithoutLosingData(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	old, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Exec(`CREATE TABLE months (id INTEGER PRIMARY KEY AUTOINCREMENT, year INTEGER NOT NULL, month INTEGER NOT NULL, UNIQUE (year, month));
+		INSERT INTO months(year,month) VALUES(2026,1);`); err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+
+	for i := 0; i < 2; i++ { // the second open must be a no-op
+		d, err := Open(path)
+		if err != nil {
+			t.Fatalf("open %d: %v", i, err)
+		}
+		var year, base int
+		if err := d.QueryRow(`SELECT year,savings_base FROM months WHERE month=1`).Scan(&year, &base); err != nil {
+			t.Fatalf("open %d: %v", i, err)
+		}
+		if year != 2026 || base != 0 {
+			t.Fatalf("open %d: year %d base %d", i, year, base)
+		}
+		d.Close()
+	}
+}
+
+func TestOpenCreatesSavingsSettingsRow(t *testing.T) {
+	d, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if got := count(t, d, "savings_settings"); got != 1 {
+		t.Fatalf("savings_settings rows = %d, want 1", got)
+	}
+}
+
+func TestMigrateReportsABrokenDatabase(t *testing.T) {
+	d, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	if err := migrate(d); err == nil {
+		t.Fatal("expected an error on a closed database")
+	}
+}

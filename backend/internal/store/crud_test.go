@@ -425,6 +425,8 @@ func TestStoreReturnsErrorsWhenDatabaseIsClosed(t *testing.T) {
 		"SaveFixedTemplate":   func() error { return s.SaveFixedTemplate(&FixedTemplate{Concept: "x", DueDay: 1}) },
 		"SaveIncomeTemplate":  func() error { return s.SaveIncomeTemplate(&IncomeTemplate{Source: "x"}) },
 		"DeleteMonth":         func() error { return s.DeleteMonth(id) },
+		"GetSavingsSettings":  func() error { _, err := s.GetSavingsSettings(context.Background()); return err },
+		"SaveSavingsSettings": func() error { return s.SaveSavingsSettings(context.Background(), SavingsSettings{}) },
 	}
 	for name, call := range calls {
 		t.Run(name, func(t *testing.T) {
@@ -538,5 +540,77 @@ func TestCreateMonthMensualHasOneContributionAsTheWholeBudget(t *testing.T) {
 func TestCreateMonthRejectsUnknownFrequency(t *testing.T) {
 	if _, err := newStore(t).CreateMonth(2026, 1, false, FundSettings{Frequency: "Semanal"}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("got %v, want ErrInvalid", err)
+	}
+}
+
+func TestSavingsSettings(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	got, err := s.GetSavingsSettings(ctx)
+	if err != nil || got != (SavingsSettings{}) {
+		t.Fatalf("defaults: %+v %v", got, err)
+	}
+	if err := s.SaveSavingsSettings(ctx, SavingsSettings{DefaultBase: 500_000, Goal: 5_000_000}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = s.GetSavingsSettings(ctx)
+	if got != (SavingsSettings{DefaultBase: 500_000, Goal: 5_000_000}) {
+		t.Fatalf("saved %+v", got)
+	}
+	for _, bad := range []SavingsSettings{{DefaultBase: -1}, {Goal: -1}} {
+		if err := s.SaveSavingsSettings(ctx, bad); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%+v: err = %v, want ErrInvalid", bad, err)
+		}
+	}
+}
+
+func TestCreateMonthSavingsBase(t *testing.T) {
+	s := newStore(t)
+	if err := s.SaveSavingsSettings(context.Background(), SavingsSettings{DefaultBase: 700_000, Goal: 9_000_000}); err != nil {
+		t.Fatal(err)
+	}
+	custom := 123_000
+	negative := -1
+	tests := []struct {
+		name  string
+		month int
+		base  *int
+		want  int
+		err   error
+	}{
+		{"defaults to the plantilla", 1, nil, 700_000, nil},
+		{"can be overridden at creation", 2, &custom, 123_000, nil},
+		{"zero is a valid override", 3, new(int), 0, nil},
+		{"negative is rejected", 4, &negative, 0, ErrInvalid},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			id, err := s.CreateMonthWithSavings(context.Background(), 2026, tt.month, false, FundSettings{}, tt.base)
+			if !errors.Is(err, tt.err) {
+				t.Fatalf("err = %v, want %v", err, tt.err)
+			}
+			if err != nil {
+				return
+			}
+			d, err := s.GetMonth(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d.Month.SavingsBase != tt.want || d.SavingsGoal != 9_000_000 {
+				t.Fatalf("base %d goal %d, want base %d goal 9000000", d.Month.SavingsBase, d.SavingsGoal, tt.want)
+			}
+		})
+	}
+}
+
+func TestSavingsBaseIsListedWithMonths(t *testing.T) {
+	s := newStore(t)
+	base := 42
+	if _, err := s.CreateMonthWithSavings(context.Background(), 2026, 1, false, FundSettings{}, &base); err != nil {
+		t.Fatal(err)
+	}
+	months, err := s.ListMonths()
+	if err != nil || len(months) != 1 || months[0].SavingsBase != 42 {
+		t.Fatalf("months %+v err %v", months, err)
 	}
 }
