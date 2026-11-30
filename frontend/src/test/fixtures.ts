@@ -1,4 +1,4 @@
-import type { Contribution, FixedExpense, Income, MonthDetail, Summary, VariableExpense } from '../api'
+import type { Contribution, FixedExpense, Income, MonthDetail, Summary, User, VariableExpense } from '../api'
 
 export const summary = (over: Partial<Summary> = {}): Summary => ({
   ingresosEsperados: 16_200_000,
@@ -39,4 +39,9 @@ export const monthDetail = (over: Partial<MonthDetail> = {}): MonthDetail => ({
   summary: summary(),
   savingsGoal: 5_000_000,
   ...over,
+})
+
+export const account = (over: Partial<User> = {}): User => ({
+  id: 2, username: 'ana', email: 'ana@example.com', role: 'user', active: true,
+  mustChangePassword: false, hasPassword: true, createdAt: '2026-01-01 10:00:00', ...over,
 })

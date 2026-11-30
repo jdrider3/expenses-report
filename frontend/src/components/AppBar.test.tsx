@@ -1,9 +1,25 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { User } from '../api'
+import { useAuth } from '../auth'
+import { account } from '../test/fixtures'
 import AppBar from './AppBar'
 
-const renderAt = (path: string) => render(<MemoryRouter initialEntries={[path]}><AppBar /></MemoryRouter>)
+vi.mock('../auth', () => ({ useAuth: vi.fn() }))
+
+const logout = vi.fn<() => Promise<void>>()
+
+const renderAt = (path: string, user: User = account()) => {
+  vi.mocked(useAuth).mockReturnValue({ status: 'authenticated', user, notice: '', login: vi.fn(), logout, changePassword: vi.fn() })
+  return render(<MemoryRouter initialEntries={[path]}><AppBar /></MemoryRouter>)
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  logout.mockResolvedValue(undefined)
+})
 
 describe('AppBar', () => {
   it('shows the app name and both links', () => {
@@ -28,5 +44,19 @@ describe('AppBar', () => {
   it('keeps Meses inactive on a month page', () => {
     renderAt('/meses/3')
     expect(screen.getByRole('link', { name: 'Meses' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('shows who is signed in and lets them sign out', async () => {
+    renderAt('/')
+    expect(screen.getByText('ana')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
+    expect(logout).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives the admin a single link, to Usuarios', () => {
+    renderAt('/usuarios', account({ id: 1, username: 'root', role: 'admin', email: undefined }))
+    expect(screen.getByRole('link', { name: 'Usuarios' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getAllByRole('link')).toHaveLength(1)
+    expect(screen.getByText('root')).toBeInTheDocument()
   })
 })
