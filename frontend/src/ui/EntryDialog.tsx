@@ -39,14 +39,20 @@ export function EntryDialog({ title, nameLabel, withCategory = false, date, onSu
 
   const submit = (ev: React.FormEvent) => {
     ev.preventDefault()
+    const trimmed = name.trim()
+    if (!trimmed) {
+      setError(`El campo ${nameLabel} es obligatorio.`)
+      return
+    }
     setError('')
     const category = choice === OTHER ? custom.trim() : choice
     return run(async () => {
       try {
-        await onSubmit({ name, category, date: day, amount })
+        await onSubmit({ name: trimmed, category, date: day, amount })
         onClose()
-      } catch {
-        setError('No se pudo guardar. Inténtalo de nuevo.')
+      } catch (err) {
+        const reason = err instanceof Error && err.message ? `: ${err.message}` : '. Inténtalo de nuevo.'
+        setError(`No se pudo guardar${reason}`)
       }
     })
   }
@@ -55,7 +61,7 @@ export function EntryDialog({ title, nameLabel, withCategory = false, date, onSu
     <dialog
       ref={ref}
       aria-labelledby="entry-title"
-      onCancel={(e) => { e.preventDefault(); onClose() }}
+      onCancel={(e) => { e.preventDefault(); if (!busy) onClose() }}
       className="m-auto w-[min(92vw,28rem)] rounded-3xl bg-white p-6 text-zinc-900 shadow-xl backdrop:bg-black/40"
     >
       <h2 id="entry-title" className="text-lg font-medium text-primary">{title}</h2>
@@ -87,8 +93,8 @@ export function EntryDialog({ title, nameLabel, withCategory = false, date, onSu
           </label>
         )}
         <div className={label}>
-          <span aria-hidden="true">Monto</span>
-          <MoneyInput aria-label="Monto" className={`${field} text-right`} value={amount} onChange={setAmount} />
+          <label htmlFor="entry-amount">Monto</label>
+          <MoneyInput id="entry-amount" aria-label="Monto" className={`${field} text-right`} value={amount} onChange={setAmount} />
         </div>
         {error && <p role="alert" className="text-sm text-neg">{error}</p>}
         <div className="mt-2 flex justify-end gap-2">
