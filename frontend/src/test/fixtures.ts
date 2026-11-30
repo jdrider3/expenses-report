@@ -19,7 +19,7 @@ export const fixed = (over: Partial<FixedExpense> = {}): FixedExpense => ({
 })
 
 export const income = (over: Partial<Income> = {}): Income => ({
-  id: 1, monthId: 1, source: 'Salario 1', amount: 4_000_000, status: 'Pendiente', ...over,
+  id: 1, monthId: 1, source: 'Salario 1', amount: 4_000_000, status: 'Pendiente', carry: false, ...over,
 })
 
 export const contribution = (over: Partial<Contribution> = {}): Contribution => ({

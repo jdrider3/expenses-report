@@ -65,6 +65,15 @@ describe('request handling', () => {
 })
 
 describe('endpoints', () => {
+  it('closes a month with a destination and reopens it with a JSON body', async () => {
+    await api.closeMonth(4, 'Ahorro')
+    let [url, init] = lastCall()
+    expect([url, init.method, JSON.parse(init.body as string)]).toEqual(['/api/months/4/close', 'POST', { destination: 'Ahorro' }])
+    await api.reopenMonth(4)
+    ;[url, init] = lastCall()
+    expect([url, init.method, init.headers, init.body]).toEqual(['/api/months/4/reopen', 'POST', { 'Content-Type': 'application/json' }, '{}'])
+  })
+
   it('reads and saves the savings plantilla', async () => {
     await api.getSavingsSettings()
     expect([lastCall()[0], lastCall()[1].method]).toEqual(['/api/templates/savings', 'GET'])

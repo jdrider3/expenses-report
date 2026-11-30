@@ -36,6 +36,14 @@ describe('MonthsPage', () => {
     expect(screen.getByRole('link', { name: 'Noviembre 2026' })).toHaveAttribute('href', '/meses/1')
   })
 
+  it('marks closed months', async () => {
+    vi.mocked(api.listMonths).mockResolvedValue([{ ...MONTHS[0], closedAt: '2026-12-31 10:00:00' }, MONTHS[1]])
+    setup()
+    const closed = (await screen.findByRole('link', { name: 'Diciembre 2026' })).closest('li') as HTMLElement
+    expect(within(closed).getByText('Cerrado')).toBeInTheDocument()
+    expect(within(screen.getByRole('link', { name: 'Noviembre 2026' }).closest('li') as HTMLElement).queryByText('Cerrado')).not.toBeInTheDocument()
+  })
+
   it('shows an empty state when there are no months', async () => {
     vi.mocked(api.listMonths).mockResolvedValue([])
     setup()
