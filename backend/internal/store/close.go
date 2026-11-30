@@ -17,11 +17,13 @@ func nextMonth(year, month int) (int, int) {
 	return year, month + 1
 }
 
+var errClosed = fmt.Errorf("%w: el mes está cerrado; reábrelo para editarlo", ErrConflict)
+
 // ensureOpen returns ErrConflict when the month exists and is closed. A missing month is not an error here:
 // the caller's own statement reports it.
-func (s *Store) ensureOpen(monthID int64) error {
+func ensureOpen(q execer, monthID int64) error {
 	var closed bool
-	err := s.DB.QueryRow(`SELECT closed_at IS NOT NULL FROM months WHERE id=?`, monthID).Scan(&closed)
+	err := q.QueryRow(`SELECT closed_at IS NOT NULL FROM months WHERE id=?`, monthID).Scan(&closed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -29,19 +31,20 @@ func (s *Store) ensureOpen(monthID int64) error {
 		return err
 	}
 	if closed {
-		return fmt.Errorf("%w: el mes está cerrado; reábrelo para editarlo", ErrConflict)
+		return errClosed
 	}
 	return nil
 }
 
 // ensureWritable checks that the month owning a row is open. For a new row (id 0) the month is monthID;
-// otherwise it is the month of the stored row. table is always one of the package's own table names.
-func (s *Store) ensureWritable(table string, id, monthID int64) error {
+// otherwise it is the month of the stored row. table is only ever one of the package's own table-name
+// constants (never user input), so concatenating it is safe.
+func ensureWritable(q execer, table string, id, monthID int64) error {
 	if id == 0 {
-		return s.ensureOpen(monthID)
+		return ensureOpen(q, monthID)
 	}
 	var closed bool
-	err := s.DB.QueryRow(`SELECT m.closed_at IS NOT NULL FROM months m JOIN `+table+` t ON t.month_id=m.id WHERE t.id=?`, id).Scan(&closed)
+	err := q.QueryRow(`SELECT m.closed_at IS NOT NULL FROM months m JOIN `+table+` t ON t.month_id=m.id WHERE t.id=?`, id).Scan(&closed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -49,9 +52,37 @@ func (s *Store) ensureWritable(table string, id, monthID int64) error {
 		return err
 	}
 	if closed {
-		return fmt.Errorf("%w: el mes está cerrado; reábrelo para editarlo", ErrConflict)
+		return errClosed
 	}
 	return nil
+}
+
+// inOpenMonth runs fn in a transaction after checking that the month it writes to is open (see ensureWritable;
+// table "" with rowID 0 checks monthID itself). Check and write share the transaction, and the single SQLite
+// connection serializes it with CloseMonth, so a month cannot be closed in between.
+func (s *Store) inOpenMonth(table string, rowID, monthID int64, fn func(tx *sql.Tx) error) error {
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := ensureWritable(tx, table, rowID, monthID); err != nil {
+		return err
+	}
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// nextMonthOf looks up the calendar month after m. found is false when it does not exist yet.
+func nextMonthOf(ctx context.Context, tx *sql.Tx, m Month) (id int64, closed, found bool, err error) {
+	ny, nm := nextMonth(m.Year, m.Month)
+	err = tx.QueryRowContext(ctx, `SELECT id,closed_at IS NOT NULL FROM months WHERE year=? AND month=?`, ny, nm).Scan(&id, &closed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, false, nil
+	}
+	return id, closed, err == nil, err
 }
 
 type execer interface {
@@ -97,12 +128,18 @@ func insertCarry(q execer, monthID, fromMonthID int64, amount int) error {
 //
 // It fails with ErrInvalid while any fixed expense is Pendiente, or when DestAhorro is chosen with a Saldo that is
 // not positive, and with ErrConflict when the month is already closed or the next month is closed (and the Saldo
-// is going to it).
+// is going to it). Everything, including reading the month, happens in one transaction: with the single SQLite
+// connection no write can slip in between the checks and the close.
 func (s *Store) CloseMonth(ctx context.Context, id int64, destination string) error {
 	if destination != DestAhorro && destination != DestSiguiente {
 		return fmt.Errorf("%w: destino desconocido %q", ErrInvalid, destination)
 	}
-	d, err := s.GetMonth(id)
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("close month: %w", err)
+	}
+	defer tx.Rollback()
+	d, err := getMonth(tx, id)
 	if err != nil {
 		return err
 	}
@@ -140,24 +177,16 @@ func (s *Store) CloseMonth(ctx context.Context, id int64, destination string) er
 		return fmt.Errorf("close month: %w", err)
 	}
 
-	tx, err := s.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("close month: %w", err)
-	}
-	defer tx.Rollback()
 	if destination == DestSiguiente {
-		ny, nm := nextMonth(d.Month.Year, d.Month.Month)
-		var nextID int64
-		var nextClosed bool
-		err := tx.QueryRowContext(ctx, `SELECT id,closed_at IS NOT NULL FROM months WHERE year=? AND month=?`, ny, nm).Scan(&nextID, &nextClosed)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-			// The carry is applied when the next month is created.
-		case err != nil:
+		// If the next month does not exist yet, the carry is applied when it is created.
+		nextID, nextClosed, found, err := nextMonthOf(ctx, tx, d.Month)
+		if err != nil {
 			return fmt.Errorf("close month: %w", err)
-		case nextClosed:
-			return fmt.Errorf("%w: el mes siguiente ya está cerrado", ErrConflict)
-		default:
+		}
+		if found {
+			if nextClosed {
+				return fmt.Errorf("%w: el mes siguiente ya está cerrado", ErrConflict)
+			}
 			if err := insertCarry(tx, nextID, id, saldo); err != nil {
 				return fmt.Errorf("close month: %w", err)
 			}
@@ -173,44 +202,29 @@ func (s *Store) CloseMonth(ctx context.Context, id int64, destination string) er
 // ReopenMonth undoes CloseMonth. If the Saldo went to the next month, the carried income is removed, which
 // is only allowed while that month is open and the income is as it was created (same amount, still Recibido).
 func (s *Store) ReopenMonth(ctx context.Context, id int64) error {
-	d, err := s.GetMonth(id)
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("reopen month: %w", err)
+	}
+	defer tx.Rollback()
+	d, err := getMonth(tx, id)
 	if err != nil {
 		return err
 	}
 	if d.Month.ClosedAt == "" || d.Report == nil {
 		return fmt.Errorf("%w: el mes no está cerrado", ErrConflict)
 	}
-	tx, err := s.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("reopen month: %w", err)
-	}
-	defer tx.Rollback()
 	if d.Report.Destination == DestSiguiente {
-		ny, nm := nextMonth(d.Month.Year, d.Month.Month)
-		var nextID int64
-		var nextClosed bool
-		err := tx.QueryRowContext(ctx, `SELECT id,closed_at IS NOT NULL FROM months WHERE year=? AND month=?`, ny, nm).Scan(&nextID, &nextClosed)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-		case err != nil:
+		nextID, nextClosed, found, err := nextMonthOf(ctx, tx, d.Month)
+		if err != nil {
 			return fmt.Errorf("reopen month: %w", err)
-		case nextClosed:
-			return fmt.Errorf("%w: el mes siguiente está cerrado", ErrConflict)
-		default:
-			var carryID int64
-			var amount int
-			var status string
-			err := tx.QueryRowContext(ctx, `SELECT id,amount,status FROM incomes WHERE month_id=? AND carry_from_month_id=?`, nextID, id).Scan(&carryID, &amount, &status)
-			switch {
-			case errors.Is(err, sql.ErrNoRows):
-			case err != nil:
-				return fmt.Errorf("reopen month: %w", err)
-			case amount != d.Report.Summary.SaldoMes || status != "Recibido":
-				return fmt.Errorf("%w: el ingreso %q del mes siguiente fue modificado", ErrConflict, CarrySource)
-			default:
-				if _, err := tx.ExecContext(ctx, `DELETE FROM incomes WHERE id=?`, carryID); err != nil {
-					return fmt.Errorf("reopen month: %w", err)
-				}
+		}
+		if found {
+			if nextClosed {
+				return fmt.Errorf("%w: el mes siguiente está cerrado", ErrConflict)
+			}
+			if err := removeCarry(ctx, tx, nextID, id, d.Report.Summary.SaldoMes); err != nil {
+				return err
 			}
 		}
 	}
@@ -218,4 +232,24 @@ func (s *Store) ReopenMonth(ctx context.Context, id int64) error {
 		return fmt.Errorf("reopen month: %w", err)
 	}
 	return tx.Commit()
+}
+
+// removeCarry deletes the income that month fromID carried into nextID, unless it was modified.
+func removeCarry(ctx context.Context, tx *sql.Tx, nextID, fromID int64, saldo int) error {
+	var carryID int64
+	var amount int
+	var status string
+	err := tx.QueryRowContext(ctx, `SELECT id,amount,status FROM incomes WHERE month_id=? AND carry_from_month_id=?`, nextID, fromID).Scan(&carryID, &amount, &status)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil
+	case err != nil:
+		return fmt.Errorf("reopen month: %w", err)
+	case amount != saldo || status != "Recibido":
+		return fmt.Errorf("%w: el ingreso %q del mes siguiente fue modificado", ErrConflict, CarrySource)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM incomes WHERE id=?`, carryID); err != nil {
+		return fmt.Errorf("reopen month: %w", err)
+	}
+	return nil
 }

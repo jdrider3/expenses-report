@@ -523,6 +523,54 @@ func TestCloseAndReopenFailOnAClosedDatabase(t *testing.T) {
 	}
 }
 
+func TestWritesRacingCloseNeverLeaveAPendingFixedExpenseInAClosedMonth(t *testing.T) {
+	s := newStore(t)
+	id := settledMonth(t, s, 2026, 1, 1000, 300, 0)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 50; i++ {
+			err := s.SaveFixed(&FixedExpense{MonthID: id, Concept: "Nuevo", DueDate: "2026-01-20", Amount: 1, Status: "Pendiente"})
+			if err != nil && !errors.Is(err, ErrConflict) {
+				t.Error(err)
+				return
+			}
+		}
+	}()
+	for i := 0; i < 20; i++ {
+		err := s.CloseMonth(ctx, id, DestSiguiente)
+		if err == nil || errors.Is(err, ErrConflict) {
+			break
+		}
+	}
+	<-done
+	d := mustGet(t, s, id)
+	if d.Month.ClosedAt == "" {
+		return // the writer kept adding pending expenses; nothing was closed
+	}
+	for _, f := range d.Fixed {
+		if f.Status == "Pendiente" {
+			t.Fatalf("closed month holds a pending fixed expense: %+v", f)
+		}
+	}
+}
+
+func TestDeletingTheNextMonthKeepsTheCarryForItsRecreation(t *testing.T) {
+	s := newStore(t)
+	jan := settledMonth(t, s, 2026, 1, 1000, 300, 0) // 700
+	feb := newMonth(t, s, 2026, 2)
+	if err := s.CloseMonth(ctx, jan, DestSiguiente); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteMonth(feb); err != nil {
+		t.Fatal(err)
+	}
+	feb = newMonth(t, s, 2026, 2)
+	if rows := carryRows(mustGet(t, s, feb)); len(rows) != 1 || rows[0].Amount != 700 {
+		t.Fatalf("carry rows %+v", rows)
+	}
+}
+
 func TestNextMonth(t *testing.T) {
 	for _, tt := range []struct{ y, m, wy, wm int }{{2026, 1, 2026, 2}, {2026, 11, 2026, 12}, {2026, 12, 2027, 1}} {
 		if y, m := nextMonth(tt.y, tt.m); y != tt.wy || m != tt.wm {

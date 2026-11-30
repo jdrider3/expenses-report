@@ -73,10 +73,9 @@ func (s *Store) ListMonths() ([]Month, error) {
 }
 
 func (s *Store) DeleteMonth(id int64) error {
-	if err := s.ensureOpen(id); err != nil {
-		return err
-	}
-	return checkRows(s.DB.Exec(`DELETE FROM months WHERE id=?`, id))
+	return s.inOpenMonth("", 0, id, func(tx *sql.Tx) error {
+		return checkRows(tx.Exec(`DELETE FROM months WHERE id=?`, id))
+	})
 }
 
 // CreateMonth creates a month from the active templates. If copyPrevious is set,
@@ -214,10 +213,18 @@ func (s *Store) CreateMonthWithSavings(ctx context.Context, year, month int, cop
 	return id, tx.Commit()
 }
 
-func (s *Store) GetMonth(id int64) (*MonthDetail, error) {
+func (s *Store) GetMonth(id int64) (*MonthDetail, error) { return getMonth(s.DB, id) }
+
+// queryer is satisfied by *sql.DB and *sql.Tx, so a month can be read inside a transaction.
+type queryer interface {
+	Query(query string, args ...any) (*sql.Rows, error)
+	QueryRow(query string, args ...any) *sql.Row
+}
+
+func getMonth(q queryer, id int64) (*MonthDetail, error) {
 	d := &MonthDetail{Fixed: []FixedExpense{}, Incomes: []Income{}, Contributions: []Contribution{}, Variable: []VariableExpense{}}
 	var snapshot string
-	if err := s.DB.QueryRow(`SELECT id,year,month,savings_base,COALESCE(closed_at,''),COALESCE(close_snapshot,'') FROM months WHERE id=?`, id).
+	if err := q.QueryRow(`SELECT id,year,month,savings_base,COALESCE(closed_at,''),COALESCE(close_snapshot,'') FROM months WHERE id=?`, id).
 		Scan(&d.Month.ID, &d.Month.Year, &d.Month.Month, &d.Month.SavingsBase, &d.Month.ClosedAt, &snapshot); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
@@ -233,7 +240,7 @@ func (s *Store) GetMonth(id int64) (*MonthDetail, error) {
 	var sumFixed, sumInc []summary.Item
 	var sumContrib, sumVar []int
 
-	rows, err := s.DB.Query(`SELECT id,month_id,category,concept,due_date,amount,status FROM fixed_expenses WHERE month_id=? ORDER BY due_date,id`, id)
+	rows, err := q.Query(`SELECT id,month_id,category,concept,due_date,amount,status FROM fixed_expenses WHERE month_id=? ORDER BY due_date,id`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +255,7 @@ func (s *Store) GetMonth(id int64) (*MonthDetail, error) {
 	}
 	rows.Close()
 
-	rows, err = s.DB.Query(`SELECT id,month_id,source,amount,status,carry_from_month_id IS NOT NULL FROM incomes WHERE month_id=? ORDER BY id`, id)
+	rows, err = q.Query(`SELECT id,month_id,source,amount,status,carry_from_month_id IS NOT NULL FROM incomes WHERE month_id=? ORDER BY id`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -263,7 +270,7 @@ func (s *Store) GetMonth(id int64) (*MonthDetail, error) {
 	}
 	rows.Close()
 
-	rows, err = s.DB.Query(`SELECT id,month_id,quincena,amount FROM fund_contributions WHERE month_id=? ORDER BY quincena`, id)
+	rows, err = q.Query(`SELECT id,month_id,quincena,amount FROM fund_contributions WHERE month_id=? ORDER BY quincena`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -278,7 +285,7 @@ func (s *Store) GetMonth(id int64) (*MonthDetail, error) {
 	}
 	rows.Close()
 
-	rows, err = s.DB.Query(`SELECT id,month_id,date,concept,category,amount FROM variable_expenses WHERE month_id=? ORDER BY date,id`, id)
+	rows, err = q.Query(`SELECT id,month_id,date,concept,category,amount FROM variable_expenses WHERE month_id=? ORDER BY date,id`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -294,7 +301,7 @@ func (s *Store) GetMonth(id int64) (*MonthDetail, error) {
 	rows.Close()
 
 	d.Summary = summary.Calculate(sumInc, sumFixed, sumContrib, sumVar)
-	if err := s.DB.QueryRow(`SELECT goal FROM savings_settings WHERE id=1`).Scan(&d.SavingsGoal); err != nil {
+	if err := q.QueryRow(`SELECT goal FROM savings_settings WHERE id=1`).Scan(&d.SavingsGoal); err != nil {
 		return nil, fmt.Errorf("read savings goal: %w", err)
 	}
 	return d, nil
@@ -306,27 +313,25 @@ func (s *Store) SaveFixed(e *FixedExpense) error {
 	if e.Concept == "" || e.DueDate == "" || !inList(e.Status, "Pendiente", "Pagado", "N/A") {
 		return ErrInvalid
 	}
-	if err := s.ensureWritable("fixed_expenses", e.ID, e.MonthID); err != nil {
-		return err
-	}
-	if e.ID == 0 {
-		res, err := s.DB.Exec(`INSERT INTO fixed_expenses(month_id,category,concept,due_date,amount,status) VALUES(?,?,?,?,?,?)`,
-			e.MonthID, e.Category, e.Concept, e.DueDate, e.Amount, e.Status)
-		if err != nil {
-			return fmt.Errorf("%w: %v", ErrInvalid, err)
+	return s.inOpenMonth("fixed_expenses", e.ID, e.MonthID, func(tx *sql.Tx) error {
+		if e.ID == 0 {
+			res, err := tx.Exec(`INSERT INTO fixed_expenses(month_id,category,concept,due_date,amount,status) VALUES(?,?,?,?,?,?)`,
+				e.MonthID, e.Category, e.Concept, e.DueDate, e.Amount, e.Status)
+			if err != nil {
+				return fmt.Errorf("%w: %v", ErrInvalid, err)
+			}
+			e.ID, _ = res.LastInsertId()
+			return nil
 		}
-		e.ID, _ = res.LastInsertId()
-		return nil
-	}
-	return checkRows(s.DB.Exec(`UPDATE fixed_expenses SET category=?,concept=?,due_date=?,amount=?,status=? WHERE id=?`,
-		e.Category, e.Concept, e.DueDate, e.Amount, e.Status, e.ID))
+		return checkRows(tx.Exec(`UPDATE fixed_expenses SET category=?,concept=?,due_date=?,amount=?,status=? WHERE id=?`,
+			e.Category, e.Concept, e.DueDate, e.Amount, e.Status, e.ID))
+	})
 }
 
 func (s *Store) DeleteFixed(id int64) error {
-	if err := s.ensureWritable("fixed_expenses", id, 0); err != nil {
-		return err
-	}
-	return checkRows(s.DB.Exec(`DELETE FROM fixed_expenses WHERE id=?`, id))
+	return s.inOpenMonth("fixed_expenses", id, 0, func(tx *sql.Tx) error {
+		return checkRows(tx.Exec(`DELETE FROM fixed_expenses WHERE id=?`, id))
+	})
 }
 
 // ---------- Incomes ----------
@@ -335,25 +340,23 @@ func (s *Store) SaveIncome(e *Income) error {
 	if e.Source == "" || !inList(e.Status, "Pendiente", "Recibido", "N/A") {
 		return ErrInvalid
 	}
-	if err := s.ensureWritable("incomes", e.ID, e.MonthID); err != nil {
-		return err
-	}
-	if e.ID == 0 {
-		res, err := s.DB.Exec(`INSERT INTO incomes(month_id,source,amount,status) VALUES(?,?,?,?)`, e.MonthID, e.Source, e.Amount, e.Status)
-		if err != nil {
-			return fmt.Errorf("%w: %v", ErrInvalid, err)
+	return s.inOpenMonth("incomes", e.ID, e.MonthID, func(tx *sql.Tx) error {
+		if e.ID == 0 {
+			res, err := tx.Exec(`INSERT INTO incomes(month_id,source,amount,status) VALUES(?,?,?,?)`, e.MonthID, e.Source, e.Amount, e.Status)
+			if err != nil {
+				return fmt.Errorf("%w: %v", ErrInvalid, err)
+			}
+			e.ID, _ = res.LastInsertId()
+			return nil
 		}
-		e.ID, _ = res.LastInsertId()
-		return nil
-	}
-	return checkRows(s.DB.Exec(`UPDATE incomes SET source=?,amount=?,status=? WHERE id=?`, e.Source, e.Amount, e.Status, e.ID))
+		return checkRows(tx.Exec(`UPDATE incomes SET source=?,amount=?,status=? WHERE id=?`, e.Source, e.Amount, e.Status, e.ID))
+	})
 }
 
 func (s *Store) DeleteIncome(id int64) error {
-	if err := s.ensureWritable("incomes", id, 0); err != nil {
-		return err
-	}
-	return checkRows(s.DB.Exec(`DELETE FROM incomes WHERE id=?`, id))
+	return s.inOpenMonth("incomes", id, 0, func(tx *sql.Tx) error {
+		return checkRows(tx.Exec(`DELETE FROM incomes WHERE id=?`, id))
+	})
 }
 
 // ---------- Variable expenses ----------
@@ -362,27 +365,25 @@ func (s *Store) SaveVariable(e *VariableExpense) error {
 	if e.Concept == "" || e.Date == "" {
 		return ErrInvalid
 	}
-	if err := s.ensureWritable("variable_expenses", e.ID, e.MonthID); err != nil {
-		return err
-	}
-	if e.ID == 0 {
-		res, err := s.DB.Exec(`INSERT INTO variable_expenses(month_id,date,concept,category,amount) VALUES(?,?,?,?,?)`,
-			e.MonthID, e.Date, e.Concept, e.Category, e.Amount)
-		if err != nil {
-			return fmt.Errorf("%w: %v", ErrInvalid, err)
+	return s.inOpenMonth("variable_expenses", e.ID, e.MonthID, func(tx *sql.Tx) error {
+		if e.ID == 0 {
+			res, err := tx.Exec(`INSERT INTO variable_expenses(month_id,date,concept,category,amount) VALUES(?,?,?,?,?)`,
+				e.MonthID, e.Date, e.Concept, e.Category, e.Amount)
+			if err != nil {
+				return fmt.Errorf("%w: %v", ErrInvalid, err)
+			}
+			e.ID, _ = res.LastInsertId()
+			return nil
 		}
-		e.ID, _ = res.LastInsertId()
-		return nil
-	}
-	return checkRows(s.DB.Exec(`UPDATE variable_expenses SET date=?,concept=?,category=?,amount=? WHERE id=?`,
-		e.Date, e.Concept, e.Category, e.Amount, e.ID))
+		return checkRows(tx.Exec(`UPDATE variable_expenses SET date=?,concept=?,category=?,amount=? WHERE id=?`,
+			e.Date, e.Concept, e.Category, e.Amount, e.ID))
+	})
 }
 
 func (s *Store) DeleteVariable(id int64) error {
-	if err := s.ensureWritable("variable_expenses", id, 0); err != nil {
-		return err
-	}
-	return checkRows(s.DB.Exec(`DELETE FROM variable_expenses WHERE id=?`, id))
+	return s.inOpenMonth("variable_expenses", id, 0, func(tx *sql.Tx) error {
+		return checkRows(tx.Exec(`DELETE FROM variable_expenses WHERE id=?`, id))
+	})
 }
 
 // ---------- Fund settings (plantilla of the budget for Otros gastos) ----------
