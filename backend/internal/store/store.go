@@ -52,7 +52,7 @@ func daysIn(year, month int) int {
 // ---------- Months ----------
 
 func (s *Store) ListMonths() ([]Month, error) {
-	rows, err := s.DB.Query(`SELECT id,year,month FROM months ORDER BY year DESC, month DESC`)
+	rows, err := s.DB.Query(`SELECT id,year,month,savings_base FROM months ORDER BY year DESC, month DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +60,7 @@ func (s *Store) ListMonths() ([]Month, error) {
 	out := []Month{}
 	for rows.Next() {
 		var m Month
-		if err := rows.Scan(&m.ID, &m.Year, &m.Month); err != nil {
+		if err := rows.Scan(&m.ID, &m.Year, &m.Month, &m.SavingsBase); err != nil {
 			return nil, err
 		}
 		out = append(out, m)
@@ -77,8 +77,17 @@ func (s *Store) DeleteMonth(id int64) error {
 // fund is the budget for Otros gastos: Quincenal creates two contributions, Mensual one.
 // The contributions are set here and never edited afterwards.
 func (s *Store) CreateMonth(year, month int, copyPrevious bool, fund FundSettings) (int64, error) {
+	return s.CreateMonthWithSavings(year, month, copyPrevious, fund, nil)
+}
+
+// CreateMonthWithSavings is CreateMonth with the month's starting Ahorro. A nil savingsBase uses the
+// default from the savings plantilla. The base is set here and never edited afterwards.
+func (s *Store) CreateMonthWithSavings(year, month int, copyPrevious bool, fund FundSettings, savingsBase *int) (int64, error) {
 	if month < 1 || month > 12 || year < 2000 || year > 2100 {
 		return 0, ErrInvalid
+	}
+	if savingsBase != nil && *savingsBase < 0 {
+		return 0, fmt.Errorf("%w: el ahorro inicial no puede ser negativo", ErrInvalid)
 	}
 	fund, err := fund.normalized()
 	if err != nil {
@@ -90,7 +99,13 @@ func (s *Store) CreateMonth(year, month int, copyPrevious bool, fund FundSetting
 	}
 	defer tx.Rollback()
 
-	res, err := tx.Exec(`INSERT INTO months(year,month) VALUES(?,?)`, year, month)
+	base := 0
+	if savingsBase != nil {
+		base = *savingsBase
+	} else if err := tx.QueryRow(`SELECT default_base FROM savings_settings WHERE id=1`).Scan(&base); err != nil {
+		return 0, fmt.Errorf("read savings default: %w", err)
+	}
+	res, err := tx.Exec(`INSERT INTO months(year,month,savings_base) VALUES(?,?,?)`, year, month, base)
 	if err != nil {
 		return 0, fmt.Errorf("%w: el mes ya existe", ErrInvalid)
 	}
@@ -189,7 +204,7 @@ func (s *Store) CreateMonth(year, month int, copyPrevious bool, fund FundSetting
 
 func (s *Store) GetMonth(id int64) (*MonthDetail, error) {
 	d := &MonthDetail{Fixed: []FixedExpense{}, Incomes: []Income{}, Contributions: []Contribution{}, Variable: []VariableExpense{}}
-	if err := s.DB.QueryRow(`SELECT id,year,month FROM months WHERE id=?`, id).Scan(&d.Month.ID, &d.Month.Year, &d.Month.Month); err != nil {
+	if err := s.DB.QueryRow(`SELECT id,year,month,savings_base FROM months WHERE id=?`, id).Scan(&d.Month.ID, &d.Month.Year, &d.Month.Month, &d.Month.SavingsBase); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -259,6 +274,9 @@ func (s *Store) GetMonth(id int64) (*MonthDetail, error) {
 	rows.Close()
 
 	d.Summary = summary.Calculate(sumInc, sumFixed, sumContrib, sumVar)
+	if err := s.DB.QueryRow(`SELECT goal FROM savings_settings WHERE id=1`).Scan(&d.SavingsGoal); err != nil {
+		return nil, fmt.Errorf("read savings goal: %w", err)
+	}
 	return d, nil
 }
 
@@ -364,6 +382,27 @@ func (s *Store) SaveFundSettings(ctx context.Context, f FundSettings) error {
 	}
 	if _, err := s.DB.ExecContext(ctx, `UPDATE fund_settings SET frequency=?, aporte1=?, aporte2=? WHERE id=1`, f.Frequency, f.Aporte1, f.Aporte2); err != nil {
 		return fmt.Errorf("save fund settings: %w", err)
+	}
+	return nil
+}
+
+// ---------- Savings settings (plantilla of Ahorro) ----------
+
+func (s *Store) GetSavingsSettings(ctx context.Context) (SavingsSettings, error) {
+	var v SavingsSettings
+	err := s.DB.QueryRowContext(ctx, `SELECT default_base,goal FROM savings_settings WHERE id=1`).Scan(&v.DefaultBase, &v.Goal)
+	if err != nil {
+		return v, fmt.Errorf("get savings settings: %w", err)
+	}
+	return v, nil
+}
+
+func (s *Store) SaveSavingsSettings(ctx context.Context, v SavingsSettings) error {
+	if v.DefaultBase < 0 || v.Goal < 0 {
+		return fmt.Errorf("%w: el ahorro y la meta no pueden ser negativos", ErrInvalid)
+	}
+	if _, err := s.DB.ExecContext(ctx, `UPDATE savings_settings SET default_base=?, goal=? WHERE id=1`, v.DefaultBase, v.Goal); err != nil {
+		return fmt.Errorf("save savings settings: %w", err)
 	}
 	return nil
 }

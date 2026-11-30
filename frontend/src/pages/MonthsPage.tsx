@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { api, type FundSettings, type Month } from '../api'
 import { FundFields } from '../components/FundFields'
 import { MONTH_NAMES, monthLabel } from '../util'
+import { MoneyInput } from '../ui/MoneyInput'
 import { btn, field } from '../ui/styles'
 import { useBusy } from '../ui/useBusy'
 import { useConfirm } from '../ui/useConfirm'
@@ -15,6 +16,7 @@ export default function MonthsPage() {
   const [month, setMonth] = useState(now.getMonth() + 1)
   const [copyPrevious, setCopyPrevious] = useState(true)
   const [fund, setFund] = useState<FundSettings>({ frequency: 'Quincenal', aporte1: 0, aporte2: 0 })
+  const [savingsBase, setSavingsBase] = useState(0)
   const [error, setError] = useState('')
   const [busy, run] = useBusy()
   const { ask, dialog } = useConfirm()
@@ -23,13 +25,15 @@ export default function MonthsPage() {
   useEffect(() => { load() }, [load])
   // The plantilla holds the default budget for Otros gastos; the user can still adjust it per month.
   useEffect(() => { api.getFundSettings().then(setFund).catch((e) => setError(e.message)) }, [])
+  // Same for the starting Ahorro of the month.
+  useEffect(() => { api.getSavingsSettings().then((s) => setSavingsBase(s.defaultBase)).catch((e) => setError(e.message)) }, [])
 
   const create = (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
     return run(async () => {
       try {
-        const d = await api.createMonth(year, month, copyPrevious, fund)
+        const d = await api.createMonth(year, month, copyPrevious, fund, savingsBase)
         nav(`/meses/${d.month.id}`)
       } catch (err) {
         setError((err as Error).message)
@@ -62,12 +66,22 @@ export default function MonthsPage() {
             </select>
           </label>
           <FundFields value={fund} onChange={setFund} />
+          <div className="flex flex-col gap-1 text-xs text-zinc-500">
+            <label htmlFor="ahorro-inicial">Ahorro inicial</label>
+            <MoneyInput
+              id="ahorro-inicial"
+              aria-label="Ahorro inicial"
+              className={`${field} w-40 text-right text-sm text-zinc-900`}
+              value={savingsBase}
+              onChange={setSavingsBase}
+            />
+          </div>
           <button type="submit" disabled={busy} className={btn.filled}>Crear</button>
           <label className="flex basis-full items-start gap-2">
             <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={copyPrevious} onChange={(e) => setCopyPrevious(e.target.checked)} />
             <span>
               Copiar montos del mes anterior
-              <span className="block text-xs text-zinc-500">Si lo desmarcas, se usan los montos de las plantillas. El presupuesto para Otros gastos arranca con el valor de la plantilla y queda fijo al crear el mes.</span>
+              <span className="block text-xs text-zinc-500">Si lo desmarcas, se usan los montos de las plantillas. El presupuesto para Otros gastos y el ahorro inicial arrancan con el valor de la plantilla y quedan fijos al crear el mes.</span>
             </span>
           </label>
         </form>

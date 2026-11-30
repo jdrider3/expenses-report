@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type FixedTemplate, type FundSettings, type IncomeTemplate } from '../api'
+import { api, type FixedTemplate, type FundSettings, type IncomeTemplate, type SavingsSettings } from '../api'
 import { toInt } from '../util'
 import { FundFields } from '../components/FundFields'
 import { PATHS, IconButton } from '../ui/icons'
@@ -56,11 +56,15 @@ export default function TemplatesPage() {
   const [fund, setFund] = useState<FundSettings | null>(null)
   const [fundError, setFundError] = useState('')
   const [busyFund, runFund] = useBusy()
+  const [savings, setSavings] = useState<SavingsSettings | null>(null)
+  const [savingsError, setSavingsError] = useState('')
+  const [busySavings, runSavings] = useBusy()
 
   const load = () => {
     api.listFixedTemplates().then(setFixed)
     api.listIncomeTemplates().then(setIncomes)
     api.getFundSettings().then(setFund)
+    api.getSavingsSettings().then(setSavings)
   }
   useEffect(load, [])
 
@@ -91,6 +95,35 @@ export default function TemplatesPage() {
           </form>
         )}
         {fundError && <p role="alert" className="px-4 pb-3 text-sm text-neg">Error: {fundError}</p>}
+      </Section>
+
+      <Section title="Ahorro">
+        <p className="px-4 pb-1 text-xs text-zinc-500">
+          Ahorro inicial que se propone al crear cada mes (queda fijo en ese mes) y la meta de ahorro. El ahorro no forma parte del saldo.
+        </p>
+        {savings && (
+          <form
+            className="flex flex-wrap items-end gap-3 px-4 py-3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              setSavingsError('')
+              return runSavings(async () => {
+                try { await api.saveSavingsSettings(savings) } catch (err) { setSavingsError((err as Error).message) }
+              })
+            }}
+          >
+            <div className="flex flex-col gap-1 text-xs text-zinc-500">
+              <label htmlFor="ahorro-defecto">Ahorro inicial por defecto</label>
+              <MoneyInput id="ahorro-defecto" aria-label="Ahorro inicial por defecto" className={`${field} w-44 text-right text-sm text-zinc-900`} value={savings.defaultBase} onChange={(defaultBase) => setSavings({ ...savings, defaultBase })} />
+            </div>
+            <div className="flex flex-col gap-1 text-xs text-zinc-500">
+              <label htmlFor="ahorro-meta">Meta de ahorro</label>
+              <MoneyInput id="ahorro-meta" aria-label="Meta de ahorro" className={`${field} w-44 text-right text-sm text-zinc-900`} value={savings.goal} onChange={(goal) => setSavings({ ...savings, goal })} />
+            </div>
+            <button type="submit" disabled={busySavings} className={btn.filled}>Guardar ahorro</button>
+          </form>
+        )}
+        {savingsError && <p role="alert" className="px-4 pb-3 text-sm text-neg">Error: {savingsError}</p>}
       </Section>
 
       <Section title="Gastos fijos">

@@ -7,9 +7,9 @@ import { moneyValue } from '../test/format'
 import { monthDetail } from '../test/fixtures'
 import MonthsPage from './MonthsPage'
 
-vi.mock('../api', () => ({ api: { listMonths: vi.fn(), createMonth: vi.fn(), deleteMonth: vi.fn(), getFundSettings: vi.fn() } }))
+vi.mock('../api', () => ({ api: { listMonths: vi.fn(), createMonth: vi.fn(), deleteMonth: vi.fn(), getFundSettings: vi.fn(), getSavingsSettings: vi.fn() } }))
 
-const MONTHS = [{ id: 2, year: 2026, month: 12 }, { id: 1, year: 2026, month: 11 }]
+const MONTHS = [{ id: 2, year: 2026, month: 12, savingsBase: 0 }, { id: 1, year: 2026, month: 11, savingsBase: 0 }]
 
 const setup = () =>
   render(
@@ -26,6 +26,7 @@ beforeEach(() => {
   vi.mocked(api.listMonths).mockResolvedValue(MONTHS)
   vi.mocked(api.deleteMonth).mockResolvedValue(undefined)
   vi.mocked(api.getFundSettings).mockResolvedValue({ frequency: 'Quincenal', aporte1: 0, aporte2: 0 })
+  vi.mocked(api.getSavingsSettings).mockResolvedValue({ defaultBase: 0, goal: 0 })
 })
 
 describe('MonthsPage', () => {
@@ -56,13 +57,13 @@ describe('MonthsPage', () => {
     }
 
     it('copies previous amounts by default and opens the new month', async () => {
-      vi.mocked(api.createMonth).mockResolvedValue(monthDetail({ month: { id: 9, year: 2027, month: 3 } }))
+      vi.mocked(api.createMonth).mockResolvedValue(monthDetail({ month: { id: 9, year: 2027, month: 3, savingsBase: 0 } }))
       setup()
       await screen.findByRole('link', { name: 'Diciembre 2026' })
       fill()
       await userEvent.click(screen.getByRole('button', { name: 'Crear' }))
 
-      expect(api.createMonth).toHaveBeenCalledWith(2027, 3, true, { frequency: 'Quincenal', aporte1: 1_650_000, aporte2: 1_500_000 })
+      expect(api.createMonth).toHaveBeenCalledWith(2027, 3, true, { frequency: 'Quincenal', aporte1: 1_650_000, aporte2: 1_500_000 }, 0)
       expect(await screen.findByText('página del mes')).toBeInTheDocument()
     })
 
@@ -73,7 +74,7 @@ describe('MonthsPage', () => {
       fill()
       await userEvent.click(screen.getByRole('checkbox', { name: /Copiar montos del mes anterior/ }))
       await userEvent.click(screen.getByRole('button', { name: 'Crear' }))
-      expect(api.createMonth).toHaveBeenCalledWith(2027, 3, false, { frequency: 'Quincenal', aporte1: 1_650_000, aporte2: 1_500_000 })
+      expect(api.createMonth).toHaveBeenCalledWith(2027, 3, false, { frequency: 'Quincenal', aporte1: 1_650_000, aporte2: 1_500_000 }, 0)
     })
 
     it('prefills the budget from the plantilla', async () => {
@@ -90,7 +91,23 @@ describe('MonthsPage', () => {
       await waitFor(() => expect(screen.getByLabelText('Aporte mensual')).toHaveValue(moneyValue(3_000_000)))
       expect(screen.queryByLabelText('Aporte quincena 2')).not.toBeInTheDocument()
       await userEvent.click(screen.getByRole('button', { name: 'Crear' }))
-      expect(api.createMonth).toHaveBeenCalledWith(expect.any(Number), expect.any(Number), true, { frequency: 'Mensual', aporte1: 3_000_000, aporte2: 0 })
+      expect(api.createMonth).toHaveBeenCalledWith(expect.any(Number), expect.any(Number), true, { frequency: 'Mensual', aporte1: 3_000_000, aporte2: 0 }, 0)
+    })
+
+    it('prefills the starting Ahorro from the plantilla and sends the edited value', async () => {
+      vi.mocked(api.getSavingsSettings).mockResolvedValue({ defaultBase: 500_000, goal: 5_000_000 })
+      vi.mocked(api.createMonth).mockResolvedValue(monthDetail())
+      setup()
+      await waitFor(() => expect(screen.getByLabelText('Ahorro inicial')).toHaveValue(moneyValue(500_000)))
+      fireEvent.change(screen.getByLabelText('Ahorro inicial'), { target: { value: '750000' } })
+      await userEvent.click(screen.getByRole('button', { name: 'Crear' }))
+      expect(api.createMonth).toHaveBeenCalledWith(expect.any(Number), expect.any(Number), true, expect.anything(), 750_000)
+    })
+
+    it('shows the error when the savings plantilla cannot be loaded', async () => {
+      vi.mocked(api.getSavingsSettings).mockRejectedValue(new Error('sin ahorro'))
+      setup()
+      expect(await screen.findByRole('alert')).toHaveTextContent('Error: sin ahorro')
     })
 
     it('lets the user override the plantilla frequency for this month', async () => {

@@ -33,7 +33,7 @@ export default function MonthPage() {
     <main className="mx-auto max-w-[1400px] p-4 sm:p-6">
       <Link to="/" className="text-primary hover:underline">← Meses</Link>
       <h1 className="mt-1 mb-4 text-2xl font-medium">{monthLabel(d.month.year, d.month.month)}</h1>
-      <SummaryBox s={d.summary} />
+      <SummaryBox s={d.summary} ahorro={d.month.savingsBase} meta={d.savingsGoal} />
       <div className="grid gap-4 xl:grid-cols-12">
         <FixedExpensesTable
           className="xl:col-span-7"

@@ -34,6 +34,10 @@ func Open(path string) (*sql.DB, error) {
 		d.Close()
 		return nil, fmt.Errorf("schema: %w", err)
 	}
+	if err := migrate(d); err != nil {
+		d.Close()
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
 	if err := seed(d, seeds); err != nil {
 		d.Close()
 		return nil, fmt.Errorf("seed: %w", err)

@@ -1,7 +1,8 @@
 import type { Summary } from '../api'
 import { formatCOP } from '../util'
 
-export default function SummaryBox({ s }: { s: Summary }) {
+// ahorro: the month's savings (starting amount, plus what the close sent to Ahorro); goal 0 means no goal set.
+export default function SummaryBox({ s, ahorro, meta }: { s: Summary; ahorro: number; meta: number }) {
   const pills: [string, number][] = [
     ['Ingresos esperados', s.ingresosEsperados],
     ['Gastos fijos', s.gastosFijos],
@@ -24,6 +25,11 @@ export default function SummaryBox({ s }: { s: Summary }) {
             <div className="text-lg font-medium">{formatCOP(v)}</div>
           </div>
         ))}
+        <div className="rounded-2xl bg-white/15 px-4 py-2">
+          <div className="text-xs text-white/80">Ahorro</div>
+          <div className="text-lg font-medium">{formatCOP(ahorro)}</div>
+          {meta > 0 && <div className="text-xs text-white/80">meta {formatCOP(meta)}</div>}
+        </div>
       </div>
     </section>
   )

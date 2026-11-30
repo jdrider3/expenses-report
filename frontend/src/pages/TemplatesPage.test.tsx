@@ -11,6 +11,7 @@ vi.mock('../api', () => ({
     saveFixedTemplate: vi.fn(), deleteFixedTemplate: vi.fn(),
     saveIncomeTemplate: vi.fn(), deleteIncomeTemplate: vi.fn(),
     getFundSettings: vi.fn(), saveFundSettings: vi.fn(),
+    getSavingsSettings: vi.fn(), saveSavingsSettings: vi.fn(),
   },
 }))
 
@@ -26,12 +27,37 @@ beforeEach(() => {
   vi.mocked(api.listIncomeTemplates).mockResolvedValue(INCOMES)
   vi.mocked(api.getFundSettings).mockResolvedValue({ frequency: 'Quincenal', aporte1: 1_650_000, aporte2: 1_500_000 })
   vi.mocked(api.saveFundSettings).mockResolvedValue(undefined as never)
+  vi.mocked(api.getSavingsSettings).mockResolvedValue({ defaultBase: 500_000, goal: 5_000_000 })
+  vi.mocked(api.saveSavingsSettings).mockResolvedValue({ defaultBase: 0, goal: 0 })
   for (const fn of [api.saveFixedTemplate, api.saveIncomeTemplate, api.deleteFixedTemplate, api.deleteIncomeTemplate]) {
     vi.mocked(fn).mockResolvedValue(undefined as never)
   }
 })
 
 describe('TemplatesPage', () => {
+  describe('Ahorro plantilla', () => {
+    it('shows the default starting amount and the goal', async () => {
+      render(<TemplatesPage />)
+      expect(await screen.findByLabelText('Ahorro inicial por defecto')).toHaveValue(moneyValue(500_000))
+      expect(screen.getByLabelText('Meta de ahorro')).toHaveValue(moneyValue(5_000_000))
+    })
+
+    it('saves the edited values', async () => {
+      render(<TemplatesPage />)
+      fireEvent.change(await screen.findByLabelText('Ahorro inicial por defecto'), { target: { value: '800000' } })
+      fireEvent.change(screen.getByLabelText('Meta de ahorro'), { target: { value: '9000000' } })
+      await userEvent.click(screen.getByRole('button', { name: 'Guardar ahorro' }))
+      expect(api.saveSavingsSettings).toHaveBeenCalledWith({ defaultBase: 800_000, goal: 9_000_000 })
+    })
+
+    it('shows the error when saving fails', async () => {
+      vi.mocked(api.saveSavingsSettings).mockRejectedValue(new Error('negativo'))
+      render(<TemplatesPage />)
+      await userEvent.click(await screen.findByRole('button', { name: 'Guardar ahorro' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Error: negativo')
+    })
+  })
+
   it('explains that recurring items are copied to new months', async () => {
     render(<TemplatesPage />)
     expect(screen.getByRole('heading', { level: 1, name: 'Gastos e ingresos recurrentes' })).toBeInTheDocument()

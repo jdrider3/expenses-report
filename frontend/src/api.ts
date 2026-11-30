@@ -1,7 +1,10 @@
 export type FixedStatus = 'Pendiente' | 'Pagado' | 'N/A'
 export type IncomeStatus = 'Pendiente' | 'Recibido' | 'N/A'
 
-export interface Month { id: number; year: number; month: number }
+// savingsBase: the month's starting Ahorro, set at creation and never edited.
+export interface Month { id: number; year: number; month: number; savingsBase: number }
+// Plantilla for Ahorro: the default starting amount for new months and the goal.
+export interface SavingsSettings { defaultBase: number; goal: number }
 export interface FixedExpense { id: number; monthId: number; category: string; concept: string; dueDate: string; amount: number; status: FixedStatus }
 export interface Income { id: number; monthId: number; source: string; amount: number; status: IncomeStatus }
 export interface Contribution { id: number; monthId: number; quincena: number; amount: number }
@@ -24,6 +27,7 @@ export interface MonthDetail {
   contributions: Contribution[]
   variable: VariableExpense[]
   summary: Summary
+  savingsGoal: number
 }
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -43,8 +47,9 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
 export const api = {
   listMonths: () => req<Month[]>('GET', '/api/months'),
   // fund: the budget for Otros gastos, fixed for the month and set only at creation.
-  createMonth: (year: number, month: number, copyPrevious: boolean, fund: FundSettings) =>
-    req<MonthDetail>('POST', '/api/months', { year, month, copyPrevious, ...fund }),
+  // savingsBase: the month's starting Ahorro, also fixed at creation.
+  createMonth: (year: number, month: number, copyPrevious: boolean, fund: FundSettings, savingsBase: number) =>
+    req<MonthDetail>('POST', '/api/months', { year, month, copyPrevious, ...fund, savingsBase }),
   getMonth: (id: number) => req<MonthDetail>('GET', `/api/months/${id}`),
   deleteMonth: (id: number) => req<void>('DELETE', `/api/months/${id}`),
 
@@ -61,6 +66,8 @@ export const api = {
   deleteVariable: (id: number) => req<void>('DELETE', `/api/variable-expenses/${id}`),
 
 
+  getSavingsSettings: () => req<SavingsSettings>('GET', '/api/templates/savings'),
+  saveSavingsSettings: (s: SavingsSettings) => req<SavingsSettings>('PUT', '/api/templates/savings', s),
   getFundSettings: () => req<FundSettings>('GET', '/api/templates/fund'),
   saveFundSettings: (f: FundSettings) => req<FundSettings>('PUT', '/api/templates/fund', f),
   listFixedTemplates: () => req<FixedTemplate[]>('GET', '/api/templates/fixed'),

@@ -288,3 +288,41 @@ func TestCreateMensualMonth(t *testing.T) {
 		t.Fatalf("invalid frequency: %d", w.Code)
 	}
 }
+
+func TestSavingsTemplateEndpoints(t *testing.T) {
+	h, _ := newServer(t)
+	w := do(t, h, "GET", "/api/templates/savings", "")
+	if w.Code != 200 || decodeBody[store.SavingsSettings](t, w) != (store.SavingsSettings{}) {
+		t.Fatalf("defaults: %d %s", w.Code, w.Body)
+	}
+	if w := do(t, h, "PUT", "/api/templates/savings", `{"defaultBase":500000,"goal":5000000}`); w.Code != 200 {
+		t.Fatalf("save: %d %s", w.Code, w.Body)
+	}
+	got := decodeBody[store.SavingsSettings](t, do(t, h, "GET", "/api/templates/savings", ""))
+	if got != (store.SavingsSettings{DefaultBase: 500_000, Goal: 5_000_000}) {
+		t.Fatalf("saved %+v", got)
+	}
+	if w := do(t, h, "PUT", "/api/templates/savings", `{"defaultBase":-1}`); w.Code != 400 {
+		t.Fatalf("negative: %d", w.Code)
+	}
+	if w := do(t, h, "PUT", "/api/templates/savings", `[`); w.Code != 400 {
+		t.Fatalf("malformed: %d", w.Code)
+	}
+}
+
+func TestCreateMonthSavingsBase(t *testing.T) {
+	h, _ := newServer(t)
+	do(t, h, "PUT", "/api/templates/savings", `{"defaultBase":500000,"goal":5000000}`)
+
+	def := createMonth(t, h, 2026, 1)
+	if def.Month.SavingsBase != 500_000 || def.SavingsGoal != 5_000_000 {
+		t.Fatalf("default: base %d goal %d", def.Month.SavingsBase, def.SavingsGoal)
+	}
+	w := do(t, h, "POST", "/api/months", `{"year":2026,"month":2,"savingsBase":250000}`)
+	if w.Code != http.StatusCreated || decodeBody[store.MonthDetail](t, w).Month.SavingsBase != 250_000 {
+		t.Fatalf("override: %d %s", w.Code, w.Body)
+	}
+	if w := do(t, h, "POST", "/api/months", `{"year":2026,"month":3,"savingsBase":-5}`); w.Code != 400 {
+		t.Fatalf("negative base: %d", w.Code)
+	}
+}
