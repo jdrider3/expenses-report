@@ -121,7 +121,7 @@ func TestCloseMonthToAhorroRecordsTheReport(t *testing.T) {
 func TestCloseMonthToSiguienteKeepsAhorroBase(t *testing.T) {
 	s := newStore(t)
 	base := 300
-	id, err := s.CreateMonthWithSavings(2026, 1, false, FundSettings{}, &base)
+	id, err := s.CreateMonthWithSavings(ctx, 2026, 1, false, FundSettings{}, &base)
 	if err != nil {
 		t.Fatal(err)
 	}
