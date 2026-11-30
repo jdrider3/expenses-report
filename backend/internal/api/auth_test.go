@@ -1,0 +1,374 @@
+package api
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"finanzas/internal/auth"
+	"finanzas/internal/db"
+	"finanzas/internal/store"
+)
+
+const (
+	adminPW = "admin-password-1"
+	anaPW   = "ana-password-123"
+)
+
+// authFixture is the raw API (no automatic session) with an admin, ana and bea.
+type authFixture struct {
+	h http.Handler
+	s *store.Store
+	a *API
+}
+
+func newAuthFixture(t *testing.T) *authFixture {
+	t.Helper()
+	d, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	s := store.New(d)
+	mk := func(in store.NewUser, pw string) {
+		if pw != "" {
+			h, err := auth.HashPassword(pw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in.PasswordHash = h
+		}
+		if _, err := s.CreateUser(t.Context(), in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mk(store.NewUser{Username: "root", Role: store.RoleAdmin}, adminPW)
+	mk(store.NewUser{Username: "ana", Email: "ana@example.com", Role: store.RoleUser}, anaPW)
+	mk(store.NewUser{Username: "bea", Email: "bea@example.com", Role: store.RoleUser}, anaPW)
+	mk(store.NewUser{Username: "google-only", Email: "g@example.com", Role: store.RoleUser}, "")
+	a := &API{S: s}
+	return &authFixture{h: a.Handler(), s: s, a: a}
+}
+
+func (f *authFixture) call(t *testing.T, method, path, body, cookie string) *httptest.ResponseRecorder {
+	t.Helper()
+	return f.callFrom(t, method, path, body, cookie, "192.0.2.1:5555")
+}
+
+func (f *authFixture) callFrom(t *testing.T, method, path, body, cookie, remote string) *httptest.ResponseRecorder {
+	t.Helper()
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	r.Host = "127.0.0.1:8080"
+	r.RemoteAddr = remote
+	if body != "" {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	if cookie != "" {
+		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookie})
+	}
+	w := httptest.NewRecorder()
+	f.h.ServeHTTP(w, r)
+	return w
+}
+
+func sessionOf(t *testing.T, w *httptest.ResponseRecorder) *http.Cookie {
+	t.Helper()
+	for _, c := range w.Result().Cookies() {
+		if c.Name == sessionCookie {
+			return c
+		}
+	}
+	t.Fatalf("no session cookie in %d %s", w.Code, w.Body)
+	return nil
+}
+
+func (f *authFixture) login(t *testing.T, user, pw string) string {
+	t.Helper()
+	w := f.call(t, "POST", "/api/auth/login", `{"username":"`+user+`","password":"`+pw+`"}`, "")
+	if w.Code != 200 {
+		t.Fatalf("login %s: %d %s", user, w.Code, w.Body)
+	}
+	return sessionOf(t, w).Value
+}
+
+func TestLoginSetsAHardenedSessionCookie(t *testing.T) {
+	f := newAuthFixture(t)
+	w := f.call(t, "POST", "/api/auth/login", `{"username":"ANA","password":"`+anaPW+`"}`, "")
+	if w.Code != 200 {
+		t.Fatalf("login: %d %s", w.Code, w.Body)
+	}
+	c := sessionOf(t, w)
+	if !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.Secure || c.MaxAge != 30*24*3600 {
+		t.Fatalf("cookie = %+v", c)
+	}
+	if strings.Contains(w.Body.String(), "hash") || strings.Contains(w.Body.String(), "argon2") {
+		t.Fatalf("the response leaks credentials: %s", w.Body)
+	}
+	u := decodeBody[store.User](t, w)
+	if u.Username != "ana" || u.Role != store.RoleUser || u.Email != "ana@example.com" {
+		t.Fatalf("user = %+v", u)
+	}
+	if me := f.call(t, "GET", "/api/auth/me", "", c.Value); me.Code != 200 || decodeBody[store.User](t, me).Username != "ana" {
+		t.Fatalf("me: %d %s", me.Code, me.Body)
+	}
+
+	f.a.SecureCookies = true
+	if !sessionOf(t, f.call(t, "POST", "/api/auth/login", `{"username":"ana","password":"`+anaPW+`"}`, "")).Secure {
+		t.Fatal("cookies must be Secure when served over https")
+	}
+}
+
+func TestLoginFailuresAreIndistinguishable(t *testing.T) {
+	f := newAuthFixture(t)
+	no := false
+	if err := f.s.UpdateUser(t.Context(), 4, store.UserUpdate{Active: &no}); err != nil { // google-only
+		t.Fatal(err)
+	}
+	var first string
+	for name, body := range map[string]string{
+		"wrong password":      `{"username":"ana","password":"not-the-password"}`,
+		"unknown user":        `{"username":"nadie","password":"` + anaPW + `"}`,
+		"account without one": `{"username":"google-only","password":"anything-at-all"}`,
+		"empty":               `{"username":"","password":""}`,
+	} {
+		w := f.call(t, "POST", "/api/auth/login", body, "")
+		if w.Code != http.StatusUnauthorized {
+			t.Fatalf("%s: %d %s", name, w.Code, w.Body)
+		}
+		if first == "" {
+			first = w.Body.String()
+		} else if w.Body.String() != first {
+			t.Errorf("%s answers differently: %s vs %s", name, w.Body, first)
+		}
+		if len(w.Result().Cookies()) != 0 {
+			t.Errorf("%s set a cookie", name)
+		}
+	}
+	// A deactivated account with the right password gets the same answer.
+	if err := f.s.UpdateUser(t.Context(), 3, store.UserUpdate{Active: &no}); err != nil {
+		t.Fatal(err)
+	}
+	if w := f.call(t, "POST", "/api/auth/login", `{"username":"bea","password":"`+anaPW+`"}`, ""); w.Code != 401 || w.Body.String() != first {
+		t.Fatalf("inactive account: %d %s", w.Code, w.Body)
+	}
+	if w := f.call(t, "POST", "/api/auth/login", `{bad`, ""); w.Code != 400 {
+		t.Fatalf("malformed body: %d", w.Code)
+	}
+}
+
+func TestRepeatedFailuresLockTheUsernameAndTheAddress(t *testing.T) {
+	f := newAuthFixture(t)
+	bad := `{"username":"ana","password":"not-the-password"}`
+	for i := 0; i < 5; i++ {
+		if w := f.callFrom(t, "POST", "/api/auth/login", bad, "", "192.0.2.10:1"); w.Code != 401 {
+			t.Fatalf("attempt %d: %d", i, w.Code)
+		}
+	}
+	// Locked even for the right password, from anywhere.
+	w := f.callFrom(t, "POST", "/api/auth/login", `{"username":"ana","password":"`+anaPW+`"}`, "", "192.0.2.99:1")
+	if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") == "" {
+		t.Fatalf("locked username: %d retry-after %q", w.Code, w.Header().Get("Retry-After"))
+	}
+	// Other usernames are not affected.
+	if w := f.callFrom(t, "POST", "/api/auth/login", `{"username":"bea","password":"`+anaPW+`"}`, "", "192.0.2.99:1"); w.Code != 200 {
+		t.Fatalf("another user: %d", w.Code)
+	}
+	// One address guessing across many usernames gets locked too.
+	for i := 0; i < 20; i++ {
+		f.callFrom(t, "POST", "/api/auth/login", `{"username":"user`+itoa(i)+`","password":"x"}`, "", "192.0.2.50:1")
+	}
+	if w := f.callFrom(t, "POST", "/api/auth/login", `{"username":"bea","password":"`+anaPW+`"}`, "", "192.0.2.50:1"); w.Code != http.StatusTooManyRequests {
+		t.Fatalf("locked address: %d", w.Code)
+	}
+}
+
+func TestASuccessfulLoginClearsTheFailuresOfTheUsername(t *testing.T) {
+	f := newAuthFixture(t)
+	for round := 0; round < 3; round++ {
+		for i := 0; i < 4; i++ {
+			f.call(t, "POST", "/api/auth/login", `{"username":"bea","password":"nope-nope-nope"}`, "")
+		}
+		f.login(t, "bea", anaPW)
+	}
+}
+
+func TestLogoutEndsTheSession(t *testing.T) {
+	f := newAuthFixture(t)
+	tok := f.login(t, "ana", anaPW)
+	w := f.call(t, "POST", "/api/auth/logout", `{}`, tok)
+	if w.Code != 204 {
+		t.Fatalf("logout: %d %s", w.Code, w.Body)
+	}
+	if c := sessionOf(t, w); c.MaxAge >= 0 || c.Value != "" {
+		t.Fatalf("the cookie must be cleared: %+v", c)
+	}
+	if w := f.call(t, "GET", "/api/auth/me", "", tok); w.Code != 401 {
+		t.Fatalf("the token must stop working: %d", w.Code)
+	}
+	if w := f.call(t, "POST", "/api/auth/logout", `{}`, ""); w.Code != 204 {
+		t.Fatalf("logging out twice is fine: %d", w.Code)
+	}
+}
+
+func TestEverythingExceptLoginNeedsASession(t *testing.T) {
+	f := newAuthFixture(t)
+	for _, tc := range [][2]string{
+		{"GET", "/api/auth/me"}, {"GET", "/api/months"}, {"GET", "/api/months/1"}, {"GET", "/api/templates/fund"},
+		{"GET", "/api/templates/savings"}, {"GET", "/api/templates/fixed"}, {"GET", "/api/admin/users"},
+		{"DELETE", "/api/months/1"}, {"DELETE", "/api/fixed-expenses/1"},
+	} {
+		if w := f.call(t, tc[0], tc[1], "", ""); w.Code != 401 {
+			t.Errorf("%s %s without a session: %d", tc[0], tc[1], w.Code)
+		}
+		if w := f.call(t, tc[0], tc[1], "", "forged-token"); w.Code != 401 {
+			t.Errorf("%s %s with a forged token: %d", tc[0], tc[1], w.Code)
+		}
+	}
+	for _, tc := range [][2]string{{"POST", "/api/months"}, {"PUT", "/api/templates/fund"}, {"POST", "/api/incomes"}} {
+		if w := f.call(t, tc[0], tc[1], `{}`, ""); w.Code != 401 {
+			t.Errorf("%s %s without a session: %d", tc[0], tc[1], w.Code)
+		}
+	}
+	if w := f.call(t, "GET", "/api/auth/config", "", ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"password":true`) || !strings.Contains(w.Body.String(), `"google":false`) {
+		t.Fatalf("login methods must be public: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestRolesAreKeptApart(t *testing.T) {
+	f := newAuthFixture(t)
+	admin, ana := f.login(t, "root", adminPW), f.login(t, "ana", anaPW)
+
+	// The admin never touches financial data.
+	for _, tc := range [][2]string{
+		{"GET", "/api/months"}, {"GET", "/api/months/1"}, {"GET", "/api/templates/fixed"}, {"GET", "/api/templates/income"},
+		{"GET", "/api/templates/fund"}, {"GET", "/api/templates/savings"}, {"DELETE", "/api/months/1"}, {"DELETE", "/api/incomes/1"},
+	} {
+		if w := f.call(t, tc[0], tc[1], "", admin); w.Code != http.StatusForbidden {
+			t.Errorf("admin %s %s: %d, want 403", tc[0], tc[1], w.Code)
+		}
+	}
+	for _, tc := range [][2]string{{"POST", "/api/months"}, {"PUT", "/api/templates/fund"}, {"POST", "/api/fixed-expenses"}, {"POST", "/api/months/1/close"}} {
+		if w := f.call(t, tc[0], tc[1], `{}`, admin); w.Code != http.StatusForbidden {
+			t.Errorf("admin %s %s: %d, want 403", tc[0], tc[1], w.Code)
+		}
+	}
+	// A regular user never reaches the admin area.
+	if w := f.call(t, "GET", "/api/admin/users", "", ana); w.Code != http.StatusForbidden {
+		t.Errorf("user on /api/admin/users: %d, want 403", w.Code)
+	}
+	// Each reaches their own.
+	if w := f.call(t, "GET", "/api/months", "", ana); w.Code != 200 {
+		t.Errorf("user on /api/months: %d", w.Code)
+	}
+	w := f.call(t, "GET", "/api/admin/users", "", admin)
+	if w.Code != 200 || strings.Contains(w.Body.String(), "argon2") {
+		t.Fatalf("admin users: %d %s", w.Code, w.Body)
+	}
+	if got := decodeBody[[]store.User](t, w); len(got) != 4 {
+		t.Fatalf("users = %+v", got)
+	}
+}
+
+func TestADeactivatedAccountLosesItsSessionAtOnce(t *testing.T) {
+	f := newAuthFixture(t)
+	tok := f.login(t, "ana", anaPW)
+	no := false
+	if err := f.s.UpdateUser(t.Context(), 2, store.UserUpdate{Active: &no}); err != nil {
+		t.Fatal(err)
+	}
+	if w := f.call(t, "GET", "/api/months", "", tok); w.Code != 401 {
+		t.Fatalf("deactivated user: %d", w.Code)
+	}
+}
+
+func TestAnAdminSetPasswordMustBeChangedBeforeAnythingElse(t *testing.T) {
+	f := newAuthFixture(t)
+	if err := f.s.SetPassword(t.Context(), 2, mustHash(t, "temporary-pass-1"), true); err != nil {
+		t.Fatal(err)
+	}
+	tok := f.login(t, "ana", "temporary-pass-1")
+
+	w := f.call(t, "GET", "/api/months", "", tok)
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), `"code":"must_change_password"`) {
+		t.Fatalf("data before changing the password: %d %s", w.Code, w.Body)
+	}
+	if me := f.call(t, "GET", "/api/auth/me", "", tok); me.Code != 200 || !decodeBody[store.User](t, me).MustChangePassword {
+		t.Fatalf("me must still work and report it: %d %s", me.Code, me.Body)
+	}
+
+	for name, body := range map[string]string{
+		"wrong current":  `{"current":"not-it-not-it-1","new":"a-brand-new-password"}`,
+		"too short":      `{"current":"temporary-pass-1","new":"short"}`,
+		"same password":  `{"current":"temporary-pass-1","new":"temporary-pass-1"}`,
+		"malformed body": `{`,
+	} {
+		if w := f.call(t, "POST", "/api/auth/password", body, tok); w.Code != 400 {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body)
+		}
+	}
+	if w := f.call(t, "POST", "/api/auth/password", `{"current":"x","new":"a-brand-new-password"}`, ""); w.Code != 401 {
+		t.Errorf("changing a password needs a session: %d", w.Code)
+	}
+
+	w = f.call(t, "POST", "/api/auth/password", `{"current":"temporary-pass-1","new":"a-brand-new-password"}`, tok)
+	if w.Code != 200 {
+		t.Fatalf("change: %d %s", w.Code, w.Body)
+	}
+	fresh := sessionOf(t, w).Value
+	if fresh == tok {
+		t.Fatal("a password change must issue a new session")
+	}
+	if w := f.call(t, "GET", "/api/auth/me", "", tok); w.Code != 401 {
+		t.Fatalf("the old session must end: %d", w.Code)
+	}
+	if w := f.call(t, "GET", "/api/months", "", fresh); w.Code != 200 {
+		t.Fatalf("data after changing the password: %d %s", w.Code, w.Body)
+	}
+	f.login(t, "ana", "a-brand-new-password")
+	if w := f.call(t, "POST", "/api/auth/login", `{"username":"ana","password":"temporary-pass-1"}`, ""); w.Code != 401 {
+		t.Fatalf("the old password must stop working: %d", w.Code)
+	}
+}
+
+func mustHash(t *testing.T, pw string) string {
+	t.Helper()
+	h, err := auth.HashPassword(pw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func TestUsersCannotReachEachOthersData(t *testing.T) {
+	f := newAuthFixture(t)
+	ana, bea := f.login(t, "ana", anaPW), f.login(t, "bea", anaPW)
+
+	w := f.call(t, "POST", "/api/months", `{"year":2026,"month":1}`, ana)
+	if w.Code != 201 {
+		t.Fatalf("create: %d %s", w.Code, w.Body)
+	}
+	m := decodeBody[store.MonthDetail](t, w)
+	id := itoa(int(m.Month.ID))
+	fid := itoa(int(m.Fixed[0].ID))
+
+	for name, w := range map[string]*httptest.ResponseRecorder{
+		"read":          f.call(t, "GET", "/api/months/"+id, "", bea),
+		"delete":        f.call(t, "DELETE", "/api/months/"+id, "", bea),
+		"close":         f.call(t, "POST", "/api/months/"+id+"/close", `{"destination":"Ahorro"}`, bea),
+		"edit entry":    f.call(t, "PUT", "/api/fixed-expenses/"+fid, `{"monthId":`+id+`,"concept":"x","dueDate":"2026-01-01","amount":1,"status":"Pagado"}`, bea),
+		"delete entry":  f.call(t, "DELETE", "/api/fixed-expenses/"+fid, "", bea),
+		"add to month":  f.call(t, "POST", "/api/variable-expenses", `{"monthId":`+id+`,"date":"2026-01-02","concept":"x","amount":1}`, bea),
+		"edit template": f.call(t, "PUT", "/api/templates/fixed/1", `{"concept":"x","dueDay":1,"active":true}`, bea),
+	} {
+		if w.Code != http.StatusNotFound {
+			t.Errorf("bea %s ana's data: %d %s, want 404", name, w.Code, w.Body)
+		}
+	}
+	if list := decodeBody[[]store.Month](t, f.call(t, "GET", "/api/months", "", bea)); len(list) != 0 {
+		t.Fatalf("bea sees %+v", list)
+	}
+	if w := f.call(t, "GET", "/api/months/"+id, "", ana); w.Code != 200 {
+		t.Fatalf("ana's month must be untouched: %d", w.Code)
+	}
+}

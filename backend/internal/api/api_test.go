@@ -1,12 +1,14 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"finanzas/internal/auth"
 	"finanzas/internal/db"
 	"finanzas/internal/store"
 )
@@ -19,7 +21,23 @@ func newServer(t *testing.T) (http.Handler, *store.Store) {
 	}
 	t.Cleanup(func() { d.Close() })
 	s := store.New(d)
-	return (&API{S: s}).Handler(), s
+	u, err := s.CreateUser(context.Background(), store.NewUser{Username: "owner", Email: "owner@example.com", Role: store.RoleUser, PasswordHash: "unused"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, hash, err := auth.NewToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateSession(context.Background(), u.ID, hash); err != nil {
+		t.Fatal(err)
+	}
+	h := (&API{S: s}).Handler()
+	// Every request of these tests comes from the signed-in owner; auth_test.go covers the login itself.
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: token})
+		h.ServeHTTP(w, r)
+	}), s
 }
 
 func do(t *testing.T, h http.Handler, method, path, body string) *httptest.ResponseRecorder {

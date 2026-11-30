@@ -97,7 +97,8 @@ var (
 // user does not exist, so the response time does not reveal which usernames are real.
 func SpendVerificationTime(pw string) bool {
 	dummyOnce.Do(func() { dummyHash, _ = HashPassword("no-one-has-this-password-" + time.Now().String()) })
-	return VerifyPassword(pw+"\x00", dummyHash) && false
+	_ = VerifyPassword(pw, dummyHash)
+	return false
 }
 
 // NewToken returns a random session token (for the cookie) and its hash (for the database).

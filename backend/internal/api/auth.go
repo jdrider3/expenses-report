@@ -1,0 +1,219 @@
+package api
+
+import (
+	"errors"
+	"math"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"finanzas/internal/auth"
+	"finanzas/internal/store"
+)
+
+const (
+	sessionCookie  = "finanzas_session"
+	sessionMaxAge  = 30 * 24 * 3600
+	maxPasswordLen = 1024 // bytes accepted at the door; the policy limit is much lower
+	failedLogin    = "usuario o contraseña incorrectos"
+)
+
+func (a *API) limiters() (byIP, byUser *auth.Limiter) {
+	a.limitersOnce.Do(func() {
+		a.byIP = auth.NewLimiter(20, 15*time.Minute, 15*time.Minute)
+		a.byUser = auth.NewLimiter(5, 15*time.Minute, 15*time.Minute)
+	})
+	return a.byIP, a.byUser
+}
+
+func (a *API) setSession(w http.ResponseWriter, token string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookie, Value: token, Path: "/", MaxAge: maxAge,
+		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: a.SecureCookies,
+	})
+}
+
+// startSession stores a new session for the user and sends its cookie.
+func (a *API) startSession(w http.ResponseWriter, r *http.Request, userID int64) error {
+	token, hash, err := auth.NewToken()
+	if err != nil {
+		return err
+	}
+	if err := a.S.CreateSession(r.Context(), userID, hash); err != nil {
+		return err
+	}
+	a.setSession(w, token, sessionMaxAge)
+	return nil
+}
+
+// authenticate returns the account behind the request's session cookie.
+func (a *API) authenticate(r *http.Request) (*store.User, error) {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil || c.Value == "" {
+		return nil, store.ErrNotFound
+	}
+	return a.S.SessionUser(r.Context(), auth.HashToken(c.Value))
+}
+
+// requireRole wraps a handler so it only runs for a signed-in user. With a role, other roles get 403.
+// Regular users who still have to change their password can only reach the auth endpoints.
+func (a *API) requireRole(role string, h func(w http.ResponseWriter, r *http.Request, u *store.User)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		u, err := a.authenticate(r)
+		if errors.Is(err, store.ErrNotFound) {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "inicia sesión"})
+			return
+		}
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if role != "" && u.Role != role {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "no tienes acceso a esto"})
+			return
+		}
+		if role == store.RoleUser && u.MustChangePassword {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "debes cambiar tu contraseña", "code": "must_change_password"})
+			return
+		}
+		h(w, r, u)
+	}
+}
+
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+func (a *API) authRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/auth/config", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, map[string]bool{"password": true, "google": false})
+	})
+
+	mux.HandleFunc("POST /api/auth/login", a.login)
+
+	mux.HandleFunc("POST /api/auth/logout", func(w http.ResponseWriter, r *http.Request) {
+		if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
+			if err := a.S.DeleteSession(r.Context(), auth.HashToken(c.Value)); err != nil {
+				fail(w, err)
+				return
+			}
+		}
+		a.setSession(w, "", -1)
+		writeJSON(w, http.StatusNoContent, nil)
+	})
+
+	mux.HandleFunc("GET /api/auth/me", a.requireRole("", func(w http.ResponseWriter, r *http.Request, u *store.User) {
+		writeJSON(w, 200, u)
+	}))
+
+	mux.HandleFunc("POST /api/auth/password", a.requireRole("", a.changePassword))
+
+	mux.HandleFunc("GET /api/admin/users", a.requireRole(store.RoleAdmin, func(w http.ResponseWriter, r *http.Request, _ *store.User) {
+		users, err := a.S.ListUsers(r.Context())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, 200, users)
+	}))
+}
+
+func (a *API) login(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	username := strings.TrimSpace(in.Username)
+	byIP, byUser := a.limiters()
+	ipKey, userKey := "ip:"+clientIP(r), "user:"+strings.ToLower(username)
+	for _, l := range []struct {
+		lim *auth.Limiter
+		key string
+	}{{byIP, ipKey}, {byUser, userKey}} {
+		if wait, blocked := l.lim.Blocked(l.key); blocked {
+			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
+			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "demasiados intentos; espera unos minutos"})
+			return
+		}
+	}
+
+	u, hash, err := a.S.UserByUsername(r.Context(), username)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		fail(w, err)
+		return
+	}
+	ok := false
+	if err == nil && hash != "" && len(in.Password) <= maxPasswordLen {
+		ok = auth.VerifyPassword(in.Password, hash) && u.Active
+	} else {
+		// Same work as a real check, so the response time does not reveal which usernames exist.
+		auth.SpendVerificationTime(in.Password)
+	}
+	if !ok {
+		byIP.Fail(ipKey)
+		byUser.Fail(userKey)
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": failedLogin})
+		return
+	}
+	byUser.Reset(userKey)
+	if err := a.startSession(w, r, u.ID); err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, 200, u)
+}
+
+func (a *API) changePassword(w http.ResponseWriter, r *http.Request, u *store.User) {
+	var in struct {
+		Current string `json:"current"`
+		New     string `json:"new"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	_, hash, err := a.S.UserByUsername(r.Context(), u.Username)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if hash == "" || len(in.Current) > maxPasswordLen || !auth.VerifyPassword(in.Current, hash) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "la contraseña actual no es correcta"})
+		return
+	}
+	if err := auth.CheckPassword(in.New); err != nil {
+		fail(w, err)
+		return
+	}
+	if in.New == in.Current {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "la contraseña nueva debe ser distinta"})
+		return
+	}
+	newHash, err := auth.HashPassword(in.New)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if err := a.S.SetPassword(r.Context(), u.ID, newHash, false); err != nil {
+		fail(w, err)
+		return
+	}
+	if err := a.startSession(w, r, u.ID); err != nil {
+		fail(w, err)
+		return
+	}
+	updated, err := a.S.GetUser(r.Context(), u.ID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, 200, updated)
+}
