@@ -48,7 +48,7 @@ export default function MonthPage() {
           <IncomesTable monthId={id} rows={d.incomes} summary={d.summary} onChange={load} />
           <ContributionsCard contributions={d.contributions} summary={d.summary} />
         </div>
-        <OtherExpensesTable className="xl:col-span-12" monthId={id} rows={d.variable} summary={d.summary} onChange={load} />
+        <OtherExpensesTable className="xl:col-span-12" monthId={id} year={d.month.year} month={d.month.month} rows={d.variable} summary={d.summary} onChange={load} />
       </div>
     </main>
   )

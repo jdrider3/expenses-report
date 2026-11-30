@@ -59,6 +59,8 @@ describe('Otros gastos: category tag', () => {
     render(
       <OtherExpensesTable
         monthId={1}
+        year={2026}
+        month={12}
         rows={[variable({ category: 'Comida', concept: 'Mercado' }), variable({ id: 2, category: 'Transporte', concept: 'Gasolina' })]}
         summary={summary()}
         onChange={() => {}}

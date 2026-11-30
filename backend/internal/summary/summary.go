@@ -48,6 +48,7 @@ func Calculate(incomes, fixed []Item, contributions, variable []int) Summary {
 		s.GastadoFondo += v
 	}
 	s.DisponibleFondo = s.PresupuestoFondo - s.GastadoFondo
-	s.SaldoMes = s.IngresosEsperados - s.GastosFijos - s.PresupuestoFondo
+	// The fund budget is informational: only what was actually spent affects the balance.
+	s.SaldoMes = s.IngresosEsperados - s.GastosFijos - s.GastadoFondo
 	return s
 }
