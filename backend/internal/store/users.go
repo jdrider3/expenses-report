@@ -208,9 +208,17 @@ func (s *Store) UpdateUser(ctx context.Context, id int64, in UserUpdate) error {
 		return err
 	}
 	defer tx.Rollback()
+	if _, _, err := updateUser(ctx, tx, id, in); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// updateUser is UpdateUser inside a transaction the caller owns; it returns the account before and after.
+func updateUser(ctx context.Context, tx *sql.Tx, id int64, in UserUpdate) (before, after *User, err error) {
 	cur, err := scanUser(tx.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE id=?`, id))
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	next := *cur
 	if in.Role != nil {
@@ -223,30 +231,30 @@ func (s *Store) UpdateUser(ctx context.Context, id int64, in UserUpdate) error {
 		next.Active = *in.Active
 	}
 	if err := checkAccount(next.Role, next.Email, cur.HasPassword); err != nil {
-		return err
+		return nil, nil, err
 	}
 	if cur.Role == RoleAdmin && cur.Active && (next.Role != RoleAdmin || !next.Active) {
 		n, err := otherActiveAdmins(ctx, tx, id)
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 		if n == 0 {
-			return errLastAdmin
+			return nil, nil, errLastAdmin
 		}
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE users SET role=?,email=NULLIF(?,''),active=? WHERE id=?`, next.Role, next.Email, next.Active, id)
 	if isUnique(err) {
-		return fmt.Errorf("%w: el correo ya está en uso", ErrConflict)
+		return nil, nil, fmt.Errorf("%w: el correo ya está en uso", ErrConflict)
 	}
 	if err != nil {
-		return fmt.Errorf("update user: %w", err)
+		return nil, nil, fmt.Errorf("update user: %w", err)
 	}
 	if cur.Active && !next.Active {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id=?`, id); err != nil {
-			return err
+			return nil, nil, err
 		}
 	}
-	return tx.Commit()
+	return cur, &next, nil
 }
 
 // DeleteUser removes the account with its sessions and all its financial data. The last active admin
@@ -257,23 +265,31 @@ func (s *Store) DeleteUser(ctx context.Context, id int64) error {
 		return err
 	}
 	defer tx.Rollback()
+	if _, err := deleteUser(ctx, tx, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// deleteUser is DeleteUser inside a transaction the caller owns; it returns the account that was removed.
+func deleteUser(ctx context.Context, tx *sql.Tx, id int64) (*User, error) {
 	cur, err := scanUser(tx.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE id=?`, id))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if cur.Role == RoleAdmin && cur.Active {
 		n, err := otherActiveAdmins(ctx, tx, id)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if n == 0 {
-			return errLastAdmin
+			return nil, errLastAdmin
 		}
 	}
 	if err := checkRows(tx.ExecContext(ctx, `DELETE FROM users WHERE id=?`, id)); err != nil {
-		return err
+		return nil, err
 	}
-	return tx.Commit()
+	return cur, nil
 }
 
 // SetPassword stores a new hash and ends every session of the account. mustChange forces the user to pick
@@ -284,13 +300,18 @@ func (s *Store) SetPassword(ctx context.Context, id int64, hash string, mustChan
 		return err
 	}
 	defer tx.Rollback()
-	if err := checkRows(tx.ExecContext(ctx, `UPDATE users SET password_hash=?, must_change_password=? WHERE id=?`, hash, mustChange, id)); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id=?`, id); err != nil {
+	if err := setPassword(ctx, tx, id, hash, mustChange); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+func setPassword(ctx context.Context, tx *sql.Tx, id int64, hash string, mustChange bool) error {
+	if err := checkRows(tx.ExecContext(ctx, `UPDATE users SET password_hash=?, must_change_password=? WHERE id=?`, hash, mustChange, id)); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id=?`, id)
+	return err
 }
 
 // ---------- Sessions ----------

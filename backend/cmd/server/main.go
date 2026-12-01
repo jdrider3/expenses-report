@@ -106,6 +106,9 @@ func main() {
 			if err := s.PurgeSessions(context.Background()); err != nil && !errors.Is(err, context.Canceled) {
 				log.Printf("purge sessions: %v", err)
 			}
+			if err := s.PurgeAudit(context.Background()); err != nil && !errors.Is(err, context.Canceled) {
+				log.Printf("purge audit log: %v", err)
+			}
 		}
 	}()
 

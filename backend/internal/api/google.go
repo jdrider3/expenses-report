@@ -93,37 +93,43 @@ func (a *API) googleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Every refusal from here on is a sign-in attempt that failed: log it, then send the browser back.
+	refuse := func(why any) {
+		a.recordLogin(r, "", false, "google")
+		googleRefused(w, r, why)
+	}
+
 	cookie, err := r.Cookie(oidcCookie)
 	a.setFlowCookie(w, "", -1)
 	if err != nil {
-		googleRefused(w, r, "no flow cookie")
+		refuse("no flow cookie")
 		return
 	}
 	parts := strings.Split(cookie.Value, ".")
 	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
-		googleRefused(w, r, "malformed flow cookie")
+		refuse("malformed flow cookie")
 		return
 	}
 	state, nonce, verifier := parts[0], parts[1], parts[2]
 
 	q := r.URL.Query()
 	if got := q.Get("state"); got == "" || subtle.ConstantTimeCompare([]byte(got), []byte(state)) != 1 {
-		googleRefused(w, r, "state mismatch")
+		refuse("state mismatch")
 		return
 	}
 	if e := q.Get("error"); e != "" {
-		googleRefused(w, r, "google answered: "+e)
+		refuse("google answered: " + e)
 		return
 	}
 	code := q.Get("code")
 	if code == "" {
-		googleRefused(w, r, "no code")
+		refuse("no code")
 		return
 	}
 
 	id, err := a.Google.Exchange(r.Context(), code, verifier, nonce)
 	if err != nil {
-		googleRefused(w, r, err)
+		refuse(err)
 		return
 	}
 	u, err := a.S.LoginWithGoogle(r.Context(), id.Subject, id.Email)
@@ -131,13 +137,14 @@ func (a *API) googleCallback(w http.ResponseWriter, r *http.Request) {
 		if !errors.Is(err, store.ErrDenied) {
 			log.Printf("error: google login: %v", err)
 		}
-		googleRefused(w, r, err)
+		refuse(err)
 		return
 	}
 	if err := a.startSession(w, r, u.ID); err != nil {
-		googleRefused(w, r, err)
+		refuse(err)
 		return
 	}
 	byIP.Refund(ipKey)
+	a.recordLogin(r, u.Username, true, "google")
 	http.Redirect(w, r, "/", http.StatusFound)
 }
