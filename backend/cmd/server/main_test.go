@@ -1,9 +1,15 @@
 package main
 
 import (
+	"context"
+	"io"
+	"net"
+	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"finanzas/internal/auth"
 )
@@ -97,5 +103,92 @@ func TestAllowedGoogleEmailsAcceptsCommonSeparators(t *testing.T) {
 	}
 	if got := allowedGoogleEmails(env(nil)); len(got) != 0 {
 		t.Fatalf("unset: %q", got)
+	}
+}
+
+func serverEnv(extra map[string]string) func(string) string {
+	m := map[string]string{
+		"ADMIN_USERNAME": "admin", "ADMIN_PASSWORD": "admin-password-1",
+		"OWNER_USERNAME": "owner", "OWNER_PASSWORD": "owner-password-1",
+	}
+	for k, v := range extra {
+		m[k] = v
+	}
+	return env(m)
+}
+
+func freeAddr(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	return ln.Addr().String()
+}
+
+func TestRunServesUntilItIsToldToStopAndThenReturnsCleanly(t *testing.T) {
+	addr := freeAddr(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, addr, filepath.Join(t.TempDir(), "data", "f.db"), serverEnv(map[string]string{"BASE_URL": "https://finanzas.example.com", "TRUSTED_PROXIES": "10.0.0.0/8"}))
+	}()
+
+	deadline := time.Now().Add(15 * time.Second) // the first start also hashes two passwords
+	for {
+		resp, err := http.Get("http://" + addr + "/healthz")
+		if err == nil {
+			body, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			if resp.StatusCode != 200 || !strings.Contains(string(body), "ok") {
+				t.Fatalf("healthz: %d %s", resp.StatusCode, body)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the server never came up: %v", err)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("a requested shutdown is not an error: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("run did not return after the shutdown")
+	}
+}
+
+func TestRunRefusesAnUnsafeConfigurationBeforeTouchingTheDatabase(t *testing.T) {
+	for name, extra := range map[string]map[string]string{
+		"a public http address":       {"BASE_URL": "http://finanzas.example.com"},
+		"trusting every proxy":        {"TRUSTED_PROXIES": "0.0.0.0/0"},
+		"a malformed proxy":           {"TRUSTED_PROXIES": "nope"},
+		"half of the google settings": {"GOOGLE_CLIENT_ID": "id", "BASE_URL": "http://localhost:5173"},
+		"a weak admin password":       {"ADMIN_PASSWORD": "short"},
+		"a base address with a path":  {"BASE_URL": "https://finanzas.example.com/app"},
+	} {
+		path := filepath.Join(t.TempDir(), "f.db")
+		if err := run(context.Background(), "127.0.0.1:0", path, serverEnv(extra)); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+		if _, err := os.Stat(path); err == nil {
+			t.Errorf("%s: the database was created before the configuration was checked", name)
+		}
+	}
+}
+
+func TestRunFailsWhenTheAddressIsTaken(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	if err := run(context.Background(), ln.Addr().String(), filepath.Join(t.TempDir(), "f.db"), serverEnv(nil)); err == nil {
+		t.Fatal("expected an error")
 	}
 }

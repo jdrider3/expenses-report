@@ -60,7 +60,7 @@ func (f *authFixture) startGoogle(t *testing.T) *http.Cookie {
 		t.Fatalf("start: %d %s", w.Code, w.Body)
 	}
 	for _, c := range w.Result().Cookies() {
-		if c.Name == oidcCookieName {
+		if strings.HasSuffix(c.Name, oidcCookieName) {
 			return c
 		}
 	}
@@ -83,7 +83,7 @@ func (f *authFixture) callback(t *testing.T, query string, flow *http.Cookie, re
 
 func hasCookie(w *httptest.ResponseRecorder, name string) bool {
 	for _, c := range w.Result().Cookies() {
-		if c.Name == name && c.MaxAge >= 0 && c.Value != "" {
+		if strings.HasSuffix(c.Name, name) && c.MaxAge >= 0 && c.Value != "" {
 			return true
 		}
 	}
@@ -283,5 +283,19 @@ func TestCallbackAttemptsAreRateLimitedPerAddress(t *testing.T) {
 	flow = f.startGoogle(t)
 	if w := f.callback(t, okQuery(g), flow, "192.0.2.78:1"); w.Header().Get("Location") != "/" {
 		t.Fatalf("another address: %q", w.Header().Get("Location"))
+	}
+}
+
+func TestOverHTTPSTheFlowCookieIsAHostCookieToo(t *testing.T) {
+	f, g := newGoogleFixture(t)
+	f.a.SecureCookies = true
+	flow := f.startGoogle(t)
+	if flow.Name != "__Host-finanzas_oidc" || !flow.Secure || !flow.HttpOnly || flow.Path != "/" || flow.Domain != "" {
+		t.Fatalf("flow cookie = %+v", flow)
+	}
+	// The whole sign-in still works with the prefixed names.
+	w := f.callback(t, "state="+url.QueryEscape(g.state)+"&code=c", flow, "192.0.2.1:1")
+	if w.Header().Get("Location") != "/" || sessionOf(t, w).Name != "__Host-finanzas_session" {
+		t.Fatalf("callback: %d %q", w.Code, w.Header().Get("Location"))
 	}
 }

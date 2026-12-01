@@ -25,6 +25,9 @@ type Store struct {
 
 func New(d *sql.DB) *Store { return &Store{DB: d} }
 
+// Ping reports whether the database answers.
+func (s *Store) Ping(ctx context.Context) error { return s.DB.PingContext(ctx) }
+
 // Scope is one user's view of the financial data (months, entries, plantillas, settings). Every query
 // it runs is filtered by the user, and a row that belongs to someone else behaves as if it did not exist
 // (ErrNotFound). There is no way to reach financial data without choosing a user first, through As.

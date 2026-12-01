@@ -16,7 +16,7 @@ func newUser(t *testing.T, s *Store, name string) int64 {
 		t.Fatal(err)
 	}
 	id, _ := res.LastInsertId()
-	if err := db.SeedExamples(s.DB, id); err != nil {
+	if err := db.SeedExamples(context.Background(), s.DB, id); err != nil {
 		t.Fatal(err)
 	}
 	return id
