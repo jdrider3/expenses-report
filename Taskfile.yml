@@ -26,6 +26,41 @@ tasks:
       - npm install
       - npm run dev
 
+  dev:
+    desc: Run backend and frontend together with hot reload (backend :8080, frontend http://localhost:5173)
+    deps: [be-dev, fe-dev]
+
+  # --- Run locally like production ---
+  # Not a real deployment (nothing leaves this machine): it builds both sides the way a release would and runs
+  # the built artifacts. Open http://localhost:4173; the preview server forwards /api to the backend.
+  be-build:
+    desc: Build the backend binary (backend/bin/finanzas)
+    dir: backend
+    cmds:
+      - go build -o bin/finanzas{{exeExt}} ./cmd/server
+
+  be-run:
+    desc: Build and run the backend binary on 127.0.0.1:8080
+    dir: backend
+    deps: [be-build]
+    cmds:
+      - ./bin/finanzas{{exeExt}}
+
+  fe-preview:
+    desc: Build the frontend and serve the production build on http://localhost:4173
+    dir: frontend
+    deps: [fe-build]
+    cmds:
+      - npm run preview
+
+  build:
+    desc: Production builds of both sides (backend/bin/finanzas and frontend/dist)
+    deps: [be-build, fe-build]
+
+  deploy:
+    desc: Build both sides and run them locally like production (http://localhost:4173)
+    deps: [be-run, fe-preview]
+
   # --- Backend ---
   be-test:
     desc: Backend unit tests
