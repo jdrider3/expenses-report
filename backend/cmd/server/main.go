@@ -96,7 +96,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := db.Bootstrap(d, cfg); err != nil {
+	if err := db.Bootstrap(context.Background(), d, cfg); err != nil {
 		log.Fatal(err)
 	}
 

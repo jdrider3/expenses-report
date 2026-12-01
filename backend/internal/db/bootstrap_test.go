@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	_ "embed"
 	"path/filepath"
@@ -49,7 +50,7 @@ func TestBootstrapAssignsLegacyDataToTheOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if err := Bootstrap(d, cfg); err != nil {
+	if err := Bootstrap(context.Background(), d, cfg); err != nil {
 		t.Fatal(err)
 	}
 
@@ -121,9 +122,9 @@ func TestBootstrapAlwaysRestoresForeignKeyEnforcement(t *testing.T) {
 	clash.OwnerUsername = cfg.AdminUsername // the second insert fails after enforcement was switched off
 
 	for name, run := range map[string]func() error{
-		"fresh":  func() error { return Bootstrap(fresh, cfg) },
-		"legacy": func() error { return Bootstrap(legacy, cfg) },
-		"failed": func() error { return Bootstrap(failing, clash) },
+		"fresh":  func() error { return Bootstrap(context.Background(), fresh, cfg) },
+		"legacy": func() error { return Bootstrap(context.Background(), legacy, cfg) },
+		"failed": func() error { return Bootstrap(context.Background(), failing, clash) },
 	} {
 		err := run()
 		if name == "failed" && err == nil {

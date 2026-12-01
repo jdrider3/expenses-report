@@ -2,6 +2,7 @@ package db
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -73,15 +74,15 @@ func loadSeeds(path string) (seedData, error) {
 }
 
 // SeedUser inserts the recurring templates for a new user.
-func SeedUser(d execer, userID int64, data seedData) error {
+func SeedUser(ctx context.Context, d execer, userID int64, data seedData) error {
 	for i, s := range data.Fixed {
-		if _, err := d.Exec(`INSERT INTO fixed_templates(user_id,category,concept,due_day,default_amount,sort_order) VALUES(?,?,?,?,?,?)`,
+		if _, err := d.ExecContext(ctx, `INSERT INTO fixed_templates(user_id,category,concept,due_day,default_amount,sort_order) VALUES(?,?,?,?,?,?)`,
 			userID, s.Category, s.Concept, s.DueDay, s.Amount, i); err != nil {
 			return err
 		}
 	}
 	for i, s := range data.Incomes {
-		if _, err := d.Exec(`INSERT INTO income_templates(user_id,source,default_amount,sort_order) VALUES(?,?,?,?)`,
+		if _, err := d.ExecContext(ctx, `INSERT INTO income_templates(user_id,source,default_amount,sort_order) VALUES(?,?,?,?)`,
 			userID, s.Source, s.Amount, i); err != nil {
 			return err
 		}
@@ -90,10 +91,10 @@ func SeedUser(d execer, userID int64, data seedData) error {
 }
 
 // SeedExamples gives a user the generic example templates.
-func SeedExamples(d execer, userID int64) error {
-	return SeedUser(d, userID, seedData{Fixed: fixedSeeds, Incomes: incomeSeeds})
+func SeedExamples(ctx context.Context, d execer, userID int64) error {
+	return SeedUser(ctx, d, userID, seedData{Fixed: fixedSeeds, Incomes: incomeSeeds})
 }
 
 type execer interface {
-	Exec(query string, args ...any) (sql.Result, error)
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }

@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"sync"
 
@@ -21,6 +22,12 @@ type API struct {
 	SecureCookies bool
 	// Google signs people in with Google when set; nil leaves only the password form.
 	Google GoogleSignIn
+	// BaseURL is the address the app is served at (BASE_URL). A real site (not localhost) accepts only its own host
+	// and origin and sends HSTS when it is https; empty or localhost keeps the local development rules.
+	BaseURL string
+	// TrustedProxies are the reverse proxies (TRUSTED_PROXIES) whose X-Forwarded-For header is believed. Empty means
+	// the header is ignored and the connection's own address is the client.
+	TrustedProxies []netip.Prefix
 
 	limitersOnce sync.Once
 	byIP, byUser *auth.Limiter
@@ -313,5 +320,9 @@ func (a *API) Handler() http.Handler {
 		writeJSON(w, 200, f)
 	})
 
-	return guard(mux)
+	// /healthz sits outside the guard: monitors and load balancers call it with the instance address as Host.
+	root := http.NewServeMux()
+	root.HandleFunc("/healthz", a.healthz)
+	root.Handle("/", a.guard(mux))
+	return root
 }

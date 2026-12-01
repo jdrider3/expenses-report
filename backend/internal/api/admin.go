@@ -10,13 +10,13 @@ import (
 )
 
 // actorOf describes the admin making a request, for the audit log.
-func actorOf(r *http.Request, u *store.User) store.Actor {
-	return store.Actor{ID: u.ID, Name: u.Username, IP: clientIP(r)}
+func (a *API) actorOf(r *http.Request, u *store.User) store.Actor {
+	return store.Actor{ID: u.ID, Name: u.Username, IP: a.clientIP(r)}
 }
 
 // recordLogin logs a sign-in attempt. Failing to write the log must not stop anyone from signing in.
 func (a *API) recordLogin(r *http.Request, username string, ok bool, method string) {
-	if err := a.S.RecordLogin(r.Context(), clientIP(r), username, ok, method); err != nil {
+	if err := a.S.RecordLogin(r.Context(), a.clientIP(r), username, ok, method); err != nil {
 		log.Printf("error: record login: %v", err)
 	}
 }
@@ -83,7 +83,7 @@ func (a *API) adminCreateUser(w http.ResponseWriter, r *http.Request, admin *sto
 		}
 		nu.MustChangePassword = true
 	}
-	u, err := a.S.AdminCreateUser(r.Context(), actorOf(r, admin), nu)
+	u, err := a.S.AdminCreateUser(r.Context(), a.actorOf(r, admin), nu)
 	if err != nil {
 		fail(w, err)
 		return
@@ -116,7 +116,7 @@ func (a *API) adminUpdateUser(w http.ResponseWriter, r *http.Request, admin *sto
 	if !decodeStrict(w, r, &in) {
 		return
 	}
-	u, err := a.S.AdminUpdateUser(r.Context(), actorOf(r, admin), id, store.UserUpdate{Role: in.Role, Email: in.Email, Active: in.Active})
+	u, err := a.S.AdminUpdateUser(r.Context(), a.actorOf(r, admin), id, store.UserUpdate{Role: in.Role, Email: in.Email, Active: in.Active})
 	if err != nil {
 		fail(w, err)
 		return
@@ -137,7 +137,7 @@ func (a *API) adminResetPassword(w http.ResponseWriter, r *http.Request, admin *
 		fail(w, err)
 		return
 	}
-	if err := a.S.AdminSetPassword(r.Context(), actorOf(r, admin), id, hash); err != nil {
+	if err := a.S.AdminSetPassword(r.Context(), a.actorOf(r, admin), id, hash); err != nil {
 		fail(w, err)
 		return
 	}
@@ -149,7 +149,7 @@ func (a *API) adminDeleteUser(w http.ResponseWriter, r *http.Request, admin *sto
 	if !ok {
 		return
 	}
-	if err := a.S.AdminDeleteUser(r.Context(), actorOf(r, admin), id); err != nil {
+	if err := a.S.AdminDeleteUser(r.Context(), a.actorOf(r, admin), id); err != nil {
 		fail(w, err)
 		return
 	}
@@ -184,4 +184,21 @@ func (a *API) adminAudit(w http.ResponseWriter, r *http.Request, _ *store.User) 
 		return
 	}
 	writeJSON(w, 200, events)
+}
+
+// healthz tells a monitor or load balancer whether the server can use its database. The answer says nothing else:
+// the reason goes to the log, not to whoever asked.
+func (a *API) healthz(w http.ResponseWriter, r *http.Request) {
+	a.secureHeaders(w.Header())
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "método no permitido"})
+		return
+	}
+	if err := a.S.Ping(r.Context()); err != nil {
+		log.Printf("healthz: database not available: %v", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "unavailable"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }

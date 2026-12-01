@@ -34,8 +34,12 @@ func (a *API) googleRoutes(mux *http.ServeMux) {
 }
 
 func (a *API) setFlowCookie(w http.ResponseWriter, value string, maxAge int) {
+	path := oidcPath
+	if a.SecureCookies {
+		path = "/" // a __Host- cookie must have Path=/
+	}
 	http.SetCookie(w, &http.Cookie{
-		Name: oidcCookie, Value: value, Path: oidcPath, MaxAge: maxAge,
+		Name: a.cookieName(oidcCookie), Value: value, Path: path, MaxAge: maxAge,
 		// Lax: the callback is a top-level GET navigation coming back from google.com, which Lax cookies allow.
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: a.SecureCookies,
 	})
@@ -87,7 +91,7 @@ func (a *API) googleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	byIP, _ := a.limiters()
-	ipKey := "ip:" + clientIP(r)
+	ipKey := "ip:" + a.clientIP(r)
 	if _, ok := byIP.Attempt(ipKey); !ok {
 		googleRefused(w, r, "too many attempts from this address")
 		return
@@ -101,7 +105,7 @@ func (a *API) googleCallback(w http.ResponseWriter, r *http.Request) {
 		googleRefused(w, r, why)
 	}
 
-	cookie, err := r.Cookie(oidcCookie)
+	cookie, err := r.Cookie(a.cookieName(oidcCookie))
 	a.setFlowCookie(w, "", -1)
 	if err != nil {
 		refuse("no flow cookie")

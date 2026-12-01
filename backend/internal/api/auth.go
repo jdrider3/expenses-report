@@ -5,6 +5,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -38,7 +39,7 @@ func (a *API) limiters() (byIP, byUser *auth.Limiter) {
 // caller must call done: with success=true the attempt is forgiven, otherwise it stays counted.
 func (a *API) attempt(w http.ResponseWriter, r *http.Request, username string) (done func(success bool), ok bool) {
 	byIP, byUser := a.limiters()
-	ipKey, userKey := "ip:"+clientIP(r), "user:"+strings.ToLower(username)
+	ipKey, userKey := "ip:"+a.clientIP(r), "user:"+strings.ToLower(username)
 	if wait, allowed := byIP.Attempt(ipKey); !allowed {
 		tooMany(w, wait)
 		return nil, false
@@ -69,9 +70,19 @@ func tooMany(w http.ResponseWriter, wait time.Duration) {
 	writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "demasiados intentos; espera unos minutos"})
 }
 
+// cookieName is the name a cookie is sent under. Over https it gets the __Host- prefix, which makes browsers insist
+// on Secure, Path=/ and no Domain, so a sibling subdomain cannot plant or overwrite it. Plain http (local development)
+// cannot set such a cookie, so it keeps the plain name.
+func (a *API) cookieName(base string) string {
+	if a.SecureCookies {
+		return "__Host-" + base
+	}
+	return base
+}
+
 func (a *API) setSession(w http.ResponseWriter, token string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Value: token, Path: "/", MaxAge: maxAge,
+		Name: a.cookieName(sessionCookie), Value: token, Path: "/", MaxAge: maxAge,
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: a.SecureCookies,
 	})
 }
@@ -91,7 +102,7 @@ func (a *API) startSession(w http.ResponseWriter, r *http.Request, userID int64)
 
 // authenticate returns the account behind the request's session cookie.
 func (a *API) authenticate(r *http.Request) (*store.User, error) {
-	c, err := r.Cookie(sessionCookie)
+	c, err := r.Cookie(a.cookieName(sessionCookie))
 	if err != nil || c.Value == "" {
 		return nil, store.ErrNotFound
 	}
@@ -131,12 +142,51 @@ func (a *API) requireRole(role string, h func(w http.ResponseWriter, r *http.Req
 	})
 }
 
-func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
+// clientIP is the address the request really comes from, for the login limiter and the audit log. It is the
+// address of the connection, unless that connection is from a trusted proxy (TRUSTED_PROXIES): then it is the last
+// address in X-Forwarded-For that is not itself a trusted proxy. The header is otherwise ignored, because anyone can
+// send it, and a malformed entry ends the search at the proxy rather than believing it.
+func (a *API) clientIP(r *http.Request) string {
+	remote := r.RemoteAddr
+	if host, _, err := net.SplitHostPort(remote); err == nil {
+		remote = host
 	}
-	return host
+	peer, err := netip.ParseAddr(remote)
+	if err != nil || !a.trusts(peer) {
+		return remote
+	}
+	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	for i := len(hops) - 1; i >= 0; i-- {
+		hop, ok := parseHop(strings.TrimSpace(hops[i]))
+		if !ok {
+			return remote
+		}
+		if !a.trusts(hop) {
+			return hop.String()
+		}
+	}
+	return remote
+}
+
+func (a *API) trusts(addr netip.Addr) bool {
+	addr = addr.Unmap()
+	for _, p := range a.TrustedProxies {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+// parseHop reads one X-Forwarded-For entry: an address, with or without a port.
+func parseHop(s string) (netip.Addr, bool) {
+	if addr, err := netip.ParseAddr(s); err == nil {
+		return addr.Unmap(), true
+	}
+	if ap, err := netip.ParseAddrPort(s); err == nil {
+		return ap.Addr().Unmap(), true
+	}
+	return netip.Addr{}, false
 }
 
 func (a *API) authRoutes(mux *http.ServeMux) {
@@ -148,7 +198,7 @@ func (a *API) authRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/login", a.login)
 
 	mux.HandleFunc("POST /api/auth/logout", func(w http.ResponseWriter, r *http.Request) {
-		if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
+		if c, err := r.Cookie(a.cookieName(sessionCookie)); err == nil && c.Value != "" {
 			if err := a.S.DeleteSession(r.Context(), auth.HashToken(c.Value)); err != nil {
 				fail(w, err)
 				return

@@ -144,7 +144,7 @@ func createUser(ctx context.Context, tx *sql.Tx, in NewUser) (*User, error) {
 		return nil, fmt.Errorf("create user: %w", err)
 	}
 	if in.Role == RoleUser {
-		if err := db.SeedExamples(tx, id); err != nil {
+		if err := db.SeedExamples(ctx, tx, id); err != nil {
 			return nil, fmt.Errorf("seed user: %w", err)
 		}
 	}

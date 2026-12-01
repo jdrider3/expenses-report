@@ -67,7 +67,7 @@ func (f *authFixture) callFrom(t *testing.T, method, path, body, cookie, remote 
 		r.Header.Set("Content-Type", "application/json")
 	}
 	if cookie != "" {
-		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookie})
+		r.AddCookie(&http.Cookie{Name: f.a.cookieName(sessionCookie), Value: cookie})
 	}
 	w := httptest.NewRecorder()
 	f.h.ServeHTTP(w, r)
@@ -77,7 +77,7 @@ func (f *authFixture) callFrom(t *testing.T, method, path, body, cookie, remote 
 func sessionOf(t *testing.T, w *httptest.ResponseRecorder) *http.Cookie {
 	t.Helper()
 	for _, c := range w.Result().Cookies() {
-		if c.Name == sessionCookie {
+		if strings.HasSuffix(c.Name, sessionCookie) {
 			return c
 		}
 	}
@@ -499,4 +499,38 @@ func truncate(s string) string {
 		return s[:80]
 	}
 	return s
+}
+
+func TestOverHTTPSTheSessionCookieIsAHostCookie(t *testing.T) {
+	f := newAuthFixture(t)
+	f.a.SecureCookies = true
+	w := f.call(t, "POST", "/api/auth/login", `{"username":"ana","password":"`+anaPW+`"}`, "")
+	c := sessionOf(t, w)
+	if c.Name != "__Host-finanzas_session" || !c.Secure || !c.HttpOnly || c.Path != "/" || c.Domain != "" {
+		t.Fatalf("cookie = %+v: a __Host- cookie must be Secure, Path=/ and have no Domain, so a subdomain cannot set it", c)
+	}
+	if me := f.call(t, "GET", "/api/auth/me", "", c.Value); me.Code != 200 {
+		t.Fatalf("the prefixed cookie must work: %d", me.Code)
+	}
+	// A cookie with the plain name (for example one planted from a sibling subdomain) is not a session.
+	r := httptest.NewRequest("GET", "/api/auth/me", nil)
+	r.Host = "127.0.0.1:8080"
+	r.AddCookie(&http.Cookie{Name: sessionCookie, Value: c.Value})
+	rec := httptest.NewRecorder()
+	f.h.ServeHTTP(rec, r)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("the plain-named cookie must not authenticate over https: %d", rec.Code)
+	}
+	out := f.call(t, "POST", "/api/auth/logout", `{}`, c.Value)
+	if cleared := sessionOf(t, out); cleared.Name != "__Host-finanzas_session" || cleared.MaxAge >= 0 {
+		t.Fatalf("logout must clear the prefixed cookie: %+v", cleared)
+	}
+}
+
+func TestOverHTTPTheSessionCookieKeepsItsPlainName(t *testing.T) {
+	f := newAuthFixture(t)
+	c := sessionOf(t, f.call(t, "POST", "/api/auth/login", `{"username":"ana","password":"`+anaPW+`"}`, ""))
+	if c.Name != "finanzas_session" || c.Secure {
+		t.Fatalf("cookie = %+v (a __Host- cookie cannot be set over plain http, so development keeps the plain name)", c)
+	}
 }

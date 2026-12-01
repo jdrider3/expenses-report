@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"os"
 	"path/filepath"
@@ -47,7 +48,7 @@ func TestBootstrapOnAFreshDatabaseSeedsTheOwnerOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	if err := Bootstrap(d, cfg); err != nil {
+	if err := Bootstrap(context.Background(), d, cfg); err != nil {
 		t.Fatal(err)
 	}
 	if got := count(t, d, "users"); got != 2 {
@@ -76,7 +77,7 @@ func TestBootstrapIsANoOpOnceAccountsExist(t *testing.T) {
 	}
 	defer d.Close()
 	for i := 0; i < 2; i++ {
-		if err := Bootstrap(d, cfg); err != nil {
+		if err := Bootstrap(context.Background(), d, cfg); err != nil {
 			t.Fatalf("run %d: %v", i, err)
 		}
 	}
@@ -98,7 +99,7 @@ func TestBootstrapNeedsBothAccountsOnFirstRun(t *testing.T) {
 		"no admin password": {AdminUsername: "admin", OwnerUsername: "juan", OwnerHash: "h"},
 		"no owner":          {AdminUsername: "admin", AdminHash: "h"},
 	} {
-		if err := Bootstrap(d, c); err == nil {
+		if err := Bootstrap(context.Background(), d, c); err == nil {
 			t.Errorf("%s: expected an error", name)
 		}
 	}
@@ -119,7 +120,7 @@ func TestBootstrapUsesTheSeedFileWhenGiven(t *testing.T) {
 	}
 	c := cfg
 	c.SeedPath = path
-	if err := Bootstrap(d, c); err != nil {
+	if err := Bootstrap(context.Background(), d, c); err != nil {
 		t.Fatal(err)
 	}
 	var concept string
@@ -127,7 +128,7 @@ func TestBootstrapUsesTheSeedFileWhenGiven(t *testing.T) {
 		t.Errorf("seed file ignored: %q, %v", concept, err)
 	}
 	c.OwnerUsername, c.SeedPath = "other", filepath.Join(t.TempDir(), "missing.json")
-	if err := Bootstrap(d, c); err != nil { // already bootstrapped: nothing to read
+	if err := Bootstrap(context.Background(), d, c); err != nil { // already bootstrapped: nothing to read
 		t.Fatal(err)
 	}
 }
@@ -144,7 +145,7 @@ func TestBootstrapRejectsAnInvalidSeedFile(t *testing.T) {
 	}
 	c := cfg
 	c.SeedPath = path
-	if err := Bootstrap(d, c); err == nil {
+	if err := Bootstrap(context.Background(), d, c); err == nil {
 		t.Fatal("expected an error for a malformed seed file")
 	}
 }
@@ -155,7 +156,7 @@ func TestBootstrapReportsErrorsOnClosedDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.Close()
-	if err := Bootstrap(d, cfg); err == nil {
+	if err := Bootstrap(context.Background(), d, cfg); err == nil {
 		t.Fatal("expected an error")
 	}
 }
@@ -172,7 +173,7 @@ func TestOpenCreatesParentDirAndPersists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Bootstrap(d, cfg); err != nil {
+	if err := Bootstrap(context.Background(), d, cfg); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := d.Exec(`INSERT INTO months(user_id,year,month) VALUES((SELECT id FROM users WHERE username='juan'),2026,1)`); err != nil {
@@ -252,5 +253,52 @@ func TestMigrateReportsABrokenDatabase(t *testing.T) {
 	d.Close()
 	if err := migrate(d); err == nil {
 		t.Fatal("expected an error on a closed database")
+	}
+}
+
+func TestFileDatabasesUseWALSoTheyCanBeBackedUpWhileRunning(t *testing.T) {
+	d, err := Open(filepath.Join(t.TempDir(), "finanzas.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	var mode string
+	if err := d.QueryRow(`PRAGMA journal_mode`).Scan(&mode); err != nil || mode != "wal" {
+		t.Fatalf("journal_mode = %q, %v (Litestream needs wal)", mode, err)
+	}
+	var sync int
+	if err := d.QueryRow(`PRAGMA synchronous`).Scan(&sync); err != nil || sync != 1 {
+		t.Fatalf("synchronous = %d, %v (NORMAL is the safe pairing with WAL)", sync, err)
+	}
+	if got := pragma(t, d, "foreign_keys"); got != 1 {
+		t.Fatalf("foreign keys must stay on: %d", got)
+	}
+}
+
+func TestACopyOfTheDatabaseOpensWithEverythingInIt(t *testing.T) {
+	dir := t.TempDir()
+	d, err := Open(filepath.Join(dir, "finanzas.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Bootstrap(context.Background(), d, cfg); err != nil {
+		t.Fatal(err)
+	}
+	copyPath := filepath.Join(dir, "restored.db")
+	if _, err := d.Exec(`VACUUM INTO ?`, copyPath); err != nil { // a consistent snapshot, like a restore
+		t.Fatal(err)
+	}
+	d.Close()
+
+	restored, err := Open(copyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	if got := count(t, restored, "users"); got != 2 {
+		t.Fatalf("users in the restored copy: %d", got)
+	}
+	if got := count(t, restored, "fixed_templates"); got != len(fixedSeeds) {
+		t.Fatalf("templates in the restored copy: %d", got)
 	}
 }
