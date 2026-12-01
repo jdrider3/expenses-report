@@ -1,9 +1,13 @@
-import { useRef, useState } from 'react'
-import { ApiError } from '../api'
+import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { api, ApiError } from '../api'
 import { useAuth } from '../auth'
 import { throttleMessage } from '../authMessages'
 import { btn, field } from '../ui/styles'
 import { useBusy } from '../ui/useBusy'
+
+// The server sends the browser back with ?google=failed whatever the reason, so this does not reveal who has an account.
+const GOOGLE_FAILED = 'No se pudo iniciar sesión con Google. Inténtalo de nuevo o usa tu usuario y contraseña.'
 
 function reason(err: unknown): string {
   if (err instanceof ApiError && err.status === 401) return 'Usuario o contraseña incorrectos'
@@ -17,6 +21,15 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const [busy, run] = useBusy()
   const passwordRef = useRef<HTMLInputElement>(null)
+  const [params] = useSearchParams()
+  const googleFailed = params.get('google') === 'failed'
+  // Whether to offer Google comes from the server; if it cannot say, the password form is all there is.
+  const [google, setGoogle] = useState(false)
+  useEffect(() => {
+    let alive = true
+    api.authConfig().then((c) => { if (alive) setGoogle(c.google) }, () => {})
+    return () => { alive = false }
+  }, [])
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -33,7 +46,7 @@ export default function LoginPage() {
     })
   }
 
-  const message = error || notice
+  const message = error || (googleFailed ? GOOGLE_FAILED : notice)
   return (
     <main className="mx-auto max-w-sm space-y-4 p-6">
       <p className="text-lg font-medium text-primary">Finanzas</p>
@@ -53,6 +66,13 @@ export default function LoginPage() {
           </label>
           <button type="submit" className={`${btn.filled} w-full`} disabled={busy}>Entrar</button>
         </form>
+        {google && (
+          // A full-page navigation, not a fetch: Google's sign-in page must take over the browser window.
+          <a href="/api/auth/google/start"
+            className="mt-4 flex h-10 items-center justify-center rounded-full border border-zinc-300 bg-white font-medium text-primary hover:bg-primary-container">
+            Continuar con Google
+          </a>
+        )}
       </section>
     </main>
   )
