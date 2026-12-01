@@ -9,7 +9,7 @@ import (
 
 // settledMonth creates a month whose only rows are one Recibido income, one Pagado fixed expense
 // and one Otros gasto, so its Saldo is income - fixed - spent.
-func settledMonth(t *testing.T, s *Store, year, month, income, fixed, spent int) int64 {
+func settledMonth(t *testing.T, s *Scope, year, month, income, fixed, spent int) int64 {
 	t.Helper()
 	id := newMonth(t, s, year, month)
 	d, err := s.GetMonth(id)
@@ -40,7 +40,7 @@ func settledMonth(t *testing.T, s *Store, year, month, income, fixed, spent int)
 	return id
 }
 
-func mustGet(t *testing.T, s *Store, id int64) *MonthDetail {
+func mustGet(t *testing.T, s *Scope, id int64) *MonthDetail {
 	t.Helper()
 	d, err := s.GetMonth(id)
 	if err != nil {
@@ -226,10 +226,18 @@ func TestOtherMonthsStayEditableWhenOneIsClosed(t *testing.T) {
 	}
 }
 
-func TestWritingToAMissingMonthOrRowKeepsItsOldErrors(t *testing.T) {
+// A month that does not exist is reported like one owned by someone else: ErrNotFound (HTTP 404). It used to
+// be ErrInvalid, but with several users the two cases must be indistinguishable.
+func TestWritingToAMissingMonthOrRowIsNotFound(t *testing.T) {
 	s := newStore(t)
-	if err := s.SaveVariable(&VariableExpense{MonthID: 999, Date: "2026-01-01", Concept: "x"}); !errors.Is(err, ErrInvalid) {
+	if err := s.SaveVariable(&VariableExpense{MonthID: 999, Date: "2026-01-01", Concept: "x"}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("insert into missing month: %v", err)
+	}
+	if err := s.SaveFixed(&FixedExpense{MonthID: 999, Concept: "x", DueDate: "2026-01-01", Status: "Pendiente"}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("insert fixed into missing month: %v", err)
+	}
+	if err := s.SaveIncome(&Income{MonthID: 999, Source: "x", Status: "Pendiente"}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("insert income into missing month: %v", err)
 	}
 	if err := s.DeleteVariable(999); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("delete missing row: %v", err)
@@ -435,22 +443,22 @@ func TestReopenMonth(t *testing.T) {
 		}
 	})
 
-	blocked := map[string]func(t *testing.T, s *Store, feb int64){
-		"the carried income amount was edited": func(t *testing.T, s *Store, feb int64) {
+	blocked := map[string]func(t *testing.T, s *Scope, feb int64){
+		"the carried income amount was edited": func(t *testing.T, s *Scope, feb int64) {
 			c := carryRows(mustGet(t, s, feb))[0]
 			c.Amount++
 			if err := s.SaveIncome(&c); err != nil {
 				t.Fatal(err)
 			}
 		},
-		"the carried income status was changed": func(t *testing.T, s *Store, feb int64) {
+		"the carried income status was changed": func(t *testing.T, s *Scope, feb int64) {
 			c := carryRows(mustGet(t, s, feb))[0]
 			c.Status = "N/A"
 			if err := s.SaveIncome(&c); err != nil {
 				t.Fatal(err)
 			}
 		},
-		"the next month is closed": func(t *testing.T, s *Store, feb int64) {
+		"the next month is closed": func(t *testing.T, s *Scope, feb int64) {
 			if err := s.CloseMonth(ctx, feb, DestAhorro); err != nil {
 				t.Fatal(err)
 			}

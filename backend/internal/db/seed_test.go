@@ -40,30 +40,3 @@ func TestLoadSeedsWithoutFileUsesExamples(t *testing.T) {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 }
-
-func TestOpenUsesSeedFile(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "seed.json"), []byte(validSeed), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	d, err := Open(filepath.Join(dir, "x.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer d.Close()
-	var concept string
-	if err := d.QueryRow(`SELECT concept FROM fixed_templates`).Scan(&concept); err != nil || concept != "mine" {
-		t.Fatalf("concept %q, %v", concept, err)
-	}
-}
-
-func TestOpenRejectsInvalidSeedFile(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "seed.json"), []byte(`{`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if d, err := Open(filepath.Join(dir, "x.db")); err == nil {
-		d.Close()
-		t.Fatal("expected an error")
-	}
-}

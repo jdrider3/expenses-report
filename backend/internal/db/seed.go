@@ -72,34 +72,28 @@ func loadSeeds(path string) (seedData, error) {
 	return data, nil
 }
 
-// Seed inserts the generic recurring templates on first run only.
-func Seed(d *sql.DB) error {
-	return seed(d, seedData{Fixed: fixedSeeds, Incomes: incomeSeeds})
-}
-
-func seed(d *sql.DB, data seedData) error {
-	var n int
-	if err := d.QueryRow(`SELECT COUNT(*) FROM fixed_templates`).Scan(&n); err != nil {
-		return err
-	}
-	if n == 0 {
-		for i, s := range data.Fixed {
-			if _, err := d.Exec(`INSERT INTO fixed_templates(category,concept,due_day,default_amount,sort_order) VALUES(?,?,?,?,?)`,
-				s.Category, s.Concept, s.DueDay, s.Amount, i); err != nil {
-				return err
-			}
+// SeedUser inserts the recurring templates for a new user.
+func SeedUser(d execer, userID int64, data seedData) error {
+	for i, s := range data.Fixed {
+		if _, err := d.Exec(`INSERT INTO fixed_templates(user_id,category,concept,due_day,default_amount,sort_order) VALUES(?,?,?,?,?,?)`,
+			userID, s.Category, s.Concept, s.DueDay, s.Amount, i); err != nil {
+			return err
 		}
 	}
-	if err := d.QueryRow(`SELECT COUNT(*) FROM income_templates`).Scan(&n); err != nil {
-		return err
-	}
-	if n == 0 {
-		for i, s := range data.Incomes {
-			if _, err := d.Exec(`INSERT INTO income_templates(source,default_amount,sort_order) VALUES(?,?,?)`,
-				s.Source, s.Amount, i); err != nil {
-				return err
-			}
+	for i, s := range data.Incomes {
+		if _, err := d.Exec(`INSERT INTO income_templates(user_id,source,default_amount,sort_order) VALUES(?,?,?,?)`,
+			userID, s.Source, s.Amount, i); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// SeedExamples gives a user the generic example templates.
+func SeedExamples(d execer, userID int64) error {
+	return SeedUser(d, userID, seedData{Fixed: fixedSeeds, Incomes: incomeSeeds})
+}
+
+type execer interface {
+	Exec(query string, args ...any) (sql.Result, error)
 }

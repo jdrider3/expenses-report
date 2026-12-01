@@ -1,0 +1,211 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"finanzas/internal/db"
+)
+
+// newUser inserts a regular account with the example templates and returns its id.
+func newUser(t *testing.T, s *Store, name string) int64 {
+	t.Helper()
+	res, err := s.DB.Exec(`INSERT INTO users(username,email,password_hash,role) VALUES(?,?,'h','user')`, name, name+"@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := res.LastInsertId()
+	if err := db.SeedExamples(s.DB, id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func newPair(t *testing.T) (alice, bob *Scope) {
+	t.Helper()
+	d, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	s := New(d)
+	return s.As(newUser(t, s, "alice")), s.As(newUser(t, s, "bob"))
+}
+
+// Everything below checks that Bob can neither see nor change what belongs to Alice.
+// A foreign row must look like it does not exist (ErrNotFound), never like a permission problem.
+
+func TestAUserOnlySeesTheirOwnMonths(t *testing.T) {
+	alice, bob := newPair(t)
+	id := newMonth(t, alice, 2026, 1)
+
+	if got, err := bob.ListMonths(); err != nil || len(got) != 0 {
+		t.Fatalf("bob lists %v, %v", got, err)
+	}
+	if _, err := bob.GetMonth(id); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("GetMonth of alice's month: %v", err)
+	}
+	if err := bob.DeleteMonth(id); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("DeleteMonth of alice's month: %v", err)
+	}
+	if _, err := alice.GetMonth(id); err != nil {
+		t.Fatalf("the month must survive bob's attempt: %v", err)
+	}
+}
+
+func TestTwoUsersCanHaveTheSameMonth(t *testing.T) {
+	alice, bob := newPair(t)
+	newMonth(t, alice, 2026, 1)
+	newMonth(t, bob, 2026, 1)
+	if _, err := alice.CreateMonth(2026, 1, false, FundSettings{}); err == nil {
+		t.Fatal("a user still cannot create the same month twice")
+	}
+}
+
+func TestAUserCannotChangeEntriesOfSomeoneElsesMonth(t *testing.T) {
+	alice, bob := newPair(t)
+	id := newMonth(t, alice, 2026, 1)
+	m, _ := alice.GetMonth(id)
+	fixed, income := m.Fixed[0], m.Incomes[0]
+	v := &VariableExpense{MonthID: id, Date: "2026-01-02", Concept: "Mercado", Amount: 10}
+	if err := alice.SaveVariable(v); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+
+	for name, fn := range map[string]func() error{
+		"add fixed to their month": func() error {
+			return bob.SaveFixed(&FixedExpense{MonthID: id, Concept: "x", DueDate: "2026-01-01", Status: "Pendiente"})
+		},
+		"edit their fixed":   func() error { f := fixed; f.Amount = 1; return bob.SaveFixed(&f) },
+		"delete their fixed": func() error { return bob.DeleteFixed(fixed.ID) },
+		"add income to their month": func() error {
+			return bob.SaveIncome(&Income{MonthID: id, Source: "x", Status: "Pendiente"})
+		},
+		"edit their income":   func() error { i := income; i.Amount = 1; return bob.SaveIncome(&i) },
+		"delete their income": func() error { return bob.DeleteIncome(income.ID) },
+		"add variable to their month": func() error {
+			return bob.SaveVariable(&VariableExpense{MonthID: id, Date: "2026-01-01", Concept: "x"})
+		},
+		"edit their variable":   func() error { x := *v; x.Amount = 1; return bob.SaveVariable(&x) },
+		"delete their variable": func() error { return bob.DeleteVariable(v.ID) },
+		"close their month":     func() error { return bob.CloseMonth(ctx, id, DestSiguiente) },
+		"reopen their month":    func() error { return bob.ReopenMonth(ctx, id) },
+	} {
+		if err := fn(); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: err = %v, want ErrNotFound", name, err)
+		}
+	}
+
+	after, _ := alice.GetMonth(id)
+	if len(after.Fixed) != len(m.Fixed) || after.Fixed[0].Amount != fixed.Amount ||
+		len(after.Incomes) != len(m.Incomes) || len(after.Variable) != 1 || after.Variable[0].Amount != 10 || after.Month.ClosedAt != "" {
+		t.Fatalf("alice's data changed: %+v", after)
+	}
+}
+
+func TestPlantillasAreNotShared(t *testing.T) {
+	alice, bob := newPair(t)
+	af, _ := alice.ListFixedTemplates()
+	ai, _ := alice.ListIncomeTemplates()
+	if len(af) == 0 || len(ai) == 0 {
+		t.Fatal("alice should start with the example templates")
+	}
+	if err := bob.SaveFixedTemplate(&FixedTemplate{Concept: "Solo de bob", DueDay: 3, Active: true}); err != nil {
+		t.Fatal(err)
+	}
+	bf, _ := bob.ListFixedTemplates()
+	if len(bf) != len(af)+1 {
+		t.Fatalf("bob has %d, alice %d", len(bf), len(af))
+	}
+	if after, _ := alice.ListFixedTemplates(); len(after) != len(af) {
+		t.Fatal("alice sees bob's new plantilla")
+	}
+
+	stolen := af[0]
+	stolen.Concept = "hackeado"
+	if err := bob.SaveFixedTemplate(&stolen); !errors.Is(err, ErrNotFound) {
+		t.Errorf("edit foreign fixed template: %v", err)
+	}
+	if err := bob.DeleteFixedTemplate(af[0].ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("delete foreign fixed template: %v", err)
+	}
+	st := ai[0]
+	st.Source = "hackeado"
+	if err := bob.SaveIncomeTemplate(&st); !errors.Is(err, ErrNotFound) {
+		t.Errorf("edit foreign income template: %v", err)
+	}
+	if err := bob.DeleteIncomeTemplate(ai[0].ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("delete foreign income template: %v", err)
+	}
+	if after, _ := alice.ListFixedTemplates(); after[0].Concept == "hackeado" {
+		t.Fatal("alice's plantilla was changed")
+	}
+}
+
+func TestMonthsAreBuiltFromTheOwnersTemplatesAndCarryOnlyTheirOwn(t *testing.T) {
+	alice, bob := newPair(t)
+	if err := bob.SaveFixedTemplate(&FixedTemplate{Concept: "Solo de bob", DueDay: 3, Active: true}); err != nil {
+		t.Fatal(err)
+	}
+	am, _ := alice.GetMonth(newMonth(t, alice, 2026, 1))
+	for _, f := range am.Fixed {
+		if f.Concept == "Solo de bob" {
+			t.Fatal("alice's month used bob's plantilla")
+		}
+	}
+	// Bob closing his January must not put a carried income in Alice's February.
+	bid := newMonth(t, bob, 2026, 1)
+	bm, _ := bob.GetMonth(bid)
+	for _, f := range bm.Fixed {
+		f.Status = "Pagado"
+		if err := bob.SaveFixed(&f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := bob.CloseMonth(context.Background(), bid, DestSiguiente); err != nil {
+		t.Fatal(err)
+	}
+	feb, _ := alice.GetMonth(newMonth(t, alice, 2026, 2))
+	for _, in := range feb.Incomes {
+		if in.Carry {
+			t.Fatal("a carry from bob's month leaked into alice's")
+		}
+	}
+}
+
+func TestSettingsArePerUser(t *testing.T) {
+	alice, bob := newPair(t)
+	ctx := context.Background()
+	if f, err := bob.GetFundSettings(ctx); err != nil || f.Frequency != Quincenal || f.Aporte1 != 0 {
+		t.Fatalf("a user without saved settings gets the defaults: %+v, %v", f, err)
+	}
+	if err := alice.SaveFundSettings(ctx, FundSettings{Frequency: Mensual, Aporte1: 700}); err != nil {
+		t.Fatal(err)
+	}
+	if err := alice.SaveSavingsSettings(ctx, SavingsSettings{DefaultBase: 5, Goal: 900}); err != nil {
+		t.Fatal(err)
+	}
+	if f, _ := bob.GetFundSettings(ctx); f.Frequency != Quincenal || f.Aporte1 != 0 {
+		t.Errorf("bob sees alice's fund settings: %+v", f)
+	}
+	if v, _ := bob.GetSavingsSettings(ctx); v.Goal != 0 || v.DefaultBase != 0 {
+		t.Errorf("bob sees alice's savings settings: %+v", v)
+	}
+	if err := alice.SaveFundSettings(ctx, FundSettings{Frequency: Mensual, Aporte1: 800}); err != nil {
+		t.Fatal(err)
+	}
+	if f, _ := alice.GetFundSettings(ctx); f.Aporte1 != 800 {
+		t.Errorf("saving twice must update, not duplicate: %+v", f)
+	}
+	// A new month starts from its owner's Ahorro default and goal.
+	m, _ := alice.GetMonth(newMonth(t, alice, 2026, 1))
+	if m.Month.SavingsBase != 5 || m.SavingsGoal != 900 {
+		t.Errorf("alice month: base %d goal %d", m.Month.SavingsBase, m.SavingsGoal)
+	}
+	bm, _ := bob.GetMonth(newMonth(t, bob, 2026, 1))
+	if bm.Month.SavingsBase != 0 || bm.SavingsGoal != 0 {
+		t.Errorf("bob month: base %d goal %d", bm.Month.SavingsBase, bm.SavingsGoal)
+	}
+}

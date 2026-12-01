@@ -12,3 +12,5 @@ backend/data/
 .env
 .env.*
 *.env
+!.env.example
+!backend/.env.example

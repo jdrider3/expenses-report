@@ -1,13 +1,41 @@
 PRAGMA foreign_keys = ON;
 
+-- Accounts. The admin only manages accounts; every financial row below belongs to a user.
+-- email is NULL for password-only accounts (the admin). password_hash '' means no password (Google only).
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+  email TEXT COLLATE NOCASE UNIQUE,
+  password_hash TEXT NOT NULL DEFAULT '',
+  google_sub TEXT UNIQUE,
+  role TEXT NOT NULL CHECK (role IN ('admin','user')),
+  active INTEGER NOT NULL DEFAULT 1,
+  must_change_password INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Login sessions. The token is stored hashed; times are Unix seconds.
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS months (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   year INTEGER NOT NULL,
   month INTEGER NOT NULL CHECK (month BETWEEN 1 AND 12),
-  UNIQUE (year, month)
+  savings_base INTEGER NOT NULL DEFAULT 0,
+  closed_at TEXT,
+  close_destination TEXT,
+  close_snapshot TEXT,
+  UNIQUE (user_id, year, month)
 );
 CREATE TABLE IF NOT EXISTS fixed_templates (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   category TEXT NOT NULL,
   concept TEXT NOT NULL,
   due_day INTEGER NOT NULL CHECK (due_day BETWEEN 1 AND 31),
@@ -17,6 +45,7 @@ CREATE TABLE IF NOT EXISTS fixed_templates (
 );
 CREATE TABLE IF NOT EXISTS income_templates (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   source TEXT NOT NULL,
   default_amount INTEGER NOT NULL DEFAULT 0,
   active INTEGER NOT NULL DEFAULT 1,
@@ -38,7 +67,8 @@ CREATE TABLE IF NOT EXISTS incomes (
   template_id INTEGER,
   source TEXT NOT NULL,
   amount INTEGER NOT NULL DEFAULT 0,
-  status TEXT NOT NULL DEFAULT 'Pendiente' CHECK (status IN ('Pendiente','Recibido','N/A'))
+  status TEXT NOT NULL DEFAULT 'Pendiente' CHECK (status IN ('Pendiente','Recibido','N/A')),
+  carry_from_month_id INTEGER
 );
 CREATE TABLE IF NOT EXISTS fund_contributions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -56,20 +86,18 @@ CREATE TABLE IF NOT EXISTS variable_expenses (
   amount INTEGER NOT NULL DEFAULT 0
 );
 
--- Default budget for Otros gastos, copied into each new month (a single row, id = 1).
+-- Each user's default budget for Otros gastos, copied into each new month (one row per user, created on first save).
 -- Quincenal: two contributions (aporte1, aporte2). Mensual: one contribution (aporte1).
 CREATE TABLE IF NOT EXISTS fund_settings (
-  id INTEGER PRIMARY KEY CHECK (id = 1),
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   frequency TEXT NOT NULL DEFAULT 'Quincenal' CHECK (frequency IN ('Quincenal','Mensual')),
   aporte1 INTEGER NOT NULL DEFAULT 0,
   aporte2 INTEGER NOT NULL DEFAULT 0
 );
-INSERT OR IGNORE INTO fund_settings(id) VALUES (1);
 
--- Ahorro: default base amount for each new month and the savings goal (a single row, id = 1).
+-- Each user's Ahorro defaults: base amount for each new month and the savings goal (one row per user, created on first save).
 CREATE TABLE IF NOT EXISTS savings_settings (
-  id INTEGER PRIMARY KEY CHECK (id = 1),
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   default_base INTEGER NOT NULL DEFAULT 0,
   goal INTEGER NOT NULL DEFAULT 0
 );
-INSERT OR IGNORE INTO savings_settings(id) VALUES (1);

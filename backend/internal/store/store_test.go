@@ -2,16 +2,10 @@ package store
 
 import (
 	"testing"
-
-	"finanzas/internal/db"
 )
 
 func TestCreateMonthFromTemplates(t *testing.T) {
-	d, err := db.Open(":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := New(d)
+	s := newStore(t)
 	id, err := s.CreateMonth(2026, 2, false, FundSettings{})
 	if err != nil {
 		t.Fatal(err)

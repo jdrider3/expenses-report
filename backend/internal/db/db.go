@@ -13,16 +13,12 @@ import (
 //go:embed schema.sql
 var schema string
 
-// Open opens (creating if needed) the SQLite file at path, applies the schema and seeds templates.
+// Open opens (creating if needed) the SQLite file at path and applies the schema.
+// Accounts and their seeded templates are created by Bootstrap.
 func Open(path string) (*sql.DB, error) {
-	seeds := seedData{Fixed: fixedSeeds, Incomes: incomeSeeds}
 	if path != ":memory:" {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return nil, err
-		}
-		var err error
-		if seeds, err = loadSeeds(filepath.Join(filepath.Dir(path), "seed.json")); err != nil {
-			return nil, fmt.Errorf("seed file: %w", err)
 		}
 	}
 	d, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)")
@@ -37,10 +33,6 @@ func Open(path string) (*sql.DB, error) {
 	if err := migrate(d); err != nil {
 		d.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
-	}
-	if err := seed(d, seeds); err != nil {
-		d.Close()
-		return nil, fmt.Errorf("seed: %w", err)
 	}
 	return d, nil
 }

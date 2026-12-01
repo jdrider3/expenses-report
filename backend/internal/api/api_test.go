@@ -1,12 +1,14 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"finanzas/internal/auth"
 	"finanzas/internal/db"
 	"finanzas/internal/store"
 )
@@ -19,7 +21,23 @@ func newServer(t *testing.T) (http.Handler, *store.Store) {
 	}
 	t.Cleanup(func() { d.Close() })
 	s := store.New(d)
-	return (&API{S: s}).Handler(), s
+	u, err := s.CreateUser(context.Background(), store.NewUser{Username: "owner", Email: "owner@example.com", Role: store.RoleUser, PasswordHash: "unused"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, hash, err := auth.NewToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateSession(context.Background(), u.ID, hash); err != nil {
+		t.Fatal(err)
+	}
+	h := (&API{S: s}).Handler()
+	// Every request of these tests comes from the signed-in owner; auth_test.go covers the login itself.
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: token})
+		h.ServeHTTP(w, r)
+	}), s
 }
 
 func do(t *testing.T, h http.Handler, method, path, body string) *httptest.ResponseRecorder {
@@ -109,7 +127,7 @@ func TestErrorStatuses(t *testing.T) {
 		{"duplicate month", "POST", "/api/months", `{"year":2026,"month":1}`, 400, "invalid input"},
 		{"month out of range", "POST", "/api/months", `{"year":2026,"month":13}`, 400, "invalid input"},
 		{"malformed json", "POST", "/api/months", `{nope`, 400, "JSON inválido"},
-		{"oversized body", "POST", "/api/months", `{"year":2026,"pad":"` + strings.Repeat("x", 2<<20) + `"}`, 400, "JSON inválido"},
+		{"oversized body", "POST", "/api/months", `{"year":2026,"pad":"` + strings.Repeat("x", 2<<20) + `"}`, 413, "demasiado grande"}, // was 400: 413 is the correct status for a body over the limit
 		{"update non-numeric id", "PUT", "/api/fixed-expenses/abc", `{"concept":"x","dueDate":"2026-01-01","status":"Pendiente"}`, 400, "invalid input"},
 		{"update unknown fixed", "PUT", "/api/fixed-expenses/999", `{"concept":"x","dueDate":"2026-01-01","status":"Pendiente"}`, 404, "no encontrado"},
 		{"fixed bad status", "POST", "/api/fixed-expenses", `{"monthId":1,"concept":"x","dueDate":"2026-01-01","status":"Recibido"}`, 400, "invalid input"},

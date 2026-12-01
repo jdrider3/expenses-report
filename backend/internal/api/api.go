@@ -3,14 +3,29 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
+	"sync"
 
+	"finanzas/internal/auth"
 	"finanzas/internal/store"
 )
 
-type API struct{ S *store.Store }
+// API serves the JSON API. Every route except the login ones needs a session; financial routes need the
+// "user" role and act on that user's data only, and /api/admin routes need the "admin" role.
+type API struct {
+	S *store.Store
+	// SecureCookies marks the session cookie Secure; set it when the app is served over https.
+	SecureCookies bool
+
+	limitersOnce sync.Once
+	byIP, byUser *auth.Limiter
+	// verify bounds how many password checks run at once (each allocates 64 MiB). Tests may replace it
+	// before the first request.
+	verify *auth.Gate
+}
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -26,7 +41,7 @@ func fail(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no encontrado"})
 	case errors.Is(err, store.ErrConflict):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
-	case errors.Is(err, store.ErrInvalid):
+	case errors.Is(err, store.ErrInvalid), errors.Is(err, auth.ErrPasswordPolicy):
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 	default:
 		log.Printf("error: %v", err)
@@ -34,9 +49,33 @@ func fail(w http.ResponseWriter, err error) {
 	}
 }
 
-func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+// decode reads one JSON value from the body (at most 1 MiB, nothing after it). Unknown fields are ignored, so
+// older clients keep working; credential endpoints use decodeStrict.
+func decode(w http.ResponseWriter, r *http.Request, v any) bool { return decodeJSON(w, r, v, false) }
+
+// decodeStrict is decode that also rejects fields the endpoint does not know.
+func decodeStrict(w http.ResponseWriter, r *http.Request, v any) bool {
+	return decodeJSON(w, r, v, true)
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, v any, strict bool) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
+	dec := json.NewDecoder(r.Body)
+	if strict {
+		dec.DisallowUnknownFields()
+	}
+	err := dec.Decode(v)
+	if err == nil {
+		if _, next := dec.Token(); !errors.Is(next, io.EOF) {
+			err = errors.New("data after the JSON value")
+		}
+	}
+	if err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "cuerpo demasiado grande"})
+			return false
+		}
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "JSON inválido"})
 		return false
 	}
@@ -51,16 +90,23 @@ func pathID(r *http.Request) int64 {
 // Handler returns the routes under /api.
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
+	a.authRoutes(mux)
+	// data registers a financial route: it needs a user session and receives that user's data.
+	data := func(pattern string, h func(w http.ResponseWriter, r *http.Request, sc *store.Scope)) {
+		mux.HandleFunc(pattern, a.requireRole(store.RoleUser, func(w http.ResponseWriter, r *http.Request, u *store.User) {
+			h(w, r, a.S.As(u.ID))
+		}))
+	}
 
-	mux.HandleFunc("GET /api/months", func(w http.ResponseWriter, r *http.Request) {
-		m, err := a.S.ListMonths()
+	data("GET /api/months", func(w http.ResponseWriter, r *http.Request, sc *store.Scope) {
+		m, err := sc.ListMonths()
 		if err != nil {
 			fail(w, err)
 			return
 		}
 		writeJSON(w, 200, m)
 	})
-	mux.HandleFunc("POST /api/months", func(w http.ResponseWriter, r *http.Request) {
+	data("POST /api/months", func(w http.ResponseWriter, r *http.Request, sc *store.Scope) {
 		var in struct {
 			Year         int  `json:"year"`
 			Month        int  `json:"month"`
@@ -73,27 +119,27 @@ func (a *API) Handler() http.Handler {
 		if !decode(w, r, &in) {
 			return
 		}
-		id, err := a.S.CreateMonthWithSavings(r.Context(), in.Year, in.Month, in.CopyPrevious, in.FundSettings, in.SavingsBase)
+		id, err := sc.CreateMonthWithSavings(r.Context(), in.Year, in.Month, in.CopyPrevious, in.FundSettings, in.SavingsBase)
 		if err != nil {
 			fail(w, err)
 			return
 		}
-		d, err := a.S.GetMonth(id)
+		d, err := sc.GetMonth(id)
 		if err != nil {
 			fail(w, err)
 			return
 		}
 		writeJSON(w, http.StatusCreated, d)
 	})
-	mux.HandleFunc("GET /api/months/{id}", func(w http.ResponseWriter, r *http.Request) {
-		d, err := a.S.GetMonth(pathID(r))
+	data("GET /api/months/{id}", func(w http.ResponseWriter, r *http.Request, sc *store.Scope) {
+		d, err := sc.GetMonth(pathID(r))
 		if err != nil {
 			fail(w, err)
 			return
 		}
 		writeJSON(w, 200, d)
 	})
-	mux.HandleFunc("POST /api/months/{id}/close", func(w http.ResponseWriter, r *http.Request) {
+	data("POST /api/months/{id}/close", func(w http.ResponseWriter, r *http.Request, sc *store.Scope) {
 		var in struct {
 			Destination string `json:"destination"`
 		}
@@ -101,32 +147,32 @@ func (a *API) Handler() http.Handler {
 			return
 		}
 		id := pathID(r)
-		if err := a.S.CloseMonth(r.Context(), id, in.Destination); err != nil {
+		if err := sc.CloseMonth(r.Context(), id, in.Destination); err != nil {
 			fail(w, err)
 			return
 		}
-		d, err := a.S.GetMonth(id)
+		d, err := sc.GetMonth(id)
 		if err != nil {
 			fail(w, err)
 			return
 		}
 		writeJSON(w, 200, d)
 	})
-	mux.HandleFunc("POST /api/months/{id}/reopen", func(w http.ResponseWriter, r *http.Request) {
+	data("POST /api/months/{id}/reopen", func(w http.ResponseWriter, r *http.Request, sc *store.Scope) {
 		id := pathID(r)
-		if err := a.S.ReopenMonth(r.Context(), id); err != nil {
+		if err := sc.ReopenMonth(r.Context(), id); err != nil {
 			fail(w, err)
 			return
 		}
-		d, err := a.S.GetMonth(id)
+		d, err := sc.GetMonth(id)
 		if err != nil {
 			fail(w, err)
 			return
 		}
 		writeJSON(w, 200, d)
 	})
-	mux.HandleFunc("DELETE /api/months/{id}", func(w http.ResponseWriter, r *http.Request) {
-		if err := a.S.DeleteMonth(pathID(r)); err != nil {
+	data("DELETE /api/months/{id}", func(w http.ResponseWriter, r *http.Request, sc *store.Scope) {
+		if err := sc.DeleteMonth(pathID(r)); err != nil {
 			fail(w, err)
 			return
 		}
@@ -134,20 +180,20 @@ func (a *API) Handler() http.Handler {
 	})
 
 	// Generic create/update/delete wiring for entities with a Save/Delete pair.
-	crud := func(base string, newT func() (any, func(id int64)), save func(any) error, del func(int64) error) {
-		mux.HandleFunc("POST "+base, func(w http.ResponseWriter, r *http.Request) {
+	crud := func(base string, newT func() (any, func(id int64)), save func(*store.Scope, any) error, del func(*store.Scope, int64) error) {
+		data("POST "+base, func(w http.ResponseWriter, r *http.Request, sc *store.Scope) {
 			v, setID := newT()
 			if !decode(w, r, v) {
 				return
 			}
 			setID(0)
-			if err := save(v); err != nil {
+			if err := save(sc, v); err != nil {
 				fail(w, err)
 				return
 			}
 			writeJSON(w, http.StatusCreated, v)
 		})
-		mux.HandleFunc("PUT "+base+"/{id}", func(w http.ResponseWriter, r *http.Request) {
+		data("PUT "+base+"/{id}", func(w http.ResponseWriter, r *http.Request, sc *store.Scope) {
 			v, setID := newT()
 			if !decode(w, r, v) {
 				return
@@ -158,14 +204,14 @@ func (a *API) Handler() http.Handler {
 				return
 			}
 			setID(id)
-			if err := save(v); err != nil {
+			if err := save(sc, v); err != nil {
 				fail(w, err)
 				return
 			}
 			writeJSON(w, 200, v)
 		})
-		mux.HandleFunc("DELETE "+base+"/{id}", func(w http.ResponseWriter, r *http.Request) {
-			if err := del(pathID(r)); err != nil {
+		data("DELETE "+base+"/{id}", func(w http.ResponseWriter, r *http.Request, sc *store.Scope) {
+			if err := del(sc, pathID(r)); err != nil {
 				fail(w, err)
 				return
 			}
@@ -176,38 +222,38 @@ func (a *API) Handler() http.Handler {
 	crud("/api/fixed-expenses", func() (any, func(int64)) {
 		v := &store.FixedExpense{}
 		return v, func(id int64) { v.ID = id }
-	}, func(v any) error { return a.S.SaveFixed(v.(*store.FixedExpense)) }, a.S.DeleteFixed)
+	}, func(sc *store.Scope, v any) error { return sc.SaveFixed(v.(*store.FixedExpense)) }, (*store.Scope).DeleteFixed)
 
 	crud("/api/incomes", func() (any, func(int64)) {
 		v := &store.Income{}
 		return v, func(id int64) { v.ID = id }
-	}, func(v any) error { return a.S.SaveIncome(v.(*store.Income)) }, a.S.DeleteIncome)
+	}, func(sc *store.Scope, v any) error { return sc.SaveIncome(v.(*store.Income)) }, (*store.Scope).DeleteIncome)
 
 	crud("/api/variable-expenses", func() (any, func(int64)) {
 		v := &store.VariableExpense{}
 		return v, func(id int64) { v.ID = id }
-	}, func(v any) error { return a.S.SaveVariable(v.(*store.VariableExpense)) }, a.S.DeleteVariable)
+	}, func(sc *store.Scope, v any) error { return sc.SaveVariable(v.(*store.VariableExpense)) }, (*store.Scope).DeleteVariable)
 
 	crud("/api/templates/fixed", func() (any, func(int64)) {
 		v := &store.FixedTemplate{}
 		return v, func(id int64) { v.ID = id }
-	}, func(v any) error { return a.S.SaveFixedTemplate(v.(*store.FixedTemplate)) }, a.S.DeleteFixedTemplate)
+	}, func(sc *store.Scope, v any) error { return sc.SaveFixedTemplate(v.(*store.FixedTemplate)) }, (*store.Scope).DeleteFixedTemplate)
 
 	crud("/api/templates/income", func() (any, func(int64)) {
 		v := &store.IncomeTemplate{}
 		return v, func(id int64) { v.ID = id }
-	}, func(v any) error { return a.S.SaveIncomeTemplate(v.(*store.IncomeTemplate)) }, a.S.DeleteIncomeTemplate)
+	}, func(sc *store.Scope, v any) error { return sc.SaveIncomeTemplate(v.(*store.IncomeTemplate)) }, (*store.Scope).DeleteIncomeTemplate)
 
-	mux.HandleFunc("GET /api/templates/fixed", func(w http.ResponseWriter, r *http.Request) {
-		t, err := a.S.ListFixedTemplates()
+	data("GET /api/templates/fixed", func(w http.ResponseWriter, r *http.Request, sc *store.Scope) {
+		t, err := sc.ListFixedTemplates()
 		if err != nil {
 			fail(w, err)
 			return
 		}
 		writeJSON(w, 200, t)
 	})
-	mux.HandleFunc("GET /api/templates/income", func(w http.ResponseWriter, r *http.Request) {
-		t, err := a.S.ListIncomeTemplates()
+	data("GET /api/templates/income", func(w http.ResponseWriter, r *http.Request, sc *store.Scope) {
+		t, err := sc.ListIncomeTemplates()
 		if err != nil {
 			fail(w, err)
 			return
@@ -215,24 +261,24 @@ func (a *API) Handler() http.Handler {
 		writeJSON(w, 200, t)
 	})
 
-	mux.HandleFunc("GET /api/templates/savings", func(w http.ResponseWriter, r *http.Request) {
-		v, err := a.S.GetSavingsSettings(r.Context())
+	data("GET /api/templates/savings", func(w http.ResponseWriter, r *http.Request, sc *store.Scope) {
+		v, err := sc.GetSavingsSettings(r.Context())
 		if err != nil {
 			fail(w, err)
 			return
 		}
 		writeJSON(w, 200, v)
 	})
-	mux.HandleFunc("PUT /api/templates/savings", func(w http.ResponseWriter, r *http.Request) {
+	data("PUT /api/templates/savings", func(w http.ResponseWriter, r *http.Request, sc *store.Scope) {
 		var in store.SavingsSettings
 		if !decode(w, r, &in) {
 			return
 		}
-		if err := a.S.SaveSavingsSettings(r.Context(), in); err != nil {
+		if err := sc.SaveSavingsSettings(r.Context(), in); err != nil {
 			fail(w, err)
 			return
 		}
-		v, err := a.S.GetSavingsSettings(r.Context())
+		v, err := sc.GetSavingsSettings(r.Context())
 		if err != nil {
 			fail(w, err)
 			return
@@ -240,24 +286,24 @@ func (a *API) Handler() http.Handler {
 		writeJSON(w, 200, v)
 	})
 
-	mux.HandleFunc("GET /api/templates/fund", func(w http.ResponseWriter, r *http.Request) {
-		f, err := a.S.GetFundSettings(r.Context())
+	data("GET /api/templates/fund", func(w http.ResponseWriter, r *http.Request, sc *store.Scope) {
+		f, err := sc.GetFundSettings(r.Context())
 		if err != nil {
 			fail(w, err)
 			return
 		}
 		writeJSON(w, 200, f)
 	})
-	mux.HandleFunc("PUT /api/templates/fund", func(w http.ResponseWriter, r *http.Request) {
+	data("PUT /api/templates/fund", func(w http.ResponseWriter, r *http.Request, sc *store.Scope) {
 		var in store.FundSettings
 		if !decode(w, r, &in) {
 			return
 		}
-		if err := a.S.SaveFundSettings(r.Context(), in); err != nil {
+		if err := sc.SaveFundSettings(r.Context(), in); err != nil {
 			fail(w, err)
 			return
 		}
-		f, err := a.S.GetFundSettings(r.Context())
+		f, err := sc.GetFundSettings(r.Context())
 		if err != nil {
 			fail(w, err)
 			return
