@@ -1,0 +1,143 @@
+package api
+
+import (
+	"context"
+	"crypto/subtle"
+	"errors"
+	"log"
+	"net/http"
+	"strings"
+
+	"finanzas/internal/auth"
+	"finanzas/internal/google"
+	"finanzas/internal/store"
+)
+
+// GoogleSignIn is what the API needs from Google; *google.Client implements it and tests replace it.
+type GoogleSignIn interface {
+	AuthURL(ctx context.Context, state, nonce, verifier string) (string, error)
+	Exchange(ctx context.Context, code, verifier, nonce string) (google.Identity, error)
+}
+
+const (
+	oidcCookie    = "finanzas_oidc"
+	oidcCookieAge = 600 // seconds a person has to finish the Google sign-in
+	oidcPath      = "/api/auth/google"
+	// Every failure sends the browser here; the login page shows one generic message, whatever the reason,
+	// so the answer does not reveal which emails have accounts.
+	googleFailed = "/?google=failed"
+)
+
+func (a *API) googleRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/auth/google/start", a.googleStart)
+	mux.HandleFunc("GET /api/auth/google/callback", a.googleCallback)
+}
+
+func (a *API) setFlowCookie(w http.ResponseWriter, value string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{
+		Name: oidcCookie, Value: value, Path: oidcPath, MaxAge: maxAge,
+		// Lax: the callback is a top-level GET navigation coming back from google.com, which Lax cookies allow.
+		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: a.SecureCookies,
+	})
+}
+
+func notConfigured(w http.ResponseWriter) {
+	writeJSON(w, http.StatusNotFound, map[string]string{"error": "no encontrado"})
+}
+
+// googleRefused logs why (never the tokens or the email) and sends the browser back to the login page.
+func googleRefused(w http.ResponseWriter, r *http.Request, why any) {
+	log.Printf("google sign-in refused: %v", why)
+	http.Redirect(w, r, googleFailed, http.StatusFound)
+}
+
+// googleStart begins the sign-in: it creates the one-time state, nonce and PKCE verifier, keeps them in a short
+// HttpOnly cookie, and sends the browser to Google.
+func (a *API) googleStart(w http.ResponseWriter, r *http.Request) {
+	if a.Google == nil {
+		notConfigured(w)
+		return
+	}
+	state, _, err := auth.NewToken()
+	if err != nil {
+		googleRefused(w, r, err)
+		return
+	}
+	nonce, _, err := auth.NewToken()
+	if err != nil {
+		googleRefused(w, r, err)
+		return
+	}
+	verifier := google.NewVerifier()
+	target, err := a.Google.AuthURL(r.Context(), state, nonce, verifier)
+	if err != nil {
+		googleRefused(w, r, err)
+		return
+	}
+	a.setFlowCookie(w, strings.Join([]string{state, nonce, verifier}, "."), oidcCookieAge)
+	http.Redirect(w, r, target, http.StatusFound)
+}
+
+// googleCallback finishes the sign-in. The flow cookie is consumed first, so it works once; the state in the
+// URL must equal the one in the cookie (this is what stops a forged callback from signing someone in as a
+// stranger's account), and only then is the code exchanged and the ID token verified.
+func (a *API) googleCallback(w http.ResponseWriter, r *http.Request) {
+	if a.Google == nil {
+		notConfigured(w)
+		return
+	}
+	byIP, _ := a.limiters()
+	ipKey := "ip:" + clientIP(r)
+	if _, ok := byIP.Attempt(ipKey); !ok {
+		googleRefused(w, r, "too many attempts from this address")
+		return
+	}
+
+	cookie, err := r.Cookie(oidcCookie)
+	a.setFlowCookie(w, "", -1)
+	if err != nil {
+		googleRefused(w, r, "no flow cookie")
+		return
+	}
+	parts := strings.Split(cookie.Value, ".")
+	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
+		googleRefused(w, r, "malformed flow cookie")
+		return
+	}
+	state, nonce, verifier := parts[0], parts[1], parts[2]
+
+	q := r.URL.Query()
+	if got := q.Get("state"); got == "" || subtle.ConstantTimeCompare([]byte(got), []byte(state)) != 1 {
+		googleRefused(w, r, "state mismatch")
+		return
+	}
+	if e := q.Get("error"); e != "" {
+		googleRefused(w, r, "google answered: "+e)
+		return
+	}
+	code := q.Get("code")
+	if code == "" {
+		googleRefused(w, r, "no code")
+		return
+	}
+
+	id, err := a.Google.Exchange(r.Context(), code, verifier, nonce)
+	if err != nil {
+		googleRefused(w, r, err)
+		return
+	}
+	u, err := a.S.LoginWithGoogle(r.Context(), id.Subject, id.Email)
+	if err != nil {
+		if !errors.Is(err, store.ErrDenied) {
+			log.Printf("error: google login: %v", err)
+		}
+		googleRefused(w, r, err)
+		return
+	}
+	if err := a.startSession(w, r, u.ID); err != nil {
+		googleRefused(w, r, err)
+		return
+	}
+	byIP.Refund(ipKey)
+	http.Redirect(w, r, "/", http.StatusFound)
+}

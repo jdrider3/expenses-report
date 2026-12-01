@@ -1,9 +1,14 @@
-import { useRef, useState } from 'react'
-import { ApiError } from '../api'
+import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { api, ApiError } from '../api'
 import { useAuth } from '../auth'
 import { throttleMessage } from '../authMessages'
 import { btn, field } from '../ui/styles'
+import GoogleSignInButton from '../components/GoogleSignInButton'
 import { useBusy } from '../ui/useBusy'
+
+// The server sends the browser back with ?google=failed whatever the reason, so this does not reveal who has an account.
+const GOOGLE_FAILED = 'No se pudo iniciar sesión con Google. Inténtalo de nuevo o usa tu usuario y contraseña.'
 
 function reason(err: unknown): string {
   if (err instanceof ApiError && err.status === 401) return 'Usuario o contraseña incorrectos'
@@ -17,6 +22,15 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const [busy, run] = useBusy()
   const passwordRef = useRef<HTMLInputElement>(null)
+  const [params] = useSearchParams()
+  const googleFailed = params.get('google') === 'failed'
+  // Whether to offer Google comes from the server; if it cannot say, the password form is all there is.
+  const [google, setGoogle] = useState(false)
+  useEffect(() => {
+    let alive = true
+    api.authConfig().then((c) => { if (alive) setGoogle(c.google) }, () => {})
+    return () => { alive = false }
+  }, [])
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -33,13 +47,22 @@ export default function LoginPage() {
     })
   }
 
-  const message = error || notice
+  const message = error || (googleFailed ? GOOGLE_FAILED : notice)
   return (
     <main className="mx-auto max-w-sm space-y-4 p-6">
       <p className="text-lg font-medium text-primary">Finanzas</p>
       <section className="rounded-3xl bg-white/80 p-6">
         <h1 className="mb-4 text-2xl font-medium">Iniciar sesión</h1>
         {message && <p role="alert" className="mb-4 rounded-2xl bg-neg/10 px-4 py-3 text-neg">{message}</p>}
+        {google && (
+          <>
+            <GoogleSignInButton />
+            <p className="mt-2 text-center text-xs text-zinc-500">Solo para cuentas autorizadas.</p>
+            <div className="my-4 flex items-center gap-3 text-xs text-zinc-400">
+              <span className="h-px flex-1 bg-zinc-300" />o con tu usuario<span className="h-px flex-1 bg-zinc-300" />
+            </div>
+          </>
+        )}
         <form onSubmit={submit} className="space-y-4">
           <label className="flex flex-col gap-1 text-xs text-zinc-500">
             Usuario
