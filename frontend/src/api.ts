@@ -48,6 +48,12 @@ export interface User {
   id: number; username: string; email?: string; role: Role
   active: boolean; mustChangePassword: boolean; hasPassword: boolean; createdAt: string
 }
+// A line of the activity log (admin only). action is a code such as 'user.create' or 'login.failure'.
+export interface AuditEvent { id: number; at: string; actor: string; action: string; target?: string; detail?: string; ip?: string }
+// What an admin sends to create an account. googleOnly: no password, the person signs in with Google.
+export interface NewAccount { username: string; email: string; role: Role; googleOnly: boolean }
+// The new account, and the temporary password to hand over (shown once; absent for Google-only accounts).
+export interface CreatedAccount { user: User; temporaryPassword?: string }
 // Which sign-in methods the server offers.
 export interface AuthConfig { password: boolean; google: boolean }
 
@@ -108,6 +114,20 @@ export const api = {
   authConfig: () => req<AuthConfig>('GET', '/api/auth/config'),
   changePassword: (current: string, next: string) => req<User>('POST', '/api/auth/password', { current, new: next }),
   listUsers: () => req<User[]>('GET', '/api/admin/users'),
+  createUser: (input: NewAccount) => req<CreatedAccount>('POST', '/api/admin/users', input),
+  // Only the fields given are changed.
+  updateUser: (id: number, changes: { role?: Role; email?: string; active?: boolean }) =>
+    req<User>('PATCH', `/api/admin/users/${id}`, changes),
+  // The empty JSON body is needed: the API only accepts JSON writes.
+  resetUserPassword: (id: number) => req<{ temporaryPassword: string }>('POST', `/api/admin/users/${id}/password`, {}),
+  deleteUser: (id: number) => req<void>('DELETE', `/api/admin/users/${id}`),
+  // Newest first; `before` is the id of the last event of the previous page.
+  listAudit: (page: { limit?: number; before?: number } = {}) => {
+    const q = new URLSearchParams()
+    if (page.limit !== undefined) q.set('limit', String(page.limit))
+    if (page.before !== undefined) q.set('before', String(page.before))
+    return req<AuditEvent[]>('GET', `/api/admin/audit${q.size ? `?${q}` : ''}`)
+  },
 
   listMonths: () => req<Month[]>('GET', '/api/months'),
   // fund: the budget for Otros gastos, fixed for the month and set only at creation.

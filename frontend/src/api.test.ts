@@ -235,3 +235,48 @@ describe('accounts and sessions', () => {
     })
   })
 })
+
+describe('account management', () => {
+  const user = { id: 5, username: 'cris', email: 'cris@example.com', role: 'user', active: true, mustChangePassword: true, hasPassword: true, createdAt: '2026-01-01 10:00:00' }
+
+  it('creates an account and returns the temporary password', async () => {
+    fetchMock.mockResolvedValue(reply({ user, temporaryPassword: 'Abc123xyz' }, { status: 201 }))
+    const got = await api.createUser({ username: 'cris', email: 'cris@example.com', role: 'user', googleOnly: false })
+    expect(got).toEqual({ user, temporaryPassword: 'Abc123xyz' })
+    const [url, init] = lastCall()
+    expect([url, init.method]).toEqual(['/api/admin/users', 'POST'])
+    expect(JSON.parse(init.body as string)).toEqual({ username: 'cris', email: 'cris@example.com', role: 'user', googleOnly: false })
+  })
+
+  it('changes only the fields it is given', async () => {
+    fetchMock.mockResolvedValue(reply(user))
+    await api.updateUser(5, { active: false })
+    const [url, init] = lastCall()
+    expect([url, init.method]).toEqual(['/api/admin/users/5', 'PATCH'])
+    expect(JSON.parse(init.body as string)).toEqual({ active: false })
+    expect(init.headers).toEqual({ 'Content-Type': 'application/json' })
+  })
+
+  it('resets a password with an empty JSON body and returns the new temporary one', async () => {
+    fetchMock.mockResolvedValue(reply({ temporaryPassword: 'Zzz999' }))
+    expect(await api.resetUserPassword(5)).toEqual({ temporaryPassword: 'Zzz999' })
+    const [url, init] = lastCall()
+    expect([url, init.method, init.body]).toEqual(['/api/admin/users/5/password', 'POST', '{}'])
+  })
+
+  it('deletes an account', async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 204, statusText: 'No Content', json: vi.fn() })
+    expect(await api.deleteUser(5)).toBeUndefined()
+    expect(lastCall()).toEqual(['/api/admin/users/5', { method: 'DELETE', headers: undefined, body: undefined }])
+  })
+
+  it('reads the activity log a page at a time', async () => {
+    fetchMock.mockResolvedValue(reply([]))
+    await api.listAudit()
+    expect(lastCall()[0]).toBe('/api/admin/audit')
+    await api.listAudit({ limit: 25 })
+    expect(lastCall()[0]).toBe('/api/admin/audit?limit=25')
+    await api.listAudit({ limit: 25, before: 90 })
+    expect(lastCall()[0]).toBe('/api/admin/audit?limit=25&before=90')
+  })
+})
