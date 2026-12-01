@@ -6,6 +6,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   // strictPort: the API only accepts this origin.
   server: { port: 5173, strictPort: true, proxy: { '/api': 'http://127.0.0.1:8080' } },
+  // The production build served locally (task deploy): same port the API's origin check allows, same /api proxy.
+  preview: { port: 4173, strictPort: true, proxy: { '/api': 'http://127.0.0.1:8080' } },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
