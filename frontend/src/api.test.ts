@@ -146,3 +146,92 @@ describe('save helpers choose create or update by id', () => {
     expect(JSON.parse(lastCall()[1].body as string).id).toBe(9)
   })
 })
+
+describe('accounts and sessions', () => {
+  const user = { id: 2, username: 'ana', role: 'user', active: true, mustChangePassword: false, hasPassword: true, createdAt: '2026-01-01 10:00:00' }
+
+  it('logs in with the credentials as JSON and returns the account', async () => {
+    fetchMock.mockResolvedValue(reply(user))
+    expect(await api.login('ana', 'a-long-password')).toEqual(user)
+    const [url, init] = lastCall()
+    expect(url).toBe('/api/auth/login')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body as string)).toEqual({ username: 'ana', password: 'a-long-password' })
+  })
+
+  it('relies on the browser sending the session cookie to the same origin (no credentials override)', async () => {
+    await api.me()
+    expect(lastCall()[1]).not.toHaveProperty('credentials')
+  })
+
+  it('reads the current account, the login methods and the user list', async () => {
+    await api.me()
+    expect(lastCall()[0]).toBe('/api/auth/me')
+    await api.authConfig()
+    expect(lastCall()[0]).toBe('/api/auth/config')
+    await api.listUsers()
+    expect(lastCall()[0]).toBe('/api/admin/users')
+  })
+
+  it('logs out with an empty JSON body (the API only accepts JSON writes)', async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 204, statusText: 'No Content', json: vi.fn() })
+    expect(await api.logout()).toBeUndefined()
+    const [url, init] = lastCall()
+    expect([url, init.method, init.body]).toEqual(['/api/auth/logout', 'POST', '{}'])
+  })
+
+  it('sends the current and the new password', async () => {
+    await api.changePassword('old-password-1', 'new-password-12')
+    const [url, init] = lastCall()
+    expect(url).toBe('/api/auth/password')
+    expect(JSON.parse(init.body as string)).toEqual({ current: 'old-password-1', new: 'new-password-12' })
+  })
+
+  it('keeps the HTTP status and code on the error', async () => {
+    fetchMock.mockResolvedValue(reply({ error: 'demasiados intentos' }, { ok: false, status: 429, statusText: 'Too Many Requests' }))
+    await expect(api.login('ana', 'x')).rejects.toMatchObject({ message: 'demasiados intentos', status: 429 })
+  })
+
+  describe('session events', () => {
+    it('tells listeners when a request finds the session gone', async () => {
+      const seen = vi.fn()
+      const off = api.onSessionEvent(seen)
+      fetchMock.mockResolvedValue(reply({ error: 'inicia sesión' }, { ok: false, status: 401, statusText: 'Unauthorized' }))
+      await expect(api.listMonths()).rejects.toThrow('inicia sesión')
+      expect(seen).toHaveBeenCalledExactlyOnceWith('unauthorized')
+
+      off()
+      await expect(api.listMonths()).rejects.toThrow()
+      expect(seen).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not treat a failed login as a lost session', async () => {
+      const seen = vi.fn()
+      const off = api.onSessionEvent(seen)
+      fetchMock.mockResolvedValue(reply({ error: 'usuario o contraseña incorrectos' }, { ok: false, status: 401, statusText: 'Unauthorized' }))
+      await expect(api.login('ana', 'bad')).rejects.toThrow('usuario o contraseña incorrectos')
+      expect(seen).not.toHaveBeenCalled()
+      off()
+    })
+
+    it('tells listeners when the account must change its password first', async () => {
+      const seen = vi.fn()
+      const off = api.onSessionEvent(seen)
+      fetchMock.mockResolvedValue(
+        reply({ error: 'debes cambiar tu contraseña', code: 'must_change_password' }, { ok: false, status: 403, statusText: 'Forbidden' }),
+      )
+      await expect(api.listMonths()).rejects.toMatchObject({ status: 403, code: 'must_change_password' })
+      expect(seen).toHaveBeenCalledExactlyOnceWith('must-change-password')
+      off()
+    })
+
+    it('ignores other errors', async () => {
+      const seen = vi.fn()
+      const off = api.onSessionEvent(seen)
+      fetchMock.mockResolvedValue(reply({ error: 'no tienes acceso a esto' }, { ok: false, status: 403, statusText: 'Forbidden' }))
+      await expect(api.listUsers()).rejects.toThrow('no tienes acceso a esto')
+      expect(seen).not.toHaveBeenCalled()
+      off()
+    })
+  })
+})

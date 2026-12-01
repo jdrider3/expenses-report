@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MONTH_NAMES, formatCOP, fundLevel, localDate, monthElapsed, monthLabel, spendPace, today, toInt, withRunningBalance } from './util'
+import { MONTH_NAMES, errorMessage, formatCOP, fundLevel, localDate, monthElapsed, monthLabel, spendPace, today, toInt, withRunningBalance } from './util'
 
 const plain = (s: string) => s.replace(/\s/g, ' ')
 
@@ -115,5 +115,13 @@ describe('localDate', () => {
 
   it('falls back to the date part when the value is not a timestamp', () => {
     expect(localDate('2026-12-31 nonsense')).toBe('2026-12-31')
+  })
+})
+
+describe('errorMessage', () => {
+  it('reads the message of an Error and prints anything else', () => {
+    expect(errorMessage(new Error('boom'))).toBe('boom')
+    expect(errorMessage('plain text')).toBe('plain text')
+    expect(errorMessage(404)).toBe('404')
   })
 })
