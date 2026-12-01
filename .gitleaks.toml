@@ -1,0 +1,14 @@
+# Uses gitleaks' default rules, plus an allowlist for known false positives.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake data and non-secret constants"
+paths = [
+  '''frontend/src/pages/UsersPage\.test\.tsx''',
+]
+regexTarget = "line"
+regexes = [
+  # The character set used to generate temporary passwords.
+  '''generatedPasswordAlphabet\s*=''',
+]
