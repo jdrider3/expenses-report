@@ -425,3 +425,41 @@ func TestReadingTheLog(t *testing.T) {
 		t.Fatalf("past the first event: %#v", got)
 	}
 }
+
+func TestResettingAGoogleOnlyAccountIsRefused(t *testing.T) {
+	f := newAuthFixture(t)
+	adm := admin(t, f)
+	w := f.call(t, "POST", "/api/admin/users", `{"username":"dani","email":"dani@example.com","role":"user","googleOnly":true}`, adm)
+	id := itoa(int(decodeBody[createdUser](t, w).User.ID))
+	w = f.call(t, "POST", "/api/admin/users/"+id+"/password", `{}`, adm)
+	if w.Code != http.StatusConflict || strings.Contains(w.Body.String(), "temporaryPassword") {
+		t.Fatalf("reset of a Google-only account: %d %s", w.Code, w.Body)
+	}
+	if w := f.call(t, "POST", "/api/auth/login", `{"username":"dani","password":"anything-at-all-1"}`, ""); w.Code != 401 {
+		t.Fatalf("the account must still have no password: %d", w.Code)
+	}
+}
+
+func TestADeniedGoogleSignInIsLoggedUnderTheAccountItTried(t *testing.T) {
+	f, g := newGoogleFixture(t)
+	no := false
+	if err := f.s.UpdateUser(t.Context(), 2, store.UserUpdate{Active: &no}); err != nil { // ana is deactivated
+		t.Fatal(err)
+	}
+	flow := f.startGoogle(t)
+	f.callback(t, okQuery(g), flow, "192.0.2.1:1") // Google vouches for ana@example.com, but the account is inactive
+	g.identity = google.Identity{Subject: "s", Email: "stranger@example.com"}
+	flow = f.startGoogle(t)
+	f.callback(t, okQuery(g), flow, "192.0.2.1:1")
+	adm := admin(t, f)
+
+	var actors []string
+	for _, e := range f.auditEvents(t, adm, "") {
+		if e.Action == "login.failure" && e.Detail == "google" {
+			actors = append(actors, e.Actor)
+		}
+	}
+	if strings.Join(actors, ",") != "(desconocido),ana" { // newest first
+		t.Fatalf("failed Google sign-ins were logged as %v, want the stranger as (desconocido) and the deactivated account as ana", actors)
+	}
+}

@@ -52,3 +52,44 @@ func TestGuard(t *testing.T) {
 		})
 	}
 }
+
+// The temporary passwords and everything financial must not stay in a browser or proxy cache.
+func TestEveryAnswerIsMarkedUncacheable(t *testing.T) {
+	h, _ := newServer(t)
+	for name, tc := range map[string]struct{ method, host, body string }{
+		"read":               {"GET", "127.0.0.1:8080", ""},
+		"write":              {"POST", "127.0.0.1:8080", `{"year":2026,"month":5}`},
+		"refused host":       {"GET", "evil.example", ""},
+		"unknown route":      {"GET", "127.0.0.1:8080", ""},
+		"refused media type": {"POST", "127.0.0.1:8080", ""},
+	} {
+		path := "/api/months"
+		if name == "unknown route" {
+			path = "/api/nope"
+		}
+		r := httptest.NewRequest(tc.method, path, strings.NewReader(tc.body))
+		r.Host = tc.host
+		if tc.body != "" {
+			r.Header.Set("Content-Type", "application/json")
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if got := w.Header().Get("Cache-Control"); got != "no-store" {
+			t.Errorf("%s (%d): Cache-Control = %q, want no-store", name, w.Code, got)
+		}
+	}
+}
+
+func TestTheTemporaryPasswordResponseIsUncacheable(t *testing.T) {
+	f := newAuthFixture(t)
+	adm := admin(t, f)
+	for _, c := range [][3]string{
+		{"POST", "/api/admin/users", `{"username":"cris","email":"c@example.com","role":"user"}`},
+		{"POST", "/api/admin/users/2/password", `{}`},
+	} {
+		w := f.call(t, c[0], c[1], c[2], adm)
+		if w.Code >= 300 || w.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("%s %s: %d Cache-Control %q", c[0], c[1], w.Code, w.Header().Get("Cache-Control"))
+		}
+	}
+}

@@ -79,6 +79,14 @@ describe('UsersPage: the accounts', () => {
     expect(screen.getByRole('button', { name: 'Reactivar bea' })).toBeInTheDocument() // an inactive account is reactivated, not deactivated
     expect(screen.queryByRole('button', { name: 'Desactivar bea' })).not.toBeInTheDocument()
   })
+
+  it('does not offer a password reset for an account that signs in only with Google', async () => {
+    render(<UsersPage />)
+    await screen.findByRole('button', { name: 'Editar dani' })
+    expect(screen.queryByRole('button', { name: 'Restablecer contraseña de dani' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Desactivar dani' })).toBeInTheDocument() // the other actions stay
+    expect(screen.getByRole('button', { name: 'Restablecer contraseña de ana' })).toBeInTheDocument()
+  })
 })
 
 describe('UsersPage: new account', () => {
@@ -345,5 +353,27 @@ describe('UsersPage: the activity log follows the changes', () => {
     await waitFor(() => expect(api.listAudit).toHaveBeenCalledTimes(1))
     await userEvent.click(await screen.findByRole('button', { name: 'Reactivar bea' }))
     await waitFor(() => expect(api.listAudit).toHaveBeenCalledTimes(2))
+  })
+})
+
+describe('UsersPage: a refresh that fails after a change was saved', () => {
+  it('says the change was saved, so it is not tried again', async () => {
+    vi.mocked(api.listUsers).mockResolvedValueOnce([root, ana, bea, cris, dani]).mockRejectedValueOnce(new Error('Failed to fetch'))
+    render(<UsersPage />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Reactivar bea' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('el cambio sí se guardó')
+    expect(alert).toHaveTextContent('Recarga la página')
+    expect(api.updateUser).toHaveBeenCalledTimes(1)
+  })
+
+  it('says it also after creating an account, with the temporary password still shown', async () => {
+    vi.mocked(api.listUsers).mockResolvedValueOnce([root, ana, bea, cris, dani]).mockRejectedValueOnce(new Error('Failed to fetch'))
+    render(<UsersPage />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Agregar usuario' }))
+    await userEvent.type(dialog('Nuevo usuario').getByLabelText('Usuario'), 'eli')
+    await userEvent.click(dialog('Nuevo usuario').getByRole('button', { name: 'Crear' }))
+    expect(await screen.findByRole('dialog', { name: 'Contraseña temporal' })).toBeInTheDocument()
+    expect(await screen.findByText(/el cambio sí se guardó/)).toBeInTheDocument()
   })
 })

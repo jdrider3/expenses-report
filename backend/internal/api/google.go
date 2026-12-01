@@ -93,9 +93,11 @@ func (a *API) googleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Every refusal from here on is a sign-in attempt that failed: log it, then send the browser back.
+	// Every refusal from here on is a sign-in attempt that failed: log it, then send the browser back. who is the
+	// account it was for, when Google vouched for an email that has one; the email itself is never logged.
+	var who string
 	refuse := func(why any) {
-		a.recordLogin(r, "", false, "google")
+		a.recordLogin(r, who, false, "google")
 		googleRefused(w, r, why)
 	}
 
@@ -134,6 +136,9 @@ func (a *API) googleCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	u, err := a.S.LoginWithGoogle(r.Context(), id.Subject, id.Email)
 	if err != nil {
+		if known, lookup := a.S.UserByEmail(r.Context(), id.Email); lookup == nil {
+			who = known.Username
+		}
 		if !errors.Is(err, store.ErrDenied) {
 			log.Printf("error: google login: %v", err)
 		}

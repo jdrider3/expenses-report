@@ -33,8 +33,14 @@ export default function UsersPage() {
   const load = useCallback(() => api.listUsers().then(setUsers).catch((e) => setError(errorMessage(e))), [])
   useEffect(() => { load() }, [load])
 
+  // After a change was saved: read the list again. If that fails the change still happened, and the message says so
+  // (otherwise the admin might do it twice).
   const done = async () => {
-    await load()
+    try {
+      setUsers(await api.listUsers())
+    } catch {
+      setError('No se pudo actualizar la lista (el cambio sí se guardó). Recarga la página.')
+    }
     setChanges((n) => n + 1)
   }
 
@@ -120,7 +126,9 @@ export default function UsersPage() {
                             <button type="button" className={rowButton} aria-label={`Reactivar ${u.username}`}
                               onClick={() => act(async () => { await api.updateUser(u.id, { active: true }) })}>Reactivar</button>
                           )}
-                          <button type="button" className={rowButton} aria-label={`Restablecer contraseña de ${u.username}`} onClick={() => resetPassword(u)}>Contraseña</button>
+                          {u.hasPassword && (
+                            <button type="button" className={rowButton} aria-label={`Restablecer contraseña de ${u.username}`} onClick={() => resetPassword(u)}>Contraseña</button>
+                          )}
                           <button type="button" className={btn.danger} aria-label={`Eliminar ${u.username}`} onClick={() => setDeleting(u)}>Eliminar</button>
                         </>
                       )}

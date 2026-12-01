@@ -367,3 +367,25 @@ func TestOldAuditEntriesArePurged(t *testing.T) {
 		t.Fatalf("after the purge: %+v", ev)
 	}
 }
+
+func TestAGoogleOnlyAccountIsNotGivenAPasswordByAReset(t *testing.T) {
+	f := newAdminFixture(t)
+	g, err := f.s.AdminCreateUser(ctx, f.actor, NewUser{Username: "gonly", Email: "g@example.com", Role: RoleUser})
+	if err != nil || g.HasPassword {
+		t.Fatalf("create: %+v %v", g, err)
+	}
+	before := len(f.audit(t))
+	if err := f.s.AdminSetPassword(ctx, f.actor, g.ID, "a-hash"); !errors.Is(err, ErrConflict) {
+		t.Fatalf("err = %v, want ErrConflict: a Google-only account must stay Google-only", err)
+	}
+	if got, _ := f.s.GetUser(ctx, g.ID); got.HasPassword || got.MustChangePassword {
+		t.Fatalf("the account was changed anyway: %+v", got)
+	}
+	if after := len(f.audit(t)); after != before {
+		t.Fatalf("a refused reset was logged")
+	}
+	// Accounts that do have a password are unaffected.
+	if err := f.s.AdminSetPassword(ctx, f.actor, f.ana.ID, "a-hash"); err != nil {
+		t.Fatalf("reset of a password account: %v", err)
+	}
+}

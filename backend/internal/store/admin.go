@@ -122,7 +122,7 @@ func (s *Store) AdminUpdateUser(ctx context.Context, actor Actor, id int64, in U
 
 // AdminSetPassword replaces an account's password on behalf of an admin. The user must choose their own at the
 // next login and every session of the account ends. An admin changes their own password from the account menu,
-// not here.
+// not here, and an account created as Google-only is not given a password (that would change how it signs in).
 func (s *Store) AdminSetPassword(ctx context.Context, actor Actor, id int64, hash string) error {
 	if actor.ID == id {
 		return errSelf
@@ -132,13 +132,17 @@ func (s *Store) AdminSetPassword(ctx context.Context, actor Actor, id int64, has
 		return err
 	}
 	defer tx.Rollback()
+	u, err := scanUser(tx.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE id=?`, id))
+	if err != nil {
+		return err
+	}
+	if !u.HasPassword {
+		return fmt.Errorf("%w: esta cuenta solo inicia sesión con Google", ErrConflict)
+	}
 	if err := setPassword(ctx, tx, id, hash, true); err != nil {
 		return err
 	}
-	var name string
-	if err := tx.QueryRowContext(ctx, `SELECT username FROM users WHERE id=?`, id).Scan(&name); err != nil {
-		return err
-	}
+	name := u.Username
 	if err := s.audit(ctx, tx, actor, "user.password_reset", id, name, ""); err != nil {
 		return err
 	}

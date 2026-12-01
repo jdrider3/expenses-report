@@ -34,6 +34,8 @@ func isLoopbackHost(hostport string) bool {
 // cross-site writes.
 func guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Nothing the API says (temporary passwords, financial data) may stay in a browser or proxy cache.
+		w.Header().Set("Cache-Control", "no-store")
 		if !isLoopbackHost(r.Host) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "host no permitido"})
 			return
