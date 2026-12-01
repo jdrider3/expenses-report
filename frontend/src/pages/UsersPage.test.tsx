@@ -35,6 +35,12 @@ describe('UsersPage', () => {
     expect(screen.getByText('Cargando…')).toBeInTheDocument()
   })
 
+  it('shows a readable error even when the failure is not an Error object', async () => {
+    vi.mocked(api.listUsers).mockRejectedValue('sin conexión')
+    render(<UsersPage />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('sin conexión')
+  })
+
   it('shows the error when the list cannot be read', async () => {
     vi.mocked(api.listUsers).mockRejectedValue(new Error('no tienes acceso a esto'))
     render(<UsersPage />)

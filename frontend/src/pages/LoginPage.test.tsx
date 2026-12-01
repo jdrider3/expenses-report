@@ -10,7 +10,7 @@ vi.mock('../auth', () => ({ useAuth: vi.fn() }))
 const login = vi.fn<(u: string, p: string) => Promise<void>>()
 
 const setup = (notice = '') => {
-  vi.mocked(useAuth).mockReturnValue({ status: 'anonymous', user: null, notice, login, logout: vi.fn(), changePassword: vi.fn() })
+  vi.mocked(useAuth).mockReturnValue({ status: 'anonymous', user: null, notice, login, logout: vi.fn(), changePassword: vi.fn(), retry: vi.fn() })
   return render(<LoginPage />)
 }
 
@@ -55,6 +55,17 @@ describe('LoginPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(text)
   })
 
+  it('clears the password and puts the cursor back on it after a failed attempt', async () => {
+    login.mockRejectedValue(new ApiError('x', 401))
+    setup()
+    await fill('ana', 'wrong-password')
+    await submit()
+    await screen.findByRole('alert')
+    expect(screen.getByLabelText('Contraseña')).toHaveValue('')
+    expect(screen.getByLabelText('Contraseña')).toHaveFocus()
+    expect(screen.getByLabelText('Usuario')).toHaveValue('ana')
+  })
+
   it('says the same thing for an unknown user as for a wrong password', async () => {
     login.mockRejectedValue(new ApiError('usuario o contraseña incorrectos', 401))
     setup()
@@ -78,8 +89,10 @@ describe('LoginPage', () => {
     await fill('ana', 'x')
     await submit()
     await screen.findByRole('alert')
+    await userEvent.type(screen.getByLabelText('Contraseña'), 'second-try') // the failed guess was cleared
     await submit()
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(login).toHaveBeenLastCalledWith('ana', 'second-try')
   })
 
   it('disables the button while the request runs, so it cannot be sent twice', async () => {

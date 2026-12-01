@@ -13,7 +13,7 @@ const logout = vi.fn<() => Promise<void>>()
 
 const setup = () => {
   vi.mocked(useAuth).mockReturnValue({
-    status: 'authenticated', user: account({ mustChangePassword: true }), notice: '', login: vi.fn(), logout, changePassword,
+    status: 'authenticated', user: account({ mustChangePassword: true }), notice: '', login: vi.fn(), logout, changePassword, retry: vi.fn(),
   })
   return render(<ChangePasswordPage />)
 }
@@ -43,6 +43,20 @@ describe('ChangePasswordPage', () => {
       expect(screen.getByLabelText(label)).toHaveAttribute('type', 'password')
     }
     expect(screen.getByLabelText('Contraseña nueva')).toHaveAttribute('autocomplete', 'new-password')
+  })
+
+  it('says up front how long the new password must be', () => {
+    setup()
+    expect(screen.getByText('Mínimo 12 caracteres')).toBeInTheDocument()
+    expect(screen.getByLabelText('Contraseña nueva')).toHaveAccessibleDescription('Mínimo 12 caracteres')
+  })
+
+  it('explains a busy server like the sign-in form does', async () => {
+    changePassword.mockRejectedValue(new ApiError('el servidor está ocupado', 503))
+    setup()
+    await fill(OLD, NEW, NEW)
+    await submit()
+    expect(await screen.findByRole('alert')).toHaveTextContent('El servidor está ocupado. Inténtalo de nuevo en unos segundos.')
   })
 
   it('sends the current and the new password', async () => {

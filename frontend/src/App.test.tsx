@@ -178,3 +178,31 @@ describe('App: leaving', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument())
   })
 })
+
+describe('App: when the server cannot answer', () => {
+  it.each([
+    ['a server error', new ApiError('error interno', 500)],
+    ['no connection', new TypeError('Failed to fetch')],
+  ])('does not pretend the session is gone on %s, and offers to retry', async (_name, failure) => {
+    vi.mocked(api.me).mockRejectedValueOnce(failure)
+    renderApp()
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo conectar con el servidor')
+    expect(screen.queryByLabelText('Usuario')).not.toBeInTheDocument()
+
+    signedInAs()
+    await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByText('pantalla de meses')).toBeInTheDocument()
+    expect(api.me).toHaveBeenCalledTimes(2)
+  })
+
+  it('goes to the sign-in form, saying why, when the account cannot be re-read after a forced-change event', async () => {
+    signedInAs()
+    renderApp()
+    expect(await screen.findByText('pantalla de meses')).toBeInTheDocument()
+    vi.mocked(api.me).mockRejectedValue(new TypeError('Failed to fetch'))
+    act(() => session.emit?.('must-change-password'))
+    expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('No se pudo verificar tu sesión')
+    expect(screen.queryByText('pantalla de meses')).not.toBeInTheDocument()
+  })
+})

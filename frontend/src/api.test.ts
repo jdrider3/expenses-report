@@ -159,6 +159,11 @@ describe('accounts and sessions', () => {
     expect(JSON.parse(init.body as string)).toEqual({ username: 'ana', password: 'a-long-password' })
   })
 
+  it('relies on the browser sending the session cookie to the same origin (no credentials override)', async () => {
+    await api.me()
+    expect(lastCall()[1]).not.toHaveProperty('credentials')
+  })
+
   it('reads the current account, the login methods and the user list', async () => {
     await api.me()
     expect(lastCall()[0]).toBe('/api/auth/me')

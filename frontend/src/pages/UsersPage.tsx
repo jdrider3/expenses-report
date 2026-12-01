@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react'
 import { api, type User } from '../api'
 import { Section, TableWrap, Th } from '../ui/Section'
 import { t } from '../ui/styles'
+import { errorMessage } from '../util'
 
 // Read-only list of the accounts. Creating, deactivating and resetting them comes in a later change.
 export default function UsersPage() {
   const [users, setUsers] = useState<User[] | null>(null)
   const [error, setError] = useState('')
 
-  useEffect(() => { api.listUsers().then(setUsers).catch((e) => setError(e.message)) }, [])
+  useEffect(() => { api.listUsers().then(setUsers).catch((e) => setError(errorMessage(e))) }, [])
 
   return (
     <main className="mx-auto max-w-4xl space-y-4 p-4 sm:p-6">

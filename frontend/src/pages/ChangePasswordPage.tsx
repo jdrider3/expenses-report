@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { ApiError } from '../api'
 import { useAuth } from '../auth'
-import { MIN_PASSWORD_LENGTH, TOO_MANY_ATTEMPTS } from '../authMessages'
+import { MIN_PASSWORD_LENGTH, throttleMessage } from '../authMessages'
 import { btn, field } from '../ui/styles'
 import { useBusy } from '../ui/useBusy'
 
@@ -14,10 +14,9 @@ function problem(current: string, next: string, repeat: string): string {
 }
 
 function reason(err: unknown): string {
-  if (err instanceof ApiError) {
-    if (err.status === 429) return TOO_MANY_ATTEMPTS
-    if (err.message) return err.message
-  }
+  const throttled = throttleMessage(err)
+  if (throttled) return throttled
+  if (err instanceof ApiError && err.message) return err.message
   return 'No se pudo cambiar la contraseña. Inténtalo de nuevo.'
 }
 
@@ -28,6 +27,8 @@ export default function ChangePasswordPage() {
   const [repeat, setRepeat] = useState('')
   const [error, setError] = useState('')
   const [busy, run] = useBusy()
+  const nextId = useId()
+  const hintId = useId()
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -56,11 +57,12 @@ export default function ChangePasswordPage() {
             <input type="password" className={`${field} text-sm text-zinc-900`} autoComplete="current-password" required
               value={current} onChange={(e) => setCurrent(e.target.value)} />
           </label>
-          <label className="flex flex-col gap-1 text-xs text-zinc-500">
-            Contraseña nueva
-            <input type="password" className={`${field} text-sm text-zinc-900`} autoComplete="new-password" required
-              value={next} onChange={(e) => setNext(e.target.value)} />
-          </label>
+          <div className="flex flex-col gap-1 text-xs text-zinc-500">
+            <label htmlFor={nextId}>Contraseña nueva</label>
+            <input id={nextId} type="password" className={`${field} text-sm text-zinc-900`} autoComplete="new-password" required
+              aria-describedby={hintId} value={next} onChange={(e) => setNext(e.target.value)} />
+            <span id={hintId}>Mínimo {MIN_PASSWORD_LENGTH} caracteres</span>
+          </div>
           <label className="flex flex-col gap-1 text-xs text-zinc-500">
             Repite la contraseña nueva
             <input type="password" className={`${field} text-sm text-zinc-900`} autoComplete="new-password" required

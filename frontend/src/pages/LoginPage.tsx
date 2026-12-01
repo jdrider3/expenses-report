@@ -1,17 +1,13 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ApiError } from '../api'
 import { useAuth } from '../auth'
-import { TOO_MANY_ATTEMPTS } from '../authMessages'
+import { throttleMessage } from '../authMessages'
 import { btn, field } from '../ui/styles'
 import { useBusy } from '../ui/useBusy'
 
 function reason(err: unknown): string {
-  if (err instanceof ApiError) {
-    if (err.status === 401) return 'Usuario o contraseña incorrectos'
-    if (err.status === 429) return TOO_MANY_ATTEMPTS
-    if (err.status === 503) return 'El servidor está ocupado. Inténtalo de nuevo en unos segundos.'
-  }
-  return 'No se pudo iniciar sesión. Inténtalo de nuevo.'
+  if (err instanceof ApiError && err.status === 401) return 'Usuario o contraseña incorrectos'
+  return throttleMessage(err) ?? 'No se pudo iniciar sesión. Inténtalo de nuevo.'
 }
 
 export default function LoginPage() {
@@ -20,6 +16,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, run] = useBusy()
+  const passwordRef = useRef<HTMLInputElement>(null)
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -29,6 +26,9 @@ export default function LoginPage() {
         await login(username.trim(), password)
       } catch (err) {
         setError(reason(err))
+        // A failed guess should not linger in the field: start the next one from empty.
+        setPassword('')
+        passwordRef.current?.focus()
       }
     })
   }
@@ -48,7 +48,7 @@ export default function LoginPage() {
           </label>
           <label className="flex flex-col gap-1 text-xs text-zinc-500">
             Contraseña
-            <input type="password" className={`${field} text-sm text-zinc-900`} autoComplete="current-password" required
+            <input ref={passwordRef} type="password" className={`${field} text-sm text-zinc-900`} autoComplete="current-password" required
               value={password} onChange={(e) => setPassword(e.target.value)} />
           </label>
           <button type="submit" className={`${btn.filled} w-full`} disabled={busy}>Entrar</button>

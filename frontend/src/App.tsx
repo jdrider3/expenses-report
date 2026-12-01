@@ -7,6 +7,7 @@ import MonthPage from './pages/MonthPage'
 import MonthsPage from './pages/MonthsPage'
 import TemplatesPage from './pages/TemplatesPage'
 import UsersPage from './pages/UsersPage'
+import { btn } from './ui/styles'
 
 // What each kind of account can reach. The server enforces this too (403); here it decides what is shown.
 function Screens() {
@@ -30,8 +31,16 @@ function Screens() {
 }
 
 function Shell() {
-  const { status, user } = useAuth()
+  const { status, user, retry } = useAuth()
   if (status === 'loading') return <p className="p-6 text-zinc-500">Cargando…</p>
+  if (status === 'error') {
+    return (
+      <main className="mx-auto max-w-sm space-y-4 p-6">
+        <p role="alert" className="rounded-2xl bg-neg/10 px-4 py-3 text-neg">No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.</p>
+        <button type="button" className={btn.filled} onClick={retry}>Reintentar</button>
+      </main>
+    )
+  }
   if (!user) return <LoginPage />
   if (user.mustChangePassword) return <ChangePasswordPage />
   return (
