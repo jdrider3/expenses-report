@@ -265,7 +265,8 @@ func TestUnknownRouteAndMethod(t *testing.T) {
 	if w := do(t, h, "GET", "/api/nope", ""); w.Code != http.StatusNotFound {
 		t.Errorf("unknown route: %d", w.Code)
 	}
-	if w := do(t, h, "PATCH", "/api/months", ""); w.Code != http.StatusMethodNotAllowed {
+	// PATCH is a write like POST and PUT, so the guard asks for a JSON body first (admin routes use PATCH).
+	if w := do(t, h, "PATCH", "/api/months", "{}"); w.Code != http.StatusMethodNotAllowed {
 		t.Errorf("unsupported method: %d", w.Code)
 	}
 }

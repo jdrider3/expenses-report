@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MONTH_NAMES, errorMessage, formatCOP, fundLevel, localDate, monthElapsed, monthLabel, spendPace, today, toInt, withRunningBalance } from './util'
+import { MONTH_NAMES, errorMessage, formatCOP, formatDateTime, fundLevel, localDate, monthElapsed, monthLabel, spendPace, today, toInt, withRunningBalance } from './util'
 
 const plain = (s: string) => s.replace(/\s/g, ' ')
 
@@ -123,5 +123,18 @@ describe('errorMessage', () => {
     expect(errorMessage(new Error('boom'))).toBe('boom')
     expect(errorMessage('plain text')).toBe('plain text')
     expect(errorMessage(404)).toBe('404')
+  })
+})
+
+describe('formatDateTime', () => {
+  it('shows an ISO timestamp as a local date and time', () => {
+    const shown = formatDateTime('2026-03-01T14:05:00Z')
+    expect(shown).toMatch(/2026/)
+    expect(shown).toMatch(/\d{1,2}:\d{2}/)
+  })
+
+  it('returns what it cannot read unchanged', () => {
+    expect(formatDateTime('not a date')).toBe('not a date')
+    expect(formatDateTime('')).toBe('')
   })
 })

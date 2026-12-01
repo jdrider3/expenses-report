@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math/big"
 	"strings"
 	"sync"
 	"time"
@@ -228,4 +229,24 @@ func (l *Limiter) size() int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return len(l.entries)
+}
+
+// generatedPasswordAlphabet leaves out the characters that are easy to confuse when copied by hand: 0 O 1 l I.
+const generatedPasswordAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+
+const generatedPasswordLength = 20
+
+// GeneratePassword returns a random temporary password (20 characters from a 57-character alphabet, about 117
+// bits) for an admin to hand to someone. It always satisfies CheckPassword.
+func GeneratePassword() (string, error) {
+	alphabet := big.NewInt(int64(len(generatedPasswordAlphabet)))
+	out := make([]byte, generatedPasswordLength)
+	for i := range out {
+		n, err := rand.Int(rand.Reader, alphabet) // uniform: no modulo bias
+		if err != nil {
+			return "", err
+		}
+		out[i] = generatedPasswordAlphabet[n.Int64()]
+	}
+	return string(out), nil
 }

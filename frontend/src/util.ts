@@ -19,6 +19,13 @@ export function localDate(utc: string): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
+// An ISO timestamp (such as the activity log's) as a local date and time; anything unreadable is returned as it came.
+export function formatDateTime(iso: string): string {
+  const d = new Date(iso)
+  if (!iso || Number.isNaN(d.getTime())) return iso
+  return d.toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })
+}
+
 // Number input helper: empty string -> 0
 export const toInt = (v: string) => {
   const n = parseInt(v, 10)

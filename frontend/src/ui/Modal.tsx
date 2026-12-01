@@ -1,0 +1,35 @@
+import { useEffect, useId, useRef, type ReactNode } from 'react'
+
+interface Props {
+  title: string
+  onClose: () => void
+  /** Whether Esc closes it. Turn it off for a dialog whose content cannot be shown again (a temporary password). */
+  dismissable?: boolean
+  children: ReactNode
+}
+
+// Native <dialog> as a modal (focus trap and Esc come for free), titled for assistive technology. Mount it when it is
+// needed and unmount it from onClose.
+export function Modal({ title, onClose, dismissable = true, children }: Props) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+
+  useEffect(() => {
+    if (!ref.current?.open) ref.current?.showModal()
+  }, [])
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      onCancel={(e) => { e.preventDefault(); if (dismissable) onClose() }}
+      className="m-auto w-[min(92vw,28rem)] rounded-3xl bg-white p-6 text-zinc-900 shadow-xl backdrop:bg-black/40"
+    >
+      <h2 id={titleId} className="text-lg font-medium text-primary">{title}</h2>
+      {children}
+    </dialog>
+  )
+}
+
+export const modalLabel = 'flex flex-col gap-1 text-sm font-medium text-zinc-600'
+export const modalCancel = 'h-10 rounded-full px-5 font-medium text-primary hover:bg-primary-container'

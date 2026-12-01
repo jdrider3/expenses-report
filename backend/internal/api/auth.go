@@ -164,14 +164,7 @@ func (a *API) authRoutes(mux *http.ServeMux) {
 
 	mux.HandleFunc("POST /api/auth/password", a.requireSession(a.changePassword))
 
-	mux.HandleFunc("GET /api/admin/users", a.requireRole(store.RoleAdmin, func(w http.ResponseWriter, r *http.Request, _ *store.User) {
-		users, err := a.S.ListUsers(r.Context())
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		writeJSON(w, 200, users)
-	}))
+	a.adminRoutes(mux)
 }
 
 func (a *API) login(w http.ResponseWriter, r *http.Request) {
@@ -201,6 +194,7 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 		auth.SpendVerificationTime(in.Password)
 	}
 	done(valid)
+	a.recordLogin(r, username, valid, "password")
 	if !valid {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": failedLogin})
 		return
