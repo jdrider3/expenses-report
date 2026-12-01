@@ -63,3 +63,8 @@ export function spendPace(spent: number, budget: number, elapsed: number) {
   const spentShare = spent / budget
   return { spentShare, elapsed, ahead: spentShare > elapsed + 0.1 }
 }
+
+// A readable message for whatever was thrown (an Error, or something that is not one).
+export function errorMessage(e: unknown): string {
+  return e instanceof Error ? e.message : String(e)
+}

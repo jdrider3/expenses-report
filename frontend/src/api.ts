@@ -42,6 +42,37 @@ export interface MonthDetail {
   report?: CloseReport
 }
 
+export type Role = 'admin' | 'user'
+// An account. The API never sends the password hash.
+export interface User {
+  id: number; username: string; email?: string; role: Role
+  active: boolean; mustChangePassword: boolean; hasPassword: boolean; createdAt: string
+}
+// Which sign-in methods the server offers.
+export interface AuthConfig { password: boolean; google: boolean }
+
+// An error answered by the API: status is the HTTP status and code an optional machine-readable reason.
+export class ApiError extends Error {
+  status: number
+  code?: string
+  constructor(message: string, status: number, code?: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+  }
+}
+
+// What a request can find out about the session besides its own result.
+export type SessionEvent = 'unauthorized' | 'must-change-password'
+const sessionListeners = new Set<(event: SessionEvent) => void>()
+
+const LOGIN_URL = '/api/auth/login'
+
+function notifySession(event: SessionEvent) {
+  for (const listener of [...sessionListeners]) listener(event)
+}
+
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
     method,
@@ -50,13 +81,34 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   })
   if (!res.ok) {
     let msg = res.statusText
-    try { msg = (await res.json()).error ?? msg } catch { /* no body */ }
-    throw new Error(msg)
+    let code: string | undefined
+    try {
+      const data = await res.json()
+      msg = data.error ?? msg
+      code = data.code
+    } catch { /* no body */ }
+    // A 401 on the login form just means wrong credentials; anywhere else it means the session is gone.
+    if (res.status === 401 && url !== LOGIN_URL) notifySession('unauthorized')
+    if (res.status === 403 && code === 'must_change_password') notifySession('must-change-password')
+    throw new ApiError(msg, res.status, code)
   }
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T)
 }
 
 export const api = {
+  // Calls back when any request finds the session gone or the password still to be changed. Returns the unsubscribe.
+  onSessionEvent: (listener: (event: SessionEvent) => void) => {
+    sessionListeners.add(listener)
+    return () => { sessionListeners.delete(listener) }
+  },
+  login: (username: string, password: string) => req<User>('POST', LOGIN_URL, { username, password }),
+  // The empty JSON body is needed: the API only accepts JSON writes.
+  logout: () => req<void>('POST', '/api/auth/logout', {}),
+  me: () => req<User>('GET', '/api/auth/me'),
+  authConfig: () => req<AuthConfig>('GET', '/api/auth/config'),
+  changePassword: (current: string, next: string) => req<User>('POST', '/api/auth/password', { current, new: next }),
+  listUsers: () => req<User[]>('GET', '/api/admin/users'),
+
   listMonths: () => req<Month[]>('GET', '/api/months'),
   // fund: the budget for Otros gastos, fixed for the month and set only at creation.
   // savingsBase: the month's starting Ahorro, also fixed at creation.
