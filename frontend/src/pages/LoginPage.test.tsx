@@ -126,10 +126,29 @@ describe('LoginPage', () => {
 })
 
 describe('LoginPage: Google', () => {
+  it('puts Google first, then a divider, then the password form', async () => {
+    vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: true })
+    setup()
+    const google = await screen.findByRole('link', { name: 'Iniciar sesión con Google' })
+    const divider = screen.getByText('o con tu usuario')
+    const user = screen.getByLabelText('Usuario')
+    expect(google.compareDocumentPosition(divider) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(divider.compareDocumentPosition(user) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByText('Solo para cuentas autorizadas.')).toBeInTheDocument()
+  })
+
+  it('shows neither the divider nor the note when Google is off, only the form', async () => {
+    setup()
+    await waitFor(() => expect(api.authConfig).toHaveBeenCalled())
+    expect(screen.queryByText('o con tu usuario')).not.toBeInTheDocument()
+    expect(screen.queryByText('Solo para cuentas autorizadas.')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Usuario')).toBeInTheDocument()
+  })
+
   it('offers Google as a plain link to the server when the server has it on', async () => {
     vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: true })
     setup()
-    const link = await screen.findByRole('link', { name: 'Continuar con Google' })
+    const link = await screen.findByRole('link', { name: 'Iniciar sesión con Google' })
     expect(link).toHaveAttribute('href', '/api/auth/google/start')
     expect(screen.getByRole('button', { name: 'Entrar' })).toBeInTheDocument() // the password form stays
   })
@@ -137,14 +156,14 @@ describe('LoginPage: Google', () => {
   it('does not offer it when the server has it off', async () => {
     setup()
     await waitFor(() => expect(api.authConfig).toHaveBeenCalled())
-    expect(screen.queryByRole('link', { name: 'Continuar con Google' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Iniciar sesión con Google' })).not.toBeInTheDocument()
   })
 
   it('does not offer it, and still works, when the options cannot be read', async () => {
     vi.mocked(api.authConfig).mockRejectedValue(new TypeError('Failed to fetch'))
     setup()
     await waitFor(() => expect(api.authConfig).toHaveBeenCalled())
-    expect(screen.queryByRole('link', { name: 'Continuar con Google' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Iniciar sesión con Google' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Entrar' })).toBeEnabled()
   })
 
@@ -152,7 +171,7 @@ describe('LoginPage: Google', () => {
     vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: true })
     setup('', '/?google=failed')
     expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo iniciar sesión con Google. Inténtalo de nuevo o usa tu usuario y contraseña.')
-    expect(await screen.findByRole('link', { name: 'Continuar con Google' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Iniciar sesión con Google' })).toBeInTheDocument()
   })
 
   it('shows no message for other query strings', async () => {

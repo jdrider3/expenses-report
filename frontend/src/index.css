@@ -14,6 +14,11 @@
   --color-muted: #5f6368;
   --color-muted-container: #eceff1;
   --color-neg: #c62828;
+  /* Google's dark sign-in button (their branding guidelines fix these colours). */
+  --color-google-dark: #131314;
+  --color-google-dark-hover: #2a2a2c;
+  --color-google-border: #8e918f;
+  --color-google-text: #e3e3e3;
 }
 
 body {

@@ -4,6 +4,7 @@ import { api, ApiError } from '../api'
 import { useAuth } from '../auth'
 import { throttleMessage } from '../authMessages'
 import { btn, field } from '../ui/styles'
+import GoogleSignInButton from '../components/GoogleSignInButton'
 import { useBusy } from '../ui/useBusy'
 
 // The server sends the browser back with ?google=failed whatever the reason, so this does not reveal who has an account.
@@ -53,6 +54,15 @@ export default function LoginPage() {
       <section className="rounded-3xl bg-white/80 p-6">
         <h1 className="mb-4 text-2xl font-medium">Iniciar sesión</h1>
         {message && <p role="alert" className="mb-4 rounded-2xl bg-neg/10 px-4 py-3 text-neg">{message}</p>}
+        {google && (
+          <>
+            <GoogleSignInButton />
+            <p className="mt-2 text-center text-xs text-zinc-500">Solo para cuentas autorizadas.</p>
+            <div className="my-4 flex items-center gap-3 text-xs text-zinc-400">
+              <span className="h-px flex-1 bg-zinc-300" />o con tu usuario<span className="h-px flex-1 bg-zinc-300" />
+            </div>
+          </>
+        )}
         <form onSubmit={submit} className="space-y-4">
           <label className="flex flex-col gap-1 text-xs text-zinc-500">
             Usuario
@@ -66,13 +76,6 @@ export default function LoginPage() {
           </label>
           <button type="submit" className={`${btn.filled} w-full`} disabled={busy}>Entrar</button>
         </form>
-        {google && (
-          // A full-page navigation, not a fetch: Google's sign-in page must take over the browser window.
-          <a href="/api/auth/google/start"
-            className="mt-4 flex h-10 items-center justify-center rounded-full border border-zinc-300 bg-white font-medium text-primary hover:bg-primary-container">
-            Continuar con Google
-          </a>
-        )}
       </section>
     </main>
   )

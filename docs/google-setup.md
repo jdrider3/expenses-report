@@ -56,7 +56,7 @@ task be-dev      # terminal 1
 task fe-dev      # terminal 2
 ```
 
-Open <http://localhost:5173>. The login page shows **Continuar con Google**. The server log says
+Open <http://localhost:5173>. The login page shows **Iniciar sesión con Google**. The server log says
 `Inicio de sesión con Google activo` with the redirect URI it expects, and lists any accounts it created.
 
 ## What the server checks
@@ -79,6 +79,6 @@ Open <http://localhost:5173>. The login page shows **Continuar con Google**. The
 | Google shows `redirect_uri_mismatch` | The URI registered in step 1 is not exactly `BASE_URL` + `/api/auth/google/callback`. |
 | Google shows "access blocked" / "app not verified" | The app is in Testing and that address is not under **Test users**. |
 | Back on the login page with "No se pudo iniciar sesión con Google" | Read the server log line `google sign-in refused: ...`. Typical reasons: the email is not on the allowlist (add it to `GOOGLE_ALLOWED_EMAILS` and restart), the account is inactive, or the browser lost the flow cookie (opened the callback in another browser, or took more than 10 minutes). |
-| No **Continuar con Google** button | `GET /api/auth/config` says `"google": false`: the server was started without the Google variables. |
+| No **Iniciar sesión con Google** button | `GET /api/auth/config` says `"google": false`: the server was started without the Google variables. |
 | Server exits with `google sign-in needs ... too` | Only some of `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `BASE_URL` are set. |
 | Server exits with `BASE_URL ... Google only accepts https` | A non-localhost `BASE_URL` must use `https`. |
