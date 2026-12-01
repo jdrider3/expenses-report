@@ -109,6 +109,20 @@ func scanUser(r rowScanner) (*User, error) {
 
 // CreateUser adds an account. A regular user also gets the example plantillas.
 func (s *Store) CreateUser(ctx context.Context, in NewUser) (*User, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	u, err := createUser(ctx, tx, in)
+	if err != nil {
+		return nil, err
+	}
+	return u, tx.Commit()
+}
+
+// createUser is CreateUser inside a transaction the caller owns.
+func createUser(ctx context.Context, tx *sql.Tx, in NewUser) (*User, error) {
 	in.Username = strings.TrimSpace(in.Username)
 	in.Email = strings.TrimSpace(in.Email)
 	if !usernameRe.MatchString(in.Username) {
@@ -117,11 +131,6 @@ func (s *Store) CreateUser(ctx context.Context, in NewUser) (*User, error) {
 	if err := checkAccount(in.Role, in.Email, in.PasswordHash != ""); err != nil {
 		return nil, err
 	}
-	tx, err := s.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx, `INSERT INTO users(username,email,password_hash,role,must_change_password) VALUES(?,NULLIF(?,''),?,?,?)`,
 		in.Username, in.Email, in.PasswordHash, in.Role, in.MustChangePassword)
 	if isUnique(err) {
@@ -139,11 +148,7 @@ func (s *Store) CreateUser(ctx context.Context, in NewUser) (*User, error) {
 			return nil, fmt.Errorf("seed user: %w", err)
 		}
 	}
-	u, err := scanUser(tx.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE id=?`, id))
-	if err != nil {
-		return nil, err
-	}
-	return u, tx.Commit()
+	return scanUser(tx.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE id=?`, id))
 }
 
 func (s *Store) GetUser(ctx context.Context, id int64) (*User, error) {

@@ -141,8 +141,9 @@ func clientIP(r *http.Request) string {
 
 func (a *API) authRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/auth/config", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]bool{"password": true, "google": false})
+		writeJSON(w, 200, map[string]bool{"password": true, "google": a.Google != nil})
 	})
+	a.googleRoutes(mux)
 
 	mux.HandleFunc("POST /api/auth/login", a.login)
 

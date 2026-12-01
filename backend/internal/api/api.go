@@ -19,6 +19,8 @@ type API struct {
 	S *store.Store
 	// SecureCookies marks the session cookie Secure; set it when the app is served over https.
 	SecureCookies bool
+	// Google signs people in with Google when set; nil leaves only the password form.
+	Google GoogleSignIn
 
 	limitersOnce sync.Once
 	byIP, byUser *auth.Limiter

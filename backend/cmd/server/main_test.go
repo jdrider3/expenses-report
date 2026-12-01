@@ -42,3 +42,60 @@ func TestBootstrapFromEnvRejectsWeakPasswords(t *testing.T) {
 		}
 	}
 }
+
+func TestGoogleFromEnvIsOffUnlessFullyConfigured(t *testing.T) {
+	c, redirect, err := googleFromEnv(env(nil))
+	if err != nil || c != nil || redirect != "" {
+		t.Fatalf("nothing set: %v %q %v", c, redirect, err)
+	}
+	// Only BASE_URL is set on its own for the Secure cookie, which must not switch Google on or off.
+	if c, _, err := googleFromEnv(env(map[string]string{"BASE_URL": "https://finanzas.example.com"})); err != nil || c != nil {
+		t.Fatalf("BASE_URL alone: %v %v", c, err)
+	}
+	for name, vars := range map[string]map[string]string{
+		"no secret":    {"GOOGLE_CLIENT_ID": "id", "BASE_URL": "http://localhost:5173"},
+		"no client id": {"GOOGLE_CLIENT_SECRET": "s", "BASE_URL": "http://localhost:5173"},
+		"no base url":  {"GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "s"},
+	} {
+		if _, _, err := googleFromEnv(env(vars)); err == nil {
+			t.Errorf("%s: a half-configured Google sign-in must be an error, not silently off", name)
+		}
+	}
+}
+
+func TestGoogleFromEnvBuildsTheRedirectURL(t *testing.T) {
+	for base, want := range map[string]string{
+		"http://localhost:5173":         "http://localhost:5173/api/auth/google/callback",
+		"http://127.0.0.1:8080/":        "http://127.0.0.1:8080/api/auth/google/callback",
+		"https://finanzas.example.com/": "https://finanzas.example.com/api/auth/google/callback",
+	} {
+		c, redirect, err := googleFromEnv(env(map[string]string{"GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "s", "BASE_URL": base}))
+		if err != nil || c == nil || redirect != want {
+			t.Errorf("%s: %v %q %v, want %q", base, c, redirect, err, want)
+		}
+	}
+}
+
+func TestGoogleFromEnvRequiresHTTPSOutsideLocalhost(t *testing.T) {
+	for _, base := range []string{"http://finanzas.example.com", "ftp://x", "not a url", "finanzas.example.com"} {
+		if _, _, err := googleFromEnv(env(map[string]string{"GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "s", "BASE_URL": base})); err == nil {
+			t.Errorf("BASE_URL %q must be refused: Google only allows https redirects, except for localhost", base)
+		}
+	}
+}
+
+func TestAllowedGoogleEmailsAcceptsCommonSeparators(t *testing.T) {
+	got := allowedGoogleEmails(env(map[string]string{"GOOGLE_ALLOWED_EMAILS": " a@x.com, b@x.com;c@x.com\n d@x.com ,, "}))
+	want := []string{"a@x.com", "b@x.com", "c@x.com", "d@x.com"}
+	if len(got) != len(want) {
+		t.Fatalf("got %q", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got %q want %q", got, want)
+		}
+	}
+	if got := allowedGoogleEmails(env(nil)); len(got) != 0 {
+		t.Fatalf("unset: %q", got)
+	}
+}
