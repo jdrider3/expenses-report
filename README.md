@@ -1,6 +1,6 @@
 # Finanzas
 
-Control de gastos e ingresos mensual (reemplaza el Excel `2026_Cuenta_Pagos_Cobros`).
+Control de gastos e ingresos mensual.
 Go + SQLite (backend) y React + TypeScript + Vite (frontend). UI en español, sin login (solo localhost).
 
 ## Ejecutar
