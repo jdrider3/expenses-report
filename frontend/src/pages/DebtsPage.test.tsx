@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -36,10 +36,31 @@ describe('DebtsPage', () => {
     expect(await screen.findByRole('link', { name: 'Carro' })).toHaveAttribute('href', '/deudas/1')
     expect(screen.getByText('Deuda total').nextSibling).toHaveTextContent(money(900_000))
     expect(screen.getByText('Pago mensual total').nextSibling).toHaveTextContent(money(100_000))
-    expect(screen.getByRole('progressbar', { name: 'Avance total' })).toHaveAttribute('aria-valuenow', '25')
+    // The header keeps only the two totals: no original amount and no overall progress.
+    expect(screen.queryByText('Monto original')).not.toBeInTheDocument()
+    expect(screen.queryByRole('progressbar', { name: 'Avance total' })).not.toBeInTheDocument()
     expect(screen.getByRole('progressbar', { name: 'Avance de Nevera' })).toHaveAttribute('aria-valuenow', '100')
     expect(screen.getByText(/4 de 12/)).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Pagadas' })).toBeInTheDocument()
+  })
+
+  it('groups the debts in a panel per entity, the paid ones apart', async () => {
+    vi.mocked(api.listDebts).mockResolvedValue({
+      ...LIST,
+      debts: [
+        debt({ id: 1, name: 'Carro', entity: 'Davivienda' }),
+        debt({ id: 2, name: 'Tarjeta', entity: 'Bancolombia' }),
+        debt({ id: 3, name: 'Casa', entity: 'davivienda' }),
+        debt({ id: 4, name: 'Libre inversión', entity: 'Davivienda', balance: 0, paid: true }),
+      ],
+    })
+    setup()
+    await screen.findByRole('link', { name: 'Carro' })
+    const panels = screen.getAllByRole('region').filter((r) => r.getAttribute('aria-label') !== 'Totales')
+    expect(panels.map((p) => p.getAttribute('aria-label'))).toEqual(['Bancolombia', 'Davivienda', 'Davivienda'])
+    expect(within(panels[1]).getAllByRole('link').map((l) => l.textContent)).toEqual(['Carro', 'Casa'])
+    expect(within(panels[1]).getByText('2 deudas')).toBeInTheDocument()
+    expect(within(panels[2]).getByRole('link', { name: 'Libre inversión' })).toBeInTheDocument()
   })
 
   it('shows an empty state', async () => {

@@ -1,30 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { api, type Debt, type DebtInput, type DebtList } from '../api'
+import { api, type DebtInput, type DebtList } from '../api'
 import { DebtDialog } from '../components/DebtDialog'
-import { ProgressBar } from '../ui/ProgressBar'
+import { EntityPanel } from '../components/EntityPanel'
+import { groupByEntity } from '../ui/entities'
 import { btn, t } from '../ui/styles'
 import { errorMessage, formatCOP } from '../util'
-
-function DebtCard({ debt }: { debt: Debt }) {
-  return (
-    <li className="space-y-2 rounded-3xl bg-white/80 p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-base font-medium">
-          <Link className="text-primary hover:underline" to={`/deudas/${debt.id}`}>{debt.name}</Link>
-          {debt.entity && <span className="ml-2 text-sm font-normal text-zinc-500">{debt.entity}</span>}
-        </h3>
-        <span className="text-lg font-medium">{formatCOP(debt.balance)}</span>
-      </div>
-      <ProgressBar original={debt.originalAmount} balance={debt.balance} label={`Avance de ${debt.name}`} />
-      {!debt.paid && (
-        <p className="text-sm text-zinc-600">
-          Cuota {formatCOP(debt.nextPayment)} · {debt.nextNumber} de {debt.totalCuotas} · próximo pago {debt.nextDate} · termina {debt.endDate}
-        </p>
-      )}
-    </li>
-  )
-}
 
 export default function DebtsPage() {
   const [list, setList] = useState<DebtList | null>(null)
@@ -53,30 +33,21 @@ export default function DebtsPage() {
 
       {list && (
         <>
-          <section aria-label="Totales" className="space-y-3 rounded-3xl bg-primary-container p-5 text-primary">
-            <dl className="flex flex-wrap gap-8">
-              <div>
-                <dt className="text-sm">Deuda total</dt>
-                <dd className="text-3xl font-medium">{formatCOP(list.totalBalance)}</dd>
-              </div>
-              <div>
-                <dt className="text-sm">Pago mensual total</dt>
-                <dd className="text-3xl font-medium">{formatCOP(list.totalMonthly)}</dd>
-              </div>
-              <div>
-                <dt className="text-sm">Monto original</dt>
-                <dd className="text-xl font-medium">{formatCOP(list.totalOriginal)}</dd>
-              </div>
+          <section aria-label="Totales" className="rounded-3xl bg-primary-container px-5 py-4 text-primary">
+            <dl className="grid w-fit grid-cols-[auto_auto] items-baseline gap-x-6 gap-y-1">
+              <dt className="text-sm">Deuda total</dt>
+              <dd className="text-xl font-medium">{formatCOP(list.totalBalance)}</dd>
+              <dt className="text-sm">Pago mensual total</dt>
+              <dd className="text-xl font-medium">{formatCOP(list.totalMonthly)}</dd>
             </dl>
-            {list.totalOriginal > 0 && <ProgressBar original={list.totalOriginal} balance={list.totalBalance} label="Avance total" />}
           </section>
 
           {list.debts.length === 0 && <p className="text-zinc-500">Aún no tienes deudas registradas.</p>}
-          {open.length > 0 && <ul className="space-y-3">{open.map((d) => <DebtCard key={d.id} debt={d} />)}</ul>}
+          {groupByEntity(open).map((g) => <EntityPanel key={g.key} group={g} />)}
           {paid.length > 0 && (
             <section className="space-y-3">
               <h2 className={t.title}>Pagadas</h2>
-              <ul className="space-y-3">{paid.map((d) => <DebtCard key={d.id} debt={d} />)}</ul>
+              {groupByEntity(paid).map((g) => <EntityPanel key={g.key} group={g} />)}
             </section>
           )}
         </>

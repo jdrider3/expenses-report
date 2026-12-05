@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { CategoryTag, ConceptCell, categoryStyle } from './category'
+import { CategoryTag, ConceptCell, DebtBadge, categoryStyle } from './category'
 
 describe('categoryStyle', () => {
   it.each([
@@ -73,5 +73,21 @@ describe('CategoryTag', () => {
   it('falls back to "Sin categoría"', () => {
     render(<CategoryTag category="" />)
     expect(screen.getByText('Sin categoría')).toBeInTheDocument()
+  })
+})
+
+describe('DebtBadge', () => {
+  const path = (container: HTMLElement) => container.querySelector('path')?.getAttribute('d')
+
+  it('uses the icon the name suggests', () => {
+    const { container } = render(<DebtBadge name="Carro" />)
+    expect(path(container)).toBe(categoryStyle('carro').icon)
+    expect(container.firstChild).toHaveClass(categoryStyle('carro').badge)
+  })
+
+  it('falls back to the debt icon for an unknown name', () => {
+    const { container } = render(<DebtBadge name="Nevera" />)
+    expect(path(container)).toBe(categoryStyle('deuda').icon)
+    expect(container.firstChild).toHaveClass(categoryStyle('deuda').badge)
   })
 })

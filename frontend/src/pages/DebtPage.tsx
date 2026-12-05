@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, type DebtDetail, type DebtEntry, type DebtInput } from '../api'
 import { AbonoDialog } from '../components/AbonoDialog'
 import { DebtDialog } from '../components/DebtDialog'
+import { EntityBadge } from '../ui/EntityBadge'
 import { ProgressBar } from '../ui/ProgressBar'
 import { Section, TableWrap, Th } from '../ui/Section'
 import { btn, t } from '../ui/styles'
@@ -74,7 +75,12 @@ export default function DebtPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-medium">
           {debt.name}
-          {debt.entity && <span className="ml-2 text-base font-normal text-zinc-500">{debt.entity}</span>}
+          {debt.entity && (
+            <span className="ml-3 inline-flex items-center gap-2 align-middle text-base font-normal text-zinc-500">
+              <EntityBadge name={debt.entity} size="md" />
+              {debt.entity}
+            </span>
+          )}
         </h1>
         <div className="flex gap-2">
           <button type="button" className={btn.tonal} onClick={() => setDialogOpen('edit')}>Editar</button>

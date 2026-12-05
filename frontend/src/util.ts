@@ -75,3 +75,30 @@ export function spendPace(spent: number, budget: number, elapsed: number) {
 export function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
 }
+
+const isoParts = (iso: string) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  return m ? { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) } : null
+}
+const shortMonth = (month: number) => MONTH_NAMES[month - 1].slice(0, 3).toLowerCase()
+
+// "2027-01-05" -> "5 ene 2027"; anything unreadable is returned as it came.
+export function formatShortDate(iso: string): string {
+  const p = isoParts(iso)
+  return p ? `${p.day} ${shortMonth(p.month)} ${p.year}` : iso
+}
+
+// "2027-09-05" -> "sep 2027"; anything unreadable is returned as it came.
+export function formatMonthYear(iso: string): string {
+  const p = isoParts(iso)
+  return p ? `${shortMonth(p.month)} ${p.year}` : iso
+}
+
+// Calendar days from `now` to a "YYYY-MM-DD" date (negative when it has passed), or null when unreadable.
+export function daysUntil(iso: string, now: Date = new Date()): number | null {
+  const p = isoParts(iso)
+  if (!p) return null
+  const target = Date.UTC(p.year, p.month - 1, p.day)
+  const start = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+  return Math.round((target - start) / 86_400_000)
+}

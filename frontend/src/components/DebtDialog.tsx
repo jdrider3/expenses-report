@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import type { DebtInput, RateType } from '../api'
+import { ENTITIES } from '../ui/entities'
+import { EntityBadge } from '../ui/EntityBadge'
 import { Modal, modalCancel, modalLabel } from '../ui/Modal'
 import { MoneyInput } from '../ui/MoneyInput'
 import { btn, field } from '../ui/styles'
@@ -70,10 +72,27 @@ export function DebtDialog({ title, initial, onSubmit, onClose }: Props) {
           Nombre
           <input required maxLength={200} className={field} value={values.name} onChange={(e) => set({ name: e.target.value })} />
         </label>
-        <label className={modalLabel}>
-          Entidad (opcional)
-          <input maxLength={200} className={field} value={values.entity} onChange={(e) => set({ entity: e.target.value })} />
-        </label>
+        {/* A div, not a label around everything: the badge must not join the field's name. */}
+        <div className={modalLabel}>
+          <label htmlFor="debt-entity">Entidad (opcional)</label>
+          <span className="relative flex items-center">
+            <input
+              id="debt-entity"
+              maxLength={200}
+              list="debt-entities"
+              placeholder="Escribe o elige de la lista"
+              className={`${field} w-full ${values.entity.trim() ? 'pl-11' : ''}`}
+              value={values.entity}
+              onChange={(e) => set({ entity: e.target.value })}
+            />
+            <span className="pointer-events-none absolute left-2 flex">
+              <EntityBadge name={values.entity} />
+            </span>
+          </span>
+          <datalist id="debt-entities">
+            {ENTITIES.map((e) => <option key={e.name} value={e.name} />)}
+          </datalist>
+        </div>
         {money('originalAmount', 'Monto original')}
         {money('balance', 'Saldo actual')}
         <label className={modalLabel}>
