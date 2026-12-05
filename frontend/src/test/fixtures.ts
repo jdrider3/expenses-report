@@ -1,4 +1,4 @@
-import type { Contribution, FixedExpense, Income, MonthDetail, Summary, User, VariableExpense } from '../api'
+import type { Contribution, Debt, DebtDetail, FixedExpense, Income, MonthDetail, Summary, User, VariableExpense } from '../api'
 
 export const summary = (over: Partial<Summary> = {}): Summary => ({
   ingresosEsperados: 16_200_000,
@@ -44,4 +44,18 @@ export const monthDetail = (over: Partial<MonthDetail> = {}): MonthDetail => ({
 export const account = (over: Partial<User> = {}): User => ({
   id: 2, username: 'ana', email: 'ana@example.com', role: 'user', active: true,
   mustChangePassword: false, hasPassword: true, createdAt: '2026-01-01 10:00:00', ...over,
+})
+
+export const debt = (over: Partial<Debt> = {}): Debt => ({
+  id: 1, name: 'Carro', entity: 'Banco Uno', originalAmount: 1_200_000, balance: 900_000, rate: 1.5, rateType: 'MV',
+  payment: 100_000, insurance: 0, nextNumber: 4, totalCuotas: 12, dueDay: 5,
+  paid: false, nextPayment: 100_000, nextDate: '2027-01-05', endDate: '2027-09-05', lastNumber: 12, mismatch: false, ...over,
+})
+
+export const debtDetail = (over: Partial<DebtDetail> = {}): DebtDetail => ({
+  debt: debt(),
+  schedule: [{ date: '2027-01-05', number: 4, interest: 13_500, principal: 86_500, insurance: 0, payment: 100_000, balance: 813_500 }],
+  history: [],
+  canUndo: false,
+  ...over,
 })

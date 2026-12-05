@@ -29,6 +29,11 @@ describe('AppBar', () => {
     expect(screen.getByRole('link', { name: 'Gastos e ingresos recurrentes' })).toHaveAttribute('href', '/plantillas')
   })
 
+  it('links to Deudas', () => {
+    renderAt('/deudas')
+    expect(screen.getByRole('link', { name: 'Deudas' })).toHaveAttribute('aria-current', 'page')
+  })
+
   it('marks Meses as the current page on the home route', () => {
     renderAt('/')
     expect(screen.getByRole('link', { name: 'Meses' })).toHaveAttribute('aria-current', 'page')

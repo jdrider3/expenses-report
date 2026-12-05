@@ -115,3 +115,41 @@ CREATE TABLE IF NOT EXISTS savings_settings (
   default_base INTEGER NOT NULL DEFAULT 0,
   goal INTEGER NOT NULL DEFAULT 0
 );
+
+-- Debts with a fixed cuota, independent of the months. balance, next_number and next_month ("YYYY-MM") are the
+-- current state: they move with each registered cuota or abono. rate is a percent (EA or MV); money is integer.
+CREATE TABLE IF NOT EXISTS debts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  entity TEXT NOT NULL DEFAULT '',
+  original_amount INTEGER NOT NULL,
+  balance INTEGER NOT NULL,
+  rate REAL NOT NULL,
+  rate_type TEXT NOT NULL CHECK (rate_type IN ('EA','MV')),
+  payment INTEGER NOT NULL,
+  insurance INTEGER NOT NULL DEFAULT 0,
+  next_number INTEGER NOT NULL,
+  total_installments INTEGER NOT NULL,
+  due_day INTEGER NOT NULL CHECK (due_day BETWEEN 1 AND 31),
+  next_month TEXT NOT NULL
+);
+
+-- History of a debt. The prev_* columns are the state before the entry, to undo it; locked entries predate an
+-- edit of the debt and can no longer be undone.
+CREATE TABLE IF NOT EXISTS debt_entries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  debt_id INTEGER NOT NULL REFERENCES debts(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('cuota','abono')),
+  date TEXT NOT NULL,
+  number INTEGER NOT NULL DEFAULT 0,
+  amount INTEGER NOT NULL,
+  interest INTEGER NOT NULL DEFAULT 0,
+  strategy TEXT NOT NULL DEFAULT '',
+  locked INTEGER NOT NULL DEFAULT 0,
+  prev_balance INTEGER NOT NULL,
+  prev_payment INTEGER NOT NULL,
+  prev_next_number INTEGER NOT NULL,
+  prev_total INTEGER NOT NULL,
+  prev_next_month TEXT NOT NULL
+);

@@ -18,6 +18,7 @@ export default function AppBar() {
           <>
             <NavLink to="/" end className={link}>Meses</NavLink>
             <NavLink to="/plantillas" className={link}>Gastos e ingresos recurrentes</NavLink>
+            <NavLink to="/deudas" className={link}>Deudas</NavLink>
           </>
         )}
       </nav>

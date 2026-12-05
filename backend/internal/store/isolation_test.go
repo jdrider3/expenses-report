@@ -209,3 +209,31 @@ func TestSettingsArePerUser(t *testing.T) {
 		t.Errorf("bob month: base %d goal %d", bm.Month.SavingsBase, bm.SavingsGoal)
 	}
 }
+
+func TestDebtsArePrivate(t *testing.T) {
+	alice, bob := newPair(t)
+	ctx := context.Background()
+	id := addDebt(t, alice, sampleDebt())
+	if err := alice.PayInstallment(ctx, id, 3, debtToday); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := bob.ListDebts(ctx); err != nil || len(list.Debts) != 0 || list.TotalBalance != 0 {
+		t.Fatalf("bob lists %+v, %v", list, err)
+	}
+	_, getErr := bob.GetDebt(ctx, id)
+	for name, err := range map[string]error{
+		"get":    getErr,
+		"update": bob.UpdateDebt(ctx, id, sampleDebt()),
+		"delete": bob.DeleteDebt(ctx, id),
+		"pay":    bob.PayInstallment(ctx, id, 4, debtToday),
+		"abono":  bob.PayExtra(ctx, id, 10, "2026-01-20", ReducePlazo),
+		"undo":   bob.UndoDebtEntry(ctx, id),
+	} {
+		if !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: err = %v, want ErrNotFound", name, err)
+		}
+	}
+	if d := getDebt(t, alice, id); d.Debt.Balance != 900 || len(d.History) != 1 {
+		t.Fatalf("alice's debt changed: %+v", d)
+	}
+}
