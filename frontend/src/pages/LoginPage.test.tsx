@@ -31,6 +31,7 @@ beforeEach(() => {
 describe('LoginPage', () => {
   it('asks for a username and a hidden password', async () => {
     setup()
+    expect(screen.getByRole('img', { name: 'Mis Finanzas App' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
     expect(await screen.findByLabelText('Usuario')).toHaveAttribute('autocomplete', 'username')
     expect(screen.getByLabelText('Contraseña')).toHaveAttribute('type', 'password')

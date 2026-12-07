@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-"Finanzas": monthly income/expense tracker replacing an Excel sheet. Go + SQLite backend, React + TypeScript + Vite frontend. UI text and domain terms are in Spanish. Accounts: with Google login configured (setup in `docs/google-setup.md`) regular users sign in only with Google and the admin with a password; without it (local development) everyone uses username/password. `MAX_USERS` optionally lets any Google account sign itself up to that limit. Each user's financial data is private, and the server binds to localhost only for now (cloud-ready guardrails are planned, see Auth below).
+"Mis Finanzas App" (code and docs often say just "Finanzas"; logo: `frontend/public/icon.svg`, also the favicon, shown with the name by `ui/Logo`, and `docs/logo.svg`): monthly income/expense tracker replacing an Excel sheet. Go + SQLite backend, React + TypeScript + Vite frontend. UI text and domain terms are in Spanish. Accounts: with Google login configured (setup in `docs/google-setup.md`) regular users sign in only with Google and the admin with a password; without it (local development) everyone uses username/password. `MAX_USERS` optionally lets any Google account sign itself up to that limit. Each user's financial data is private, and the server binds to localhost only for now (cloud-ready guardrails are planned, see Auth below).
 
 ## Commands
 

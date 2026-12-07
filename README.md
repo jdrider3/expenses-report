@@ -1,4 +1,6 @@
-# Finanzas
+<img src="docs/logo.svg" alt="Mis Finanzas App" width="300">
+
+# Mis Finanzas App
 
 Control de gastos e ingresos mensual.
 Go + SQLite (backend) y React + TypeScript + Vite (frontend). UI en español, sin login (solo localhost).
