@@ -4,6 +4,8 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Never inline assets as data: URIs: the site's Content-Security-Policy (deploy/Caddyfile) only allows font files it serves.
+  build: { assetsInlineLimit: 0 },
   // strictPort: the API only accepts this origin.
   server: { port: 5173, strictPort: true, proxy: { '/api': 'http://127.0.0.1:8080' } },
   // The production build served locally (task deploy): same port the API's origin check allows, same /api proxy.
