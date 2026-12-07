@@ -5,6 +5,7 @@ import { useAuth } from '../auth'
 import { throttleMessage } from '../authMessages'
 import { btn, field } from '../ui/styles'
 import GoogleSignInButton from '../components/GoogleSignInButton'
+import Logo from '../ui/Logo'
 import { useBusy } from '../ui/useBusy'
 
 // The server sends the browser back with ?google=failed whatever the reason, so this does not reveal who has an account.
@@ -62,7 +63,7 @@ export default function LoginPage() {
   const message = error || googleMessage || notice
   return (
     <main className="mx-auto max-w-sm space-y-4 p-6">
-      <p className="text-lg font-medium text-primary">Finanzas</p>
+      <Logo size="lg" />
       <section className="rounded-3xl bg-white/80 p-6">
         <h1 className="mb-4 text-2xl font-medium">Iniciar sesión</h1>
         {message && <p role="alert" className="mb-4 rounded-2xl bg-neg/10 px-4 py-3 text-neg">{message}</p>}

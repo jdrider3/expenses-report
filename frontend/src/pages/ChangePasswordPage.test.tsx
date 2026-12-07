@@ -37,6 +37,7 @@ beforeEach(() => {
 describe('ChangePasswordPage', () => {
   it('explains why it is shown and hides every password', () => {
     setup()
+    expect(screen.getByRole('img', { name: 'Mis Finanzas App' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Cambia tu contraseña' })).toBeInTheDocument()
     expect(screen.getByText(/antes de continuar/)).toBeInTheDocument()
     for (const label of ['Contraseña actual', 'Contraseña nueva', 'Repite la contraseña nueva']) {
