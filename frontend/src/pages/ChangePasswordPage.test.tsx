@@ -13,7 +13,7 @@ const logout = vi.fn<() => Promise<void>>()
 
 const setup = () => {
   vi.mocked(useAuth).mockReturnValue({
-    status: 'authenticated', user: account({ mustChangePassword: true }), notice: '', login: vi.fn(), logout, changePassword, retry: vi.fn(),
+    status: 'authenticated', user: account({ mustChangePassword: true }), notice: '', login: vi.fn(), signup: vi.fn(), logout, changePassword, retry: vi.fn(),
   })
   return render(<ChangePasswordPage />)
 }

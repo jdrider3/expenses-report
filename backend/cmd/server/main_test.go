@@ -192,3 +192,16 @@ func TestRunFailsWhenTheAddressIsTaken(t *testing.T) {
 		t.Fatal("expected an error")
 	}
 }
+
+func TestMaxUsersFromEnv(t *testing.T) {
+	for value, want := range map[string]int{"": 0, "0": 0, " 100 ": 100} {
+		if got, err := maxUsersFromEnv(env(map[string]string{"MAX_USERS": value})); err != nil || got != want {
+			t.Errorf("%q: got %d %v, want %d", value, got, err, want)
+		}
+	}
+	for _, value := range []string{"-1", "cien", "100001"} {
+		if _, err := maxUsersFromEnv(env(map[string]string{"MAX_USERS": value})); err == nil {
+			t.Errorf("%q was accepted", value)
+		}
+	}
+}

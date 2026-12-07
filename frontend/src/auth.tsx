@@ -7,6 +7,7 @@ interface AuthState { status: Status; user: User | null; notice: string }
 
 interface Auth extends AuthState {
   login: (username: string, password: string) => Promise<void>
+  signup: (username: string, password: string) => Promise<void>
   logout: () => Promise<void>
   changePassword: (current: string, next: string) => Promise<void>
   // Asks the server again after status 'error'.
@@ -58,6 +59,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState(signedIn(user))
   }, [])
 
+  const signup = useCallback(async (username: string, password: string) => {
+    const user = await api.signup(username, password)
+    setState(signedIn(user))
+  }, [])
+
   const logout = useCallback(async () => {
     try { await api.logout() } catch { /* the session is dropped locally either way */ }
     setState({ status: 'anonymous', user: null, notice: '' })
@@ -68,7 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState(signedIn(user))
   }, [])
 
-  const value = useMemo(() => ({ ...state, login, logout, changePassword, retry: check }), [state, login, logout, changePassword, check])
+  const value = useMemo(() => ({ ...state, login, signup, logout, changePassword, retry: check }), [state, login, signup, logout, changePassword, check])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 

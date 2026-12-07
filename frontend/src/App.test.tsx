@@ -10,7 +10,7 @@ const session = vi.hoisted(() => ({ emit: null as null | ((e: SessionEvent) => v
 
 vi.mock('./api', async (original) => ({
   ...(await original<typeof import('./api')>()),
-  api: { me: vi.fn(), login: vi.fn(), logout: vi.fn(), changePassword: vi.fn(), authConfig: vi.fn(), listUsers: vi.fn(), onSessionEvent: vi.fn() },
+  api: { me: vi.fn(), login: vi.fn(), signup: vi.fn(), logout: vi.fn(), changePassword: vi.fn(), authConfig: vi.fn(), listUsers: vi.fn(), onSessionEvent: vi.fn() },
 }))
 // The pages have their own tests; here they only show which one the router picked.
 vi.mock('./pages/MonthsPage', () => ({ default: () => <p>pantalla de meses</p> }))
@@ -37,7 +37,7 @@ beforeEach(() => {
     session.emit = listener
     return () => { session.emit = null }
   })
-  vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: false })
+  vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: false, signup: 'off' })
   vi.mocked(api.logout).mockResolvedValue(undefined)
 })
 
@@ -204,5 +204,21 @@ describe('App: when the server cannot answer', () => {
     expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent('No se pudo verificar tu sesión')
     expect(screen.queryByText('pantalla de meses')).not.toBeInTheDocument()
+  })
+})
+
+describe('App: signup', () => {
+  it('creates an account from the login screen and goes straight into the app', async () => {
+    signedOut()
+    vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: false, signup: 'open' })
+    vi.mocked(api.signup).mockResolvedValue(account({ username: 'nuevo' }))
+    renderApp()
+    await userEvent.click(await screen.findByRole('button', { name: 'Crea una' }))
+    await userEvent.type(screen.getByLabelText('Usuario'), 'nuevo')
+    await userEvent.type(screen.getByLabelText(/^Contraseña/), 'a long enough password')
+    await userEvent.type(screen.getByLabelText('Repite la contraseña'), 'a long enough password')
+    await userEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }))
+    expect(api.signup).toHaveBeenCalledWith('nuevo', 'a long enough password')
+    expect(await screen.findByText('pantalla de meses')).toBeInTheDocument()
   })
 })

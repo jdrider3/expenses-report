@@ -29,8 +29,14 @@ type API struct {
 	// the header is ignored and the connection's own address is the client.
 	TrustedProxies []netip.Prefix
 
+	// MaxUsers (MAX_USERS) turns on self-service signup and caps how many regular accounts there can be.
+	// Zero leaves signup off.
+	MaxUsers int
+
 	limitersOnce sync.Once
 	byIP, byUser *auth.Limiter
+	// Per address: signup requests per hour, and accounts created per day.
+	signupTries, signups *auth.Limiter
 	// verify bounds how many password checks run at once (each allocates 64 MiB). Tests may replace it
 	// before the first request.
 	verify *auth.Gate

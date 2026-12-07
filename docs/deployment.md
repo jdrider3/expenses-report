@@ -166,6 +166,7 @@ file loaded by systemd (below), or from Secrets Manager / SSM Parameter Store if
 | `OWNER_USERNAME`, `OWNER_PASSWORD`, `OWNER_EMAIL` | first start only | The first regular account (email optional). |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional | Turn on Google sign-in; see [google-setup.md](google-setup.md). They go together with `BASE_URL`. |
 | `GOOGLE_ALLOWED_EMAILS` | optional | Emails that get a Google-only account at startup. |
+| `MAX_USERS` | optional | Opens self-service signup: anyone who reaches the site can create an account (with a password, or with Google) until there are this many regular accounts, active or not. Unset or `0` keeps signup off. Accounts the admin creates count toward the number but are not stopped by it. One address can create 5 accounts a day. |
 
 Flags: `-addr` (default `127.0.0.1:8080`) and `-db` (default `data/finanzas.db`).
 

@@ -39,6 +39,7 @@ describe('ActivityLog', () => {
     ['user.activate', 'Reactivó la cuenta'],
     ['user.password_reset', 'Restableció la contraseña'],
     ['user.delete', 'Eliminó la cuenta'],
+    ['user.signup', 'Se registró'],
     ['login.success', 'Inició sesión'],
     ['login.failure', 'Intento de inicio de sesión fallido'],
   ])('describes %s in words', async (action, words) => {

@@ -12,7 +12,7 @@ vi.mock('../api', async (original) => ({ ...(await original<typeof import('../ap
 const login = vi.fn<(u: string, p: string) => Promise<void>>()
 
 const setup = (notice = '', url = '/') => {
-  vi.mocked(useAuth).mockReturnValue({ status: 'anonymous', user: null, notice, login, logout: vi.fn(), changePassword: vi.fn(), retry: vi.fn() })
+  vi.mocked(useAuth).mockReturnValue({ status: 'anonymous', user: null, notice, login, signup: vi.fn(), logout: vi.fn(), changePassword: vi.fn(), retry: vi.fn() })
   return render(<MemoryRouter initialEntries={[url]}><LoginPage /></MemoryRouter>)
 }
 
@@ -25,7 +25,7 @@ const submit = () => userEvent.click(screen.getByRole('button', { name: 'Entrar'
 beforeEach(() => {
   vi.clearAllMocks()
   login.mockResolvedValue(undefined)
-  vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: false })
+  vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: false, signup: 'off' })
 })
 
 describe('LoginPage', () => {
@@ -127,7 +127,7 @@ describe('LoginPage', () => {
 
 describe('LoginPage: Google', () => {
   it('puts Google first, then a divider, then the password form', async () => {
-    vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: true })
+    vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: true, signup: 'off' })
     setup()
     const google = await screen.findByRole('link', { name: 'Iniciar sesión con Google' })
     const divider = screen.getByText('o con tu usuario')
@@ -146,7 +146,7 @@ describe('LoginPage: Google', () => {
   })
 
   it('offers Google as a plain link to the server when the server has it on', async () => {
-    vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: true })
+    vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: true, signup: 'off' })
     setup()
     const link = await screen.findByRole('link', { name: 'Iniciar sesión con Google' })
     expect(link).toHaveAttribute('href', '/api/auth/google/start')
@@ -168,7 +168,7 @@ describe('LoginPage: Google', () => {
   })
 
   it('explains, without saying why, when coming back from a Google sign-in that was refused', async () => {
-    vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: true })
+    vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: true, signup: 'off' })
     setup('', '/?google=failed')
     expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo iniciar sesión con Google. Inténtalo de nuevo o usa tu usuario y contraseña.')
     expect(await screen.findByRole('link', { name: 'Iniciar sesión con Google' })).toBeInTheDocument()
@@ -187,5 +187,48 @@ describe('LoginPage: Google', () => {
     await submit()
     expect(await screen.findByRole('alert')).toHaveTextContent('Usuario o contraseña incorrectos')
     expect(screen.getAllByRole('alert')).toHaveLength(1)
+  })
+})
+
+describe('LoginPage: signup', () => {
+  const config = (signup: 'off' | 'open' | 'full', google = false) =>
+    vi.mocked(api.authConfig).mockResolvedValue({ password: true, google, signup })
+
+  it('does not offer an account when signup is off', async () => {
+    setup()
+    await waitFor(() => expect(api.authConfig).toHaveBeenCalled())
+    expect(screen.queryByRole('button', { name: 'Crea una' })).not.toBeInTheDocument()
+  })
+
+  it('switches to the signup form and back', async () => {
+    config('open')
+    setup('', '/?google=failed')
+    await userEvent.click(await screen.findByRole('button', { name: 'Crea una' }))
+    expect(screen.getByRole('heading', { name: 'Crear cuenta' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Repite la contraseña')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Entrar' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Inicia sesión' }))
+    expect(screen.getByRole('button', { name: 'Entrar' })).toBeInTheDocument()
+  })
+
+  it('says a Google sign-in creates the account while there is room', async () => {
+    config('open', true)
+    setup()
+    expect(await screen.findByText('Si no tienes cuenta, se crea al entrar.')).toBeInTheDocument()
+  })
+
+  it('says there is no room when the limit is reached, and still lets people sign in', async () => {
+    config('full', true)
+    setup()
+    expect(await screen.findByText('Ya no quedan cupos para cuentas nuevas.')).toBeInTheDocument()
+    expect(screen.getByText('Solo para cuentas existentes.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Crea una' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Entrar' })).toBeEnabled()
+  })
+
+  it('explains coming back from Google when there was no room', async () => {
+    setup('', '/?google=full')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ya no quedan cupos para cuentas nuevas.')
   })
 })

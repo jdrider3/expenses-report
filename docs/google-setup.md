@@ -3,8 +3,10 @@
 The app can sign people in with Google (OpenID Connect). It is optional: without the settings below the login
 page only shows the username and password form.
 
-Only people who are **allowed** can sign in. Google proves who someone is; it never creates an account on its own.
-An allowed person is a regular user whose email Google has verified. Each allowed email is its own account with its
+By default only people who are **allowed** can sign in, and signing in never creates an account. If the server has
+`MAX_USERS` set (open signup), a new person with a verified Google email gets an account on their first sign-in until
+that limit is reached; to let any Google account do so, **publish** the consent screen (in Testing only the listed test
+users get past Google). An allowed person is a regular user whose email Google has verified. Each allowed email is its own account with its
 own private data.
 
 ## 1. Create the Google credentials (once)

@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -132,6 +133,20 @@ func allowedGoogleEmails(getenv func(string) string) []string {
 	})
 }
 
+// maxUsersFromEnv reads MAX_USERS: setting it above zero lets anyone create an account until there are that many
+// regular accounts. Unset or 0 keeps signup off.
+func maxUsersFromEnv(getenv func(string) string) (int, error) {
+	v := strings.TrimSpace(getenv("MAX_USERS"))
+	if v == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 0 || n > 100000 {
+		return 0, fmt.Errorf("MAX_USERS %q must be a number from 0 to 100000", v)
+	}
+	return n, nil
+}
+
 // timeouts bound how long a client may take, so slow or stalled connections cannot hold the server's resources.
 type timeouts struct{ readHeader, read, write, idle time.Duration }
 
@@ -224,6 +239,10 @@ func run(ctx context.Context, addr, dbPath string, getenv func(string) string) e
 	if err != nil {
 		return err
 	}
+	maxUsers, err := maxUsersFromEnv(getenv)
+	if err != nil {
+		return err
+	}
 
 	d, err := db.Open(dbPath)
 	if err != nil {
@@ -242,7 +261,10 @@ func run(ctx context.Context, addr, dbPath string, getenv func(string) string) e
 		log.Printf("Cuentas creadas para Google: %s", strings.Join(created, ", "))
 	}
 
-	a := &api.API{S: s, BaseURL: baseURL, TrustedProxies: proxies, SecureCookies: strings.HasPrefix(baseURL, "https://")}
+	a := &api.API{S: s, BaseURL: baseURL, TrustedProxies: proxies, SecureCookies: strings.HasPrefix(baseURL, "https://"), MaxUsers: maxUsers}
+	if maxUsers > 0 {
+		log.Printf("Registro abierto: máximo %d usuarios", maxUsers)
+	}
 	if gc != nil {
 		a.Google = gc
 		log.Printf("Inicio de sesión con Google activo (redirect URI: %s)", redirect)
