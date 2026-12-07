@@ -5,7 +5,7 @@ import { useAuth } from '../auth'
 import { throttleMessage } from '../authMessages'
 import { btn, field } from '../ui/styles'
 import GoogleSignInButton from '../components/GoogleSignInButton'
-import Logo from '../ui/Logo'
+import Landing from '../components/Landing'
 import { useBusy } from '../ui/useBusy'
 
 // The server sends the browser back with ?google=failed whatever the reason, so this does not reveal who has an account.
@@ -61,46 +61,44 @@ export default function LoginPage() {
 
   const googleMessage = googleResult === 'failed' ? GOOGLE_FAILED : googleResult === 'full' ? SIGNUP_FULL : ''
   const message = error || googleMessage || notice
-  return (
-    <main className="mx-auto max-w-sm space-y-4 p-6">
-      <Logo size="lg" />
-      <section className="rounded-3xl bg-white/80 p-6">
-        <h1 className="mb-4 text-2xl font-medium">Iniciar sesión</h1>
-        {message && <p role="alert" className="mb-4 rounded-2xl bg-neg/10 px-4 py-3 text-neg">{message}</p>}
-        {config && google && (
-          <>
-            <GoogleSignInButton />
-            <p className="mt-2 text-center text-xs text-zinc-500">{NOTES[config.signup]}</p>
-          </>
-        )}
-        {google && !adminForm && (
-          <p className="mt-4 text-center">
-            <button type="button" className="text-xs text-zinc-500 hover:underline" onClick={() => setAdminForm(true)}>
-              Acceso de administrador
-            </button>
-          </p>
-        )}
-        {google && adminForm && (
-          <div className="my-4 flex items-center gap-3 text-xs text-zinc-400">
-            <span className="h-px flex-1 bg-zinc-300" />administrador<span className="h-px flex-1 bg-zinc-300" />
-          </div>
-        )}
-        {passwordForm && (
-          <form onSubmit={submit} className="space-y-4">
-            <label className="flex flex-col gap-1 text-xs text-zinc-500">
-              Usuario
-              <input className={`${field} text-sm text-zinc-900`} autoComplete="username" required
-                value={username} onChange={(e) => setUsername(e.target.value)} />
-            </label>
-            <label className="flex flex-col gap-1 text-xs text-zinc-500">
-              Contraseña
-              <input ref={passwordRef} type="password" className={`${field} text-sm text-zinc-900`} autoComplete="current-password" required
-                value={password} onChange={(e) => setPassword(e.target.value)} />
-            </label>
-            <button type="submit" className={`${btn.filled} w-full`} disabled={busy}>Entrar</button>
-          </form>
-        )}
-      </section>
-    </main>
+  const card = (
+    <section className="rounded-3xl bg-white/80 p-6">
+      <h2 className="mb-4 text-2xl font-medium">Iniciar sesión</h2>
+      {message && <p role="alert" className="mb-4 rounded-2xl bg-neg/10 px-4 py-3 text-neg">{message}</p>}
+      {config && google && (
+        <>
+          <GoogleSignInButton />
+          <p className="mt-2 text-center text-xs text-zinc-500">{NOTES[config.signup]}</p>
+        </>
+      )}
+      {google && !adminForm && (
+        <p className="mt-4 text-center">
+          <button type="button" className="text-xs text-zinc-500 hover:underline" onClick={() => setAdminForm(true)}>
+            Acceso de administrador
+          </button>
+        </p>
+      )}
+      {google && adminForm && (
+        <div className="my-4 flex items-center gap-3 text-xs text-zinc-400">
+          <span className="h-px flex-1 bg-zinc-300" />administrador<span className="h-px flex-1 bg-zinc-300" />
+        </div>
+      )}
+      {passwordForm && (
+        <form onSubmit={submit} className="space-y-4">
+          <label className="flex flex-col gap-1 text-xs text-zinc-500">
+            Usuario
+            <input className={`${field} text-sm text-zinc-900`} autoComplete="username" required
+              value={username} onChange={(e) => setUsername(e.target.value)} />
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-zinc-500">
+            Contraseña
+            <input ref={passwordRef} type="password" className={`${field} text-sm text-zinc-900`} autoComplete="current-password" required
+              value={password} onChange={(e) => setPassword(e.target.value)} />
+          </label>
+          <button type="submit" className={`${btn.filled} w-full`} disabled={busy}>Entrar</button>
+        </form>
+      )}
+    </section>
   )
+  return <Landing signIn={card} />
 }
