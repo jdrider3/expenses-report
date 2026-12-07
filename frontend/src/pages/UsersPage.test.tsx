@@ -8,7 +8,7 @@ import UsersPage from './UsersPage'
 
 vi.mock('../api', async (original) => ({
   ...(await original<typeof import('../api')>()),
-  api: { listUsers: vi.fn(), createUser: vi.fn(), updateUser: vi.fn(), resetUserPassword: vi.fn(), deleteUser: vi.fn(), listAudit: vi.fn() },
+  api: { listUsers: vi.fn(), createUser: vi.fn(), updateUser: vi.fn(), resetUserPassword: vi.fn(), deleteUser: vi.fn(), listAudit: vi.fn(), authConfig: vi.fn() },
 }))
 vi.mock('../auth', () => ({ useAuth: vi.fn() }))
 
@@ -26,6 +26,7 @@ beforeEach(() => {
   vi.mocked(useAuth).mockReturnValue({ status: 'authenticated', user: root, notice: '', login: vi.fn(), logout: vi.fn(), changePassword: vi.fn(), retry: vi.fn() })
   vi.mocked(api.listUsers).mockResolvedValue([root, ana, bea, cris, dani])
   vi.mocked(api.listAudit).mockResolvedValue([])
+  vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: false, signup: 'off' })
   vi.mocked(api.createUser).mockResolvedValue({ user: account({ id: 6, username: 'eli' }), temporaryPassword: 'Xk4mP9qR7tWv2hJn5cBz' })
   vi.mocked(api.updateUser).mockResolvedValue(ana)
   vi.mocked(api.resetUserPassword).mockResolvedValue({ temporaryPassword: 'Nw8sD3fG6kLp4aYe7uMx' })
@@ -86,6 +87,48 @@ describe('UsersPage: the accounts', () => {
     expect(screen.queryByRole('button', { name: 'Restablecer contraseña de dani' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Desactivar dani' })).toBeInTheDocument() // the other actions stay
     expect(screen.getByRole('button', { name: 'Restablecer contraseña de ana' })).toBeInTheDocument()
+  })
+})
+
+describe('UsersPage: with Google sign-in on', () => {
+  const noEmail = account({ id: 7, username: 'sinmail', email: undefined })
+
+  beforeEach(() => {
+    vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: true, signup: 'off' })
+    vi.mocked(api.listUsers).mockResolvedValue([root, ana, cris, noEmail])
+  })
+
+  it('offers no password to regular users and points out who cannot get in', async () => {
+    render(<UsersPage />)
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Restablecer contraseña de ana' })).not.toBeInTheDocument())
+    expect((await row('cris')).queryByText(/debe cambiar la contraseña/)).not.toBeInTheDocument()
+    expect((await row('sinmail')).getByText(/sin correo: no puede entrar/)).toBeInTheDocument()
+    expect((await row('ana')).queryByText(/sin correo/)).not.toBeInTheDocument()
+  })
+
+  it('creates a regular user who signs in with Google, asking for the email', async () => {
+    render(<UsersPage />)
+    await row('ana')
+    await userEvent.click(screen.getByRole('button', { name: 'Agregar usuario' }))
+    const form = dialog('Nuevo usuario')
+    expect(form.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(form.getByLabelText('Correo')).toBeRequired()
+    await userEvent.type(form.getByLabelText('Usuario'), 'eli')
+    await userEvent.type(form.getByLabelText('Correo'), 'eli@example.com')
+    await userEvent.click(form.getByRole('button', { name: 'Crear' }))
+    expect(api.createUser).toHaveBeenCalledWith({ username: 'eli', email: 'eli@example.com', role: 'user', googleOnly: true })
+  })
+
+  it('still gives a new administrator a password', async () => {
+    render(<UsersPage />)
+    await row('ana')
+    await userEvent.click(screen.getByRole('button', { name: 'Agregar usuario' }))
+    const form = dialog('Nuevo usuario')
+    await userEvent.selectOptions(form.getByLabelText('Rol'), 'admin')
+    expect(form.getByText(/contraseña temporal/)).toBeInTheDocument()
+    await userEvent.type(form.getByLabelText('Usuario'), 'otro')
+    await userEvent.click(form.getByRole('button', { name: 'Crear' }))
+    expect(api.createUser).toHaveBeenCalledWith({ username: 'otro', email: '', role: 'admin', googleOnly: false })
   })
 })
 

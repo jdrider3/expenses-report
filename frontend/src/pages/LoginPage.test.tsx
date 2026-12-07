@@ -17,7 +17,7 @@ const setup = (notice = '', url = '/') => {
 }
 
 const fill = async (user: string, password: string) => {
-  await userEvent.type(screen.getByLabelText('Usuario'), user)
+  await userEvent.type(await screen.findByLabelText('Usuario'), user)
   await userEvent.type(screen.getByLabelText('Contraseña'), password)
 }
 const submit = () => userEvent.click(screen.getByRole('button', { name: 'Entrar' }))
@@ -25,14 +25,14 @@ const submit = () => userEvent.click(screen.getByRole('button', { name: 'Entrar'
 beforeEach(() => {
   vi.clearAllMocks()
   login.mockResolvedValue(undefined)
-  vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: false })
+  vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: false, signup: 'off' })
 })
 
 describe('LoginPage', () => {
-  it('asks for a username and a hidden password', () => {
+  it('asks for a username and a hidden password', async () => {
     setup()
     expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Usuario')).toHaveAttribute('autocomplete', 'username')
+    expect(await screen.findByLabelText('Usuario')).toHaveAttribute('autocomplete', 'username')
     expect(screen.getByLabelText('Contraseña')).toHaveAttribute('type', 'password')
     expect(screen.getByLabelText('Contraseña')).toHaveAttribute('autocomplete', 'current-password')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -126,52 +126,62 @@ describe('LoginPage', () => {
 })
 
 describe('LoginPage: Google', () => {
-  it('puts Google first, then a divider, then the password form', async () => {
-    vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: true })
+  const withGoogle = (signup: 'off' | 'open' | 'full' = 'off') =>
+    vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: true, signup })
+
+  it('offers only Google, as a plain link to the server, with the password form out of the way', async () => {
+    withGoogle()
     setup()
-    const google = await screen.findByRole('link', { name: 'Iniciar sesión con Google' })
-    const divider = screen.getByText('o con tu usuario')
-    const user = screen.getByLabelText('Usuario')
-    expect(google.compareDocumentPosition(divider) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(divider.compareDocumentPosition(user) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(await screen.findByRole('link', { name: 'Iniciar sesión con Google' })).toHaveAttribute('href', '/api/auth/google/start')
     expect(screen.getByText('Solo para cuentas autorizadas.')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Usuario')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Entrar' })).not.toBeInTheDocument()
   })
 
-  it('shows neither the divider nor the note when Google is off, only the form', async () => {
+  it('lets the administrator open the password form and sign in', async () => {
+    withGoogle()
     setup()
-    await waitFor(() => expect(api.authConfig).toHaveBeenCalled())
-    expect(screen.queryByText('o con tu usuario')).not.toBeInTheDocument()
-    expect(screen.queryByText('Solo para cuentas autorizadas.')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('Usuario')).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: 'Acceso de administrador' }))
+    await fill('root', 'a long password')
+    await submit()
+    expect(login).toHaveBeenCalledExactlyOnceWith('root', 'a long password')
+    expect(screen.queryByRole('button', { name: 'Acceso de administrador' })).not.toBeInTheDocument()
   })
 
-  it('offers Google as a plain link to the server when the server has it on', async () => {
-    vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: true })
+  it.each([
+    ['open', /Si no tienes cuenta, se crea al entrar/],
+    ['full', /Ya no quedan cupos: solo entran las cuentas existentes/],
+  ] as const)('says what signing in does while signup is %s', async (signup, note) => {
+    withGoogle(signup)
     setup()
-    const link = await screen.findByRole('link', { name: 'Iniciar sesión con Google' })
-    expect(link).toHaveAttribute('href', '/api/auth/google/start')
-    expect(screen.getByRole('button', { name: 'Entrar' })).toBeInTheDocument() // the password form stays
+    expect(await screen.findByText(note)).toBeInTheDocument()
   })
 
-  it('does not offer it when the server has it off', async () => {
+  it('shows only the password form when Google is off', async () => {
     setup()
-    await waitFor(() => expect(api.authConfig).toHaveBeenCalled())
+    expect(await screen.findByRole('button', { name: 'Entrar' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Iniciar sesión con Google' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Acceso de administrador' })).not.toBeInTheDocument()
   })
 
-  it('does not offer it, and still works, when the options cannot be read', async () => {
+  it('still offers the password form when the options cannot be read', async () => {
     vi.mocked(api.authConfig).mockRejectedValue(new TypeError('Failed to fetch'))
     setup()
-    await waitFor(() => expect(api.authConfig).toHaveBeenCalled())
+    expect(await screen.findByRole('button', { name: 'Entrar' })).toBeEnabled()
     expect(screen.queryByRole('link', { name: 'Iniciar sesión con Google' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Entrar' })).toBeEnabled()
   })
 
   it('explains, without saying why, when coming back from a Google sign-in that was refused', async () => {
-    vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: true })
+    withGoogle()
     setup('', '/?google=failed')
-    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo iniciar sesión con Google. Inténtalo de nuevo o usa tu usuario y contraseña.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo iniciar sesión con Google. Inténtalo de nuevo.')
     expect(await screen.findByRole('link', { name: 'Iniciar sesión con Google' })).toBeInTheDocument()
+  })
+
+  it('explains coming back from Google when there was no room', async () => {
+    withGoogle('full')
+    setup('', '/?google=full')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ya no quedan cupos para cuentas nuevas.')
   })
 
   it('shows no message for other query strings', async () => {

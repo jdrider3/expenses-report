@@ -166,6 +166,7 @@ file loaded by systemd (below), or from Secrets Manager / SSM Parameter Store if
 | `OWNER_USERNAME`, `OWNER_PASSWORD`, `OWNER_EMAIL` | first start only | The first regular account (email optional). |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional | Turn on Google sign-in; see [google-setup.md](google-setup.md). They go together with `BASE_URL`. |
 | `GOOGLE_ALLOWED_EMAILS` | optional | Emails that get a Google-only account at startup. |
+| `MAX_USERS` | optional | Opens self-service signup: anyone with a Google account gets an account on their first sign-in, until there are this many regular accounts, active or not. Needs the Google settings (the server will not start without them). Unset or `0` keeps signup off. Accounts the admin creates count toward the number but are not stopped by it. One address can create 5 accounts a day. |
 
 Flags: `-addr` (default `127.0.0.1:8080`) and `-db` (default `data/finanzas.db`).
 
@@ -313,9 +314,10 @@ server runs is **not** a valid backup; use Litestream, or `sqlite3 finanzas.db "
 
 ## 4. Google sign-in in production
 
-Follow [google-setup.md](google-setup.md), with these changes: register
+Once Google is configured, regular users can only sign in with it (only the admin keeps a password), so give every existing
+regular account its Google email on the Usuarios page. Follow [google-setup.md](google-setup.md), with these changes: register
 `https://finanzas.example.com/api/auth/google/callback` as an authorized redirect URI, set `BASE_URL` to the same address,
-and either keep the consent screen in Testing with every user added as a test user, or publish it.
+and note that the consent screen can stay in Testing: it does not restrict who signs in, the app does.
 
 ## 5. Updating
 

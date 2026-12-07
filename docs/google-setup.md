@@ -1,10 +1,13 @@
 # Signing in with Google: setup
 
-The app can sign people in with Google (OpenID Connect). It is optional: without the settings below the login
-page only shows the username and password form.
+The app can sign people in with Google (OpenID Connect). It is optional: without the settings below everyone signs
+in with a username and password. **With them, regular users can only sign in with Google** and only the admin keeps a
+password, so every regular account needs its Google email (set it on the Usuarios page).
 
-Only people who are **allowed** can sign in. Google proves who someone is; it never creates an account on its own.
-An allowed person is a regular user whose email Google has verified. Each allowed email is its own account with its
+By default only people who are **allowed** can sign in, and signing in never creates an account. If the server has
+`MAX_USERS` set (open signup), a new person with a verified Google email gets an account on their first sign-in until
+that limit is reached. Google's consent screen does **not** restrict who gets that far, even in Testing (see step 1):
+the app decides who gets in. An allowed person is a regular user whose email Google has verified. Each allowed email is its own account with its
 own private data.
 
 ## 1. Create the Google credentials (once)
@@ -12,10 +15,13 @@ own private data.
 1. Open the [Google Cloud console](https://console.cloud.google.com/) and create a project (or pick one).
 2. **APIs & Services → OAuth consent screen** (called *Google Auth Platform* in the newer console):
    - User type **External**, app name `Finanzas`, your email as support and developer contact.
-   - Scopes: the defaults are enough (`openid`, `email`, `profile`). No sensitive scopes.
-   - Leave the app in **Testing** and add every Google address that should sign in under **Test users**.
-     While the app is in Testing only those addresses can get past Google's screen, and Google shows an
-     "unverified app" warning that you can click through. Publishing is only needed for people outside that list.
+   - Scopes: nothing to add. The app asks only for `openid` and `email`. No sensitive scopes.
+   - You can leave the app in **Testing**, without adding test users. Google exempts apps that ask only for name,
+     email and profile from the test user list, the warning screen and the 7-day expiry
+     ([Manage App Audience](https://support.google.com/cloud/answer/15549945)). So the Testing status is not a lock:
+     with `MAX_USERS` set, any Google account can take a place.
+   - Publishing is not needed. Google requires a home page and a privacy policy link for published external apps,
+     and the app has neither page.
 3. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
    - Application type **Web application**.
    - **Authorized redirect URIs**: `http://localhost:5173/api/auth/google/callback`
@@ -77,7 +83,7 @@ Open <http://localhost:5173>. The login page shows **Iniciar sesión con Google*
 | Symptom | Likely cause |
 | --- | --- |
 | Google shows `redirect_uri_mismatch` | The URI registered in step 1 is not exactly `BASE_URL` + `/api/auth/google/callback`. |
-| Google shows "access blocked" / "app not verified" | The app is in Testing and that address is not under **Test users**. |
+| Google shows "access blocked" / "app not verified" | The client asks for more than `openid` and `email`, or the address is blocked by its own organization. In Testing, adding it under **Test users** may help. |
 | Back on the login page with "No se pudo iniciar sesión con Google" | Read the server log line `google sign-in refused: ...`. Typical reasons: the email is not on the allowlist (add it to `GOOGLE_ALLOWED_EMAILS` and restart), the account is inactive, or the browser lost the flow cookie (opened the callback in another browser, or took more than 10 minutes). |
 | No **Iniciar sesión con Google** button | `GET /api/auth/config` says `"google": false`: the server was started without the Google variables. |
 | Server exits with `google sign-in needs ... too` | Only some of `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `BASE_URL` are set. |

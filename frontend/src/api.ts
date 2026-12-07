@@ -54,8 +54,10 @@ export interface AuditEvent { id: number; at: string; actor: string; action: str
 export interface NewAccount { username: string; email: string; role: Role; googleOnly: boolean }
 // The new account, and the temporary password to hand over (shown once; absent for Google-only accounts).
 export interface CreatedAccount { user: User; temporaryPassword?: string }
-// Which sign-in methods the server offers.
-export interface AuthConfig { password: boolean; google: boolean }
+// Which sign-in methods the server offers. With google on, only the admin signs in with a password.
+// signup: 'off' only the admin creates accounts, 'open' anyone with Google may, 'full' the account limit is reached.
+export type SignupState = 'off' | 'open' | 'full'
+export interface AuthConfig { password: boolean; google: boolean; signup: SignupState }
 
 // An error answered by the API: status is the HTTP status and code an optional machine-readable reason.
 export class ApiError extends Error {

@@ -37,7 +37,7 @@ beforeEach(() => {
     session.emit = listener
     return () => { session.emit = null }
   })
-  vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: false })
+  vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: false, signup: 'off' })
   vi.mocked(api.logout).mockResolvedValue(undefined)
 })
 
