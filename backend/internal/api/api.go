@@ -327,6 +327,8 @@ func (a *API) Handler() http.Handler {
 		writeJSON(w, 200, f)
 	})
 
+	debtRoutes(data)
+
 	// /healthz sits outside the guard: monitors and load balancers call it with the instance address as Host.
 	root := http.NewServeMux()
 	root.HandleFunc("/healthz", a.healthz)

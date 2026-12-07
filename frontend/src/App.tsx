@@ -2,6 +2,8 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth'
 import AppBar from './components/AppBar'
 import ChangePasswordPage from './pages/ChangePasswordPage'
+import DebtPage from './pages/DebtPage'
+import DebtsPage from './pages/DebtsPage'
 import LoginPage from './pages/LoginPage'
 import MonthPage from './pages/MonthPage'
 import MonthsPage from './pages/MonthsPage'
@@ -25,6 +27,8 @@ function Screens() {
       <Route path="/" element={<MonthsPage />} />
       <Route path="/meses/:id" element={<MonthPage />} />
       <Route path="/plantillas" element={<TemplatesPage />} />
+      <Route path="/deudas" element={<DebtsPage />} />
+      <Route path="/deudas/:id" element={<DebtPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

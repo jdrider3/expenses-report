@@ -13,6 +13,8 @@ vi.mock('./api', async (original) => ({
   api: { me: vi.fn(), login: vi.fn(), logout: vi.fn(), changePassword: vi.fn(), authConfig: vi.fn(), listUsers: vi.fn(), onSessionEvent: vi.fn() },
 }))
 // The pages have their own tests; here they only show which one the router picked.
+vi.mock('./pages/DebtsPage', () => ({ default: () => <p>pantalla de deudas</p> }))
+vi.mock('./pages/DebtPage', () => ({ default: () => <p>pantalla de una deuda</p> }))
 vi.mock('./pages/MonthsPage', () => ({ default: () => <p>pantalla de meses</p> }))
 vi.mock('./pages/MonthPage', () => ({ default: () => <p>pantalla de un mes</p> }))
 vi.mock('./pages/TemplatesPage', () => ({ default: () => <p>pantalla de plantillas</p> }))
@@ -91,6 +93,8 @@ describe('App: what each role sees', () => {
   it.each([
     ['/meses/3', 'pantalla de un mes'],
     ['/plantillas', 'pantalla de plantillas'],
+    ['/deudas', 'pantalla de deudas'],
+    ['/deudas/4', 'pantalla de una deuda'],
     ['/usuarios', 'pantalla de meses'], // the admin area does not exist for a regular user
     ['/cualquier-cosa', 'pantalla de meses'],
   ])('sends a regular user at %s to the right screen', async (path, text) => {

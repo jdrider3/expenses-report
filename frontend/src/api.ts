@@ -16,6 +16,25 @@ export type FundFrequency = 'Quincenal' | 'Mensual'
 export interface FundSettings { frequency: FundFrequency; aporte1: number; aporte2: number }
 export interface FixedTemplate { id: number; category: string; concept: string; dueDay: number; defaultAmount: number; active: boolean }
 export interface IncomeTemplate { id: number; source: string; defaultAmount: number; active: boolean }
+export type RateType = 'EA' | 'MV'
+// What an abono extraordinario reduces.
+export type AbonoStrategy = 'plazo' | 'cuota'
+// A debt's current state as the latest statement shows it. payment includes insurance.
+export interface DebtInput {
+  name: string; entity: string; originalAmount: number; balance: number; rate: number; rateType: RateType
+  payment: number; insurance: number; nextNumber: number; totalCuotas: number; dueDay: number
+}
+// nextPayment, nextDate, endDate and lastNumber are empty once paid. mismatch: the table ends away from totalCuotas.
+export interface Debt extends DebtInput {
+  id: number; paid: boolean; nextPayment: number; nextDate: string; endDate: string; lastNumber: number; mismatch: boolean
+}
+export interface DebtRow { date: string; number: number; interest: number; principal: number; insurance: number; payment: number; balance: number }
+export interface DebtEntry {
+  id: number; kind: 'cuota' | 'abono'; date: string; number: number; amount: number; interest: number
+  strategy: AbonoStrategy | ''
+}
+export interface DebtDetail { debt: Debt; schedule: DebtRow[]; history: DebtEntry[]; canUndo: boolean }
+export interface DebtList { debts: Debt[]; totalBalance: number; totalOriginal: number; totalMonthly: number }
 export interface Summary {
   ingresosEsperados: number; ingresosRecibidos: number
   gastosFijos: number; gastosPagados: number; gastosPendientes: number
@@ -155,6 +174,17 @@ export const api = {
     e.id ? req('PUT', `/api/variable-expenses/${e.id}`, e) : req('POST', '/api/variable-expenses', e),
   deleteVariable: (id: number) => req<void>('DELETE', `/api/variable-expenses/${id}`),
 
+
+  listDebts: () => req<DebtList>('GET', '/api/debts'),
+  getDebt: (id: number) => req<DebtDetail>('GET', `/api/debts/${id}`),
+  createDebt: (d: DebtInput) => req<DebtDetail>('POST', '/api/debts', d),
+  updateDebt: (id: number, d: DebtInput) => req<DebtDetail>('PUT', `/api/debts/${id}`, d),
+  deleteDebt: (id: number) => req<void>('DELETE', `/api/debts/${id}`),
+  // number: the cuota shown as next, so a repeated click cannot register two.
+  payDebtInstallment: (id: number, number: number) => req<DebtDetail>('POST', `/api/debts/${id}/payments`, { number }),
+  addDebtAbono: (id: number, amount: number, date: string, strategy: AbonoStrategy) =>
+    req<DebtDetail>('POST', `/api/debts/${id}/abonos`, { amount, date, strategy }),
+  undoDebtEntry: (id: number) => req<DebtDetail>('DELETE', `/api/debts/${id}/entries/last`),
 
   getSavingsSettings: () => req<SavingsSettings>('GET', '/api/templates/savings'),
   saveSavingsSettings: (s: SavingsSettings) => req<SavingsSettings>('PUT', '/api/templates/savings', s),

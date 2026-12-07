@@ -60,6 +60,17 @@ export function categoryStyle(category: string): { icon: string; badge: string }
 
 const NO_CATEGORY = 'Sin categoría'
 
+// Badge for a debt: the icon its name suggests ("Carro", "Arriendo"), otherwise the generic debt card.
+export function DebtBadge({ name }: { name: string }) {
+  const style = categoryStyle(name)
+  const { icon, badge } = style.icon === ICON.tag ? categoryStyle('deuda') : style
+  return (
+    <span className={`grid size-10 shrink-0 place-items-center rounded-full ${badge}`}>
+      <Icon d={icon} className="size-6" />
+    </span>
+  )
+}
+
 function Badge({ category, size }: { category: string; size: 'md' | 'sm' }) {
   const { icon, badge } = categoryStyle(category)
   const box = size === 'md' ? 'size-8' : 'size-7'

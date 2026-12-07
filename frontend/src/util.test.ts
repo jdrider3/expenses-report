@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MONTH_NAMES, errorMessage, formatCOP, formatDateTime, fundLevel, localDate, monthElapsed, monthLabel, spendPace, today, toInt, withRunningBalance } from './util'
+import { MONTH_NAMES, daysUntil, errorMessage, formatCOP, formatDateTime, formatMonthYear, formatShortDate, fundLevel, localDate, monthElapsed, monthLabel, spendPace, today, toInt, withRunningBalance } from './util'
 
 const plain = (s: string) => s.replace(/\s/g, ' ')
 
@@ -136,5 +136,31 @@ describe('formatDateTime', () => {
   it('returns what it cannot read unchanged', () => {
     expect(formatDateTime('not a date')).toBe('not a date')
     expect(formatDateTime('')).toBe('')
+  })
+})
+
+describe('formatShortDate and formatMonthYear', () => {
+  it('show an ISO date with a short Spanish month', () => {
+    expect(formatShortDate('2027-01-05')).toBe('5 ene 2027')
+    expect(formatShortDate('2026-12-31')).toBe('31 dic 2026')
+    expect(formatMonthYear('2027-09-05')).toBe('sep 2027')
+  })
+
+  it('return what they cannot read unchanged', () => {
+    expect(formatShortDate('')).toBe('')
+    expect(formatMonthYear('mañana')).toBe('mañana')
+  })
+})
+
+describe('daysUntil', () => {
+  const now = new Date(2026, 11, 30, 23, 59)
+  it('counts calendar days, negative for past dates', () => {
+    expect(daysUntil('2026-12-30', now)).toBe(0)
+    expect(daysUntil('2027-01-02', now)).toBe(3)
+    expect(daysUntil('2026-12-25', now)).toBe(-5)
+  })
+
+  it('is null for an unreadable date', () => {
+    expect(daysUntil('', now)).toBeNull()
   })
 })
