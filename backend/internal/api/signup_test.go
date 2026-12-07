@@ -6,132 +6,136 @@ import (
 	"strings"
 	"testing"
 
-	"finanzas/internal/auth"
 	"finanzas/internal/google"
 )
 
-const signupPW = "a long enough password"
-
-func signupBody(user, pw string) string {
-	return fmt.Sprintf(`{"username":%q,"password":%q}`, user, pw)
-}
-
-// newSignupFixture has three regular users already; room is how many more fit.
-func newSignupFixture(t *testing.T, room int) *authFixture {
+// googleSignIn goes through the whole Google flow as that identity, and returns where the browser ends up and the
+// session it got, if any.
+func googleSignIn(t *testing.T, f *authFixture, g *fakeGoogle, sub, email, remote string) (to, session string) {
 	t.Helper()
+	g.identity = google.Identity{Subject: sub, Email: email}
+	flow := f.startGoogle(t)
+	w := f.callback(t, okQuery(g), flow, remote)
+	if hasCookie(w, sessionCookie) {
+		session = sessionOf(t, w).Value
+	}
+	return w.Header().Get("Location"), session
+}
+
+func signupStateIs(t *testing.T, f *authFixture, want string) {
+	t.Helper()
+	if w := f.call(t, "GET", "/api/auth/config", "", ""); !strings.Contains(w.Body.String(), `"signup":"`+want+`"`) {
+		t.Fatalf("config: %s, want signup %s", w.Body, want)
+	}
+}
+
+func TestSignupNeedsBothGoogleAndALimit(t *testing.T) {
 	f := newAuthFixture(t)
-	f.a.MaxUsers = 3 + room
-	return f
-}
-
-func TestSignupIsOffByDefault(t *testing.T) {
-	f := newAuthFixture(t)
-	if w := f.call(t, "POST", "/api/auth/signup", signupBody("nuevo", signupPW), ""); w.Code != http.StatusNotFound {
-		t.Fatalf("signup: %d", w.Code)
-	}
-	if w := f.call(t, "GET", "/api/auth/config", "", ""); !strings.Contains(w.Body.String(), `"signup":"off"`) {
-		t.Fatalf("config: %s", w.Body)
-	}
-}
-
-func TestSignupCreatesTheAccountAndSignsIn(t *testing.T) {
-	f := newSignupFixture(t, 1)
-	if w := f.call(t, "GET", "/api/auth/config", "", ""); !strings.Contains(w.Body.String(), `"signup":"open"`) {
-		t.Fatalf("config: %s", w.Body)
-	}
-	w := f.call(t, "POST", "/api/auth/signup", signupBody("nuevo", signupPW), "")
-	if w.Code != http.StatusCreated {
-		t.Fatalf("signup: %d %s", w.Code, w.Body)
-	}
-	cookie := sessionOf(t, w)
-	if me := f.call(t, "GET", "/api/months", "", cookie.Value); me.Code != http.StatusOK {
-		t.Fatalf("the new session cannot use the app: %d %s", me.Code, me.Body)
-	}
-	f.login(t, "nuevo", signupPW)
-
-	// That was the last place.
-	if w := f.call(t, "GET", "/api/auth/config", "", ""); !strings.Contains(w.Body.String(), `"signup":"full"`) {
-		t.Fatalf("config: %s", w.Body)
-	}
-	w = f.call(t, "POST", "/api/auth/signup", signupBody("tarde", signupPW), "")
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"code":"signup_full"`) {
-		t.Fatalf("over the limit: %d %s", w.Code, w.Body)
-	}
-}
-
-func TestSignupRejectsBadRequests(t *testing.T) {
-	f := newSignupFixture(t, 5)
-	for name, tc := range map[string]struct {
-		body string
-		want int
-	}{
-		"short password":   {signupBody("nuevo", "short"), http.StatusBadRequest},
-		"invalid username": {signupBody("a b", signupPW), http.StatusBadRequest},
-		"taken username":   {signupBody("ANA", signupPW), http.StatusConflict},
-		"role smuggled in": {`{"username":"x","password":"a long enough password","role":"admin"}`, http.StatusBadRequest},
-		"email not taken":  {`{"username":"x","password":"a long enough password","email":"ana@example.com"}`, http.StatusBadRequest},
-	} {
-		t.Run(name, func(t *testing.T) {
-			if w := f.call(t, "POST", "/api/auth/signup", tc.body, ""); w.Code != tc.want {
-				t.Fatalf("got %d %s, want %d", w.Code, w.Body, tc.want)
-			}
-		})
-	}
-}
-
-func TestOneAddressCanCreateOnlyAFewAccounts(t *testing.T) {
-	f := newSignupFixture(t, 50)
-	const from, elsewhere = "192.0.2.10:1000", "192.0.2.11:1000"
-	for i := range 5 {
-		if w := f.callFrom(t, "POST", "/api/auth/signup", signupBody(fmt.Sprintf("u%d", i), signupPW), "", from); w.Code != http.StatusCreated {
-			t.Fatalf("account %d: %d %s", i, w.Code, w.Body)
-		}
-	}
-	w := f.callFrom(t, "POST", "/api/auth/signup", signupBody("u6", signupPW), "", from)
-	if w.Code != http.StatusTooManyRequests || !strings.Contains(w.Body.String(), `"code":"signup_limit"`) {
-		t.Fatalf("sixth: %d %s", w.Code, w.Body)
-	}
-	if w := f.callFrom(t, "POST", "/api/auth/signup", signupBody("u7", signupPW), "", elsewhere); w.Code != http.StatusCreated {
-		t.Fatalf("another address: %d %s", w.Code, w.Body)
-	}
-}
-
-func TestSignupRequestsFromOneAddressAreLimited(t *testing.T) {
-	f := newSignupFixture(t, 5)
-	for range 20 {
-		f.call(t, "POST", "/api/auth/signup", signupBody("ana", signupPW), "")
-	}
-	if w := f.call(t, "POST", "/api/auth/signup", signupBody("nuevo", signupPW), ""); w.Code != http.StatusTooManyRequests {
-		t.Fatalf("got %d %s", w.Code, w.Body)
-	}
-}
-
-func TestSignupIsRefusedWhileTheServerIsBusyHashing(t *testing.T) {
-	f := newSignupFixture(t, 5)
-	gate := auth.NewGate(1)
-	gate.TryAcquire()
-	f.a.verify = gate
-	if w := f.call(t, "POST", "/api/auth/signup", signupBody("nuevo", signupPW), ""); w.Code != http.StatusServiceUnavailable {
-		t.Fatalf("got %d %s", w.Code, w.Body)
-	}
+	f.a.MaxUsers = 100
+	signupStateIs(t, f, "off")
+	g, _ := newGoogleFixture(t)
+	signupStateIs(t, g, "off")
 }
 
 func TestGoogleCreatesAnAccountOnlyWhileSignupHasRoom(t *testing.T) {
 	f, g := newGoogleFixture(t)
-	f.a.MaxUsers = 4
-	signIn := func(sub, email string) (string, bool) {
-		g.identity = google.Identity{Subject: sub, Email: email}
-		flow := f.startGoogle(t)
-		w := f.callback(t, "state="+g.state+"&code=c", flow, "192.0.2.20:1000")
-		return w.Header().Get("Location"), hasCookie(w, "finanzas_session")
+	f.a.MaxUsers = 4 // the fixture has three regular users
+	signupStateIs(t, f, "open")
+	const from = "192.0.2.20:1000"
+
+	to, session := googleSignIn(t, f, g, "sub-new", "new@example.com", from)
+	if to != "/" || session == "" {
+		t.Fatalf("new person: %s", to)
 	}
-	if to, in := signIn("sub-new", "new@example.com"); to != "/" || !in {
-		t.Fatalf("new person: %s %v", to, in)
+	if w := f.call(t, "GET", "/api/months", "", session); w.Code != http.StatusOK {
+		t.Fatalf("the new session cannot use the app: %d %s", w.Code, w.Body)
 	}
-	if to, in := signIn("sub-late", "late@example.com"); to != "/?google=full" || in {
-		t.Fatalf("no room: %s %v", to, in)
+	signupStateIs(t, f, "full")
+	if to, session := googleSignIn(t, f, g, "sub-late", "late@example.com", from); to != "/?google=full" || session != "" {
+		t.Fatalf("no room: %s %q", to, session)
 	}
-	if to, in := signIn("sub-new", "new@example.com"); to != "/" || !in {
-		t.Fatalf("existing account when full: %s %v", to, in)
+	if to, session := googleSignIn(t, f, g, "sub-new", "new@example.com", from); to != "/" || session == "" {
+		t.Fatalf("existing account when full: %s", to)
+	}
+}
+
+func TestOneAddressCanCreateOnlyAFewAccounts(t *testing.T) {
+	f, g := newGoogleFixture(t)
+	f.a.MaxUsers = 50
+	const from, elsewhere = "192.0.2.10:1000", "192.0.2.11:1000"
+	signIn := func(i int, remote string) string {
+		to, _ := googleSignIn(t, f, g, fmt.Sprintf("sub-%d", i), fmt.Sprintf("u%d@example.com", i), remote)
+		return to
+	}
+	for i := range 5 {
+		if to := signIn(i, from); to != "/" {
+			t.Fatalf("account %d: %s", i, to)
+		}
+	}
+	if to := signIn(5, from); to != failedRedirect {
+		t.Fatalf("sixth: %s", to)
+	}
+	if to := signIn(0, from); to != "/" {
+		t.Fatalf("signing in again is not creating: %s", to)
+	}
+	if to := signIn(6, elsewhere); to != "/" {
+		t.Fatalf("another address: %s", to)
+	}
+}
+
+func TestWithGoogleOnlyTheAdminSignsInWithAPassword(t *testing.T) {
+	f, _ := newGoogleFixture(t)
+	f.login(t, "root", adminPW)
+	w := f.call(t, "POST", "/api/auth/login", `{"username":"ana","password":"`+anaPW+`"}`, "")
+	wrong := f.call(t, "POST", "/api/auth/login", `{"username":"nobody","password":"`+anaPW+`"}`, "")
+	if w.Code != http.StatusUnauthorized || w.Body.String() != wrong.Body.String() || len(w.Result().Cookies()) != 0 {
+		t.Fatalf("a user's right password: %d %s, want the same refusal as %s", w.Code, w.Body, wrong.Body)
+	}
+}
+
+func TestAPendingPasswordChangeDoesNotBlockSomeoneUsingGoogle(t *testing.T) {
+	f, g := newGoogleFixture(t)
+	if _, err := f.s.DB.ExecContext(t.Context(), `UPDATE users SET must_change_password=1 WHERE username='ana'`); err != nil {
+		t.Fatal(err)
+	}
+	_, session := googleSignIn(t, f, g, "sub-ana", "ana@example.com", "192.0.2.30:1000")
+	if w := f.call(t, "GET", "/api/months", "", session); w.Code != http.StatusOK {
+		t.Fatalf("months: %d %s", w.Code, w.Body)
+	}
+	if w := f.call(t, "GET", "/api/auth/me", "", session); !strings.Contains(w.Body.String(), `"mustChangePassword":false`) {
+		t.Fatalf("me: %s", w.Body)
+	}
+}
+
+func TestWithGoogleTheAdminGivesPasswordsOnlyToAdmins(t *testing.T) {
+	f, _ := newGoogleFixture(t)
+	root := admin(t, f)
+	create := func(body string) int {
+		return f.call(t, "POST", "/api/admin/users", body, root).Code
+	}
+	if code := create(`{"username":"carl","email":"carl@example.com","role":"user","googleOnly":false}`); code != http.StatusBadRequest {
+		t.Fatalf("a user with a password: %d", code)
+	}
+	if code := create(`{"username":"carl","email":"carl@example.com","role":"user","googleOnly":true}`); code != http.StatusCreated {
+		t.Fatalf("a Google user: %d", code)
+	}
+	if code := create(`{"username":"root2","email":"","role":"admin","googleOnly":false}`); code != http.StatusCreated {
+		t.Fatalf("an admin: %d", code)
+	}
+	reset := func(name string) int {
+		u, _, err := f.s.UserByUsername(t.Context(), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f.call(t, "POST", fmt.Sprintf("/api/admin/users/%d/password", u.ID), `{}`, root).Code
+	}
+	if code := reset("ana"); code != http.StatusConflict {
+		t.Fatalf("resetting a user: %d", code)
+	}
+	if code := reset("root2"); code != http.StatusOK {
+		t.Fatalf("resetting an admin: %d", code)
+	}
+	if w := f.call(t, "POST", "/api/admin/users/999/password", `{}`, root); w.Code != http.StatusNotFound {
+		t.Fatalf("resetting nobody: %d", w.Code)
 	}
 }

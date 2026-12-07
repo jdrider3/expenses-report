@@ -280,13 +280,3 @@ describe('account management', () => {
     expect(lastCall()[0]).toBe('/api/admin/audit?limit=25&before=90')
   })
 })
-
-describe('api: signup', () => {
-  it('sends the new account without an email', async () => {
-    await api.signup('nuevo', 'a long enough password')
-    const [url, init] = lastCall()
-    expect(url).toBe('/api/auth/signup')
-    expect(init.method).toBe('POST')
-    expect(JSON.parse(init.body as string)).toEqual({ username: 'nuevo', password: 'a long enough password' })
-  })
-})

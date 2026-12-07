@@ -54,8 +54,8 @@ export interface AuditEvent { id: number; at: string; actor: string; action: str
 export interface NewAccount { username: string; email: string; role: Role; googleOnly: boolean }
 // The new account, and the temporary password to hand over (shown once; absent for Google-only accounts).
 export interface CreatedAccount { user: User; temporaryPassword?: string }
-// Which sign-in methods the server offers.
-// signup: 'off' only the admin creates accounts, 'open' anyone may, 'full' the account limit is reached.
+// Which sign-in methods the server offers. With google on, only the admin signs in with a password.
+// signup: 'off' only the admin creates accounts, 'open' anyone with Google may, 'full' the account limit is reached.
 export type SignupState = 'off' | 'open' | 'full'
 export interface AuthConfig { password: boolean; google: boolean; signup: SignupState }
 
@@ -110,8 +110,6 @@ export const api = {
     return () => { sessionListeners.delete(listener) }
   },
   login: (username: string, password: string) => req<User>('POST', LOGIN_URL, { username, password }),
-  // Creates the visitor's own account and signs them in. No email: nothing could verify it.
-  signup: (username: string, password: string) => req<User>('POST', '/api/auth/signup', { username, password }),
   // The empty JSON body is needed: the API only accepts JSON writes.
   logout: () => req<void>('POST', '/api/auth/logout', {}),
   me: () => req<User>('GET', '/api/auth/me'),

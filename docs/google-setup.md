@@ -1,7 +1,8 @@
 # Signing in with Google: setup
 
-The app can sign people in with Google (OpenID Connect). It is optional: without the settings below the login
-page only shows the username and password form.
+The app can sign people in with Google (OpenID Connect). It is optional: without the settings below everyone signs
+in with a username and password. **With them, regular users can only sign in with Google** and only the admin keeps a
+password, so every regular account needs its Google email (set it on the Usuarios page).
 
 By default only people who are **allowed** can sign in, and signing in never creates an account. If the server has
 `MAX_USERS` set (open signup), a new person with a verified Google email gets an account on their first sign-in until
@@ -17,7 +18,8 @@ own private data.
    - Scopes: the defaults are enough (`openid`, `email`, `profile`). No sensitive scopes.
    - Leave the app in **Testing** and add every Google address that should sign in under **Test users**.
      While the app is in Testing only those addresses can get past Google's screen, and Google shows an
-     "unverified app" warning that you can click through. Publishing is only needed for people outside that list.
+     "unverified app" warning that you can click through. **Publish** the app for people outside that list, which
+     open signup (`MAX_USERS`) needs.
 3. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
    - Application type **Web application**.
    - **Authorized redirect URIs**: `http://localhost:5173/api/auth/google/callback`

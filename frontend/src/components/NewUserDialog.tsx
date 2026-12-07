@@ -6,12 +6,14 @@ import { useBusy } from '../ui/useBusy'
 import { errorMessage } from '../util'
 
 interface Props {
+  /** Google sign-in is on, so regular users get no password. */
+  googleSignIn: boolean
   /** Creates the account. The page closes the dialog when this resolves; a rejection is shown here. */
   onSubmit: (account: NewAccount) => Promise<void>
   onClose: () => void
 }
 
-export function NewUserDialog({ onSubmit, onClose }: Props) {
+export function NewUserDialog({ googleSignIn, onSubmit, onClose }: Props) {
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<Role>('user')
@@ -21,6 +23,8 @@ export function NewUserDialog({ onSubmit, onClose }: Props) {
 
   // An administrator signs in with a password only and has no email, so the email and Google fields do not apply.
   const isAdmin = role === 'admin'
+  const mustUseGoogle = googleSignIn && !isAdmin
+  const withoutPassword = mustUseGoogle || googleOnly
   const changeRole = (next: Role) => {
     setRole(next)
     if (next === 'admin') { setEmail(''); setGoogleOnly(false) }
@@ -31,7 +35,7 @@ export function NewUserDialog({ onSubmit, onClose }: Props) {
     setError('')
     return run(async () => {
       try {
-        await onSubmit({ username: username.trim(), email: email.trim(), role, googleOnly })
+        await onSubmit({ username: username.trim(), email: email.trim(), role, googleOnly: withoutPassword })
       } catch (err) {
         setError(errorMessage(err))
       }
@@ -47,7 +51,7 @@ export function NewUserDialog({ onSubmit, onClose }: Props) {
         </label>
         <label className={modalLabel}>
           Correo
-          <input type="email" className={field} autoComplete="off" disabled={isAdmin} value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input type="email" required={mustUseGoogle} className={field} autoComplete="off" disabled={isAdmin} value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
         <label className={modalLabel}>
           Rol
@@ -56,12 +60,14 @@ export function NewUserDialog({ onSubmit, onClose }: Props) {
             <option value="admin">Administrador</option>
           </select>
         </label>
-        <label className="flex items-center gap-2 text-sm text-zinc-700">
-          <input type="checkbox" disabled={isAdmin || email.trim() === ''} checked={googleOnly} onChange={(e) => setGoogleOnly(e.target.checked)} />
-          Solo inicia sesión con Google
-        </label>
+        {!googleSignIn && (
+          <label className="flex items-center gap-2 text-sm text-zinc-700">
+            <input type="checkbox" disabled={isAdmin || email.trim() === ''} checked={googleOnly} onChange={(e) => setGoogleOnly(e.target.checked)} />
+            Solo inicia sesión con Google
+          </label>
+        )}
         <p className="text-xs text-zinc-500">
-          {googleOnly
+          {withoutPassword
             ? 'No tendrá contraseña: entrará con la cuenta de Google de ese correo.'
             : 'Se generará una contraseña temporal que deberá cambiar al iniciar sesión.'}
         </p>

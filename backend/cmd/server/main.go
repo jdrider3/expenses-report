@@ -133,8 +133,8 @@ func allowedGoogleEmails(getenv func(string) string) []string {
 	})
 }
 
-// maxUsersFromEnv reads MAX_USERS: setting it above zero lets anyone create an account until there are that many
-// regular accounts. Unset or 0 keeps signup off.
+// maxUsersFromEnv reads MAX_USERS: setting it above zero lets anyone with a Google account create theirs, until
+// there are that many regular accounts. Unset or 0 keeps signup off.
 func maxUsersFromEnv(getenv func(string) string) (int, error) {
 	v := strings.TrimSpace(getenv("MAX_USERS"))
 	if v == "" {
@@ -242,6 +242,9 @@ func run(ctx context.Context, addr, dbPath string, getenv func(string) string) e
 	maxUsers, err := maxUsersFromEnv(getenv)
 	if err != nil {
 		return err
+	}
+	if maxUsers > 0 && gc == nil {
+		return errors.New("MAX_USERS needs Google sign-in: new accounts are only created through it")
 	}
 
 	d, err := db.Open(dbPath)

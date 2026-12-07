@@ -27,7 +27,6 @@ func (a *API) limiters() (byIP, byUser *auth.Limiter) {
 	a.limitersOnce.Do(func() {
 		a.byIP = auth.NewLimiter(20, 15*time.Minute, 15*time.Minute)
 		a.byUser = auth.NewLimiter(5, 15*time.Minute, 15*time.Minute)
-		a.signupTries = auth.NewLimiter(20, time.Hour, time.Hour)
 		a.signups = auth.NewLimiter(5, 24*time.Hour, 24*time.Hour)
 		if a.verify == nil {
 			a.verify = auth.NewGate(maxConcurrentChecks)
@@ -108,7 +107,17 @@ func (a *API) authenticate(r *http.Request) (*store.User, error) {
 	if err != nil || c.Value == "" {
 		return nil, store.ErrNotFound
 	}
-	return a.S.SessionUser(r.Context(), auth.HashToken(c.Value))
+	u, err := a.S.SessionUser(r.Context(), auth.HashToken(c.Value))
+	if err == nil && !a.usesPassword(u.Role) {
+		u.MustChangePassword = false // a password they cannot sign in with must not stand in their way
+	}
+	return u, err
+}
+
+// usesPassword reports whether accounts of this role sign in with a password. Once Google sign-in is configured only
+// the admin does (admins cannot use Google); without it, as in local development, everyone does.
+func (a *API) usesPassword(role string) bool {
+	return a.Google == nil || role == store.RoleAdmin
 }
 
 // requireSession wraps a handler so it only runs for a signed-in account, whatever its role or password state.
@@ -201,7 +210,6 @@ func (a *API) authRoutes(mux *http.ServeMux) {
 		writeJSON(w, 200, map[string]any{"password": true, "google": a.Google != nil, "signup": state})
 	})
 	a.googleRoutes(mux)
-	mux.HandleFunc("POST /api/auth/signup", a.signup)
 
 	mux.HandleFunc("POST /api/auth/login", a.login)
 
@@ -245,10 +253,11 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	valid := false
-	if err == nil && hash != "" && len(in.Password) <= maxPasswordLen {
+	if err == nil && hash != "" && len(in.Password) <= maxPasswordLen && a.usesPassword(u.Role) {
 		valid = auth.VerifyPassword(in.Password, hash) && u.Active
 	} else {
-		// Same work as a real check, so the response time does not reveal which usernames exist.
+		// Same work as a real check, so the response time does not reveal which usernames exist or which sign in
+		// with Google.
 		auth.SpendVerificationTime(in.Password)
 	}
 	done(valid)

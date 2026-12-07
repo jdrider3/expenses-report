@@ -53,6 +53,9 @@ func (a *API) adminListUsers(w http.ResponseWriter, r *http.Request, _ *store.Us
 	writeJSON(w, 200, users)
 }
 
+// googleAccount refuses to hand out a password to an account that could not sign in with it.
+const googleAccount = "con Google activo, los usuarios inician sesión con Google"
+
 // adminCreateUser creates an account. Unless it is Google-only, the server picks the password, because an admin
 // choosing one tends to choose a weak one; it is returned once and only its hash is kept.
 func (a *API) adminCreateUser(w http.ResponseWriter, r *http.Request, admin *store.User) {
@@ -71,6 +74,10 @@ func (a *API) adminCreateUser(w http.ResponseWriter, r *http.Request, admin *sto
 	}
 	if in.GoogleOnly && (in.Role != store.RoleUser || in.Email == "") {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "solo Google requiere un usuario con correo"})
+		return
+	}
+	if !in.GoogleOnly && !a.usesPassword(in.Role) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": googleAccount})
 		return
 	}
 	nu := store.NewUser{Username: in.Username, Email: in.Email, Role: in.Role}
@@ -130,6 +137,15 @@ func (a *API) adminResetPassword(w http.ResponseWriter, r *http.Request, admin *
 		return
 	}
 	if !decodeStrict(w, r, &struct{}{}) {
+		return
+	}
+	target, err := a.S.GetUser(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !a.usesPassword(target.Role) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": googleAccount})
 		return
 	}
 	temp, hash, err := hashedTemporaryPassword()

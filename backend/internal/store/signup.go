@@ -5,14 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 )
 
 // ErrSignupFull means there is no room for another self-registered account.
 var ErrSignupFull = errors.New("signup full")
-
-// ValidUsername reports whether name (ignoring surrounding spaces) can be used for an account.
-func ValidUsername(name string) bool { return usernameRe.MatchString(strings.TrimSpace(name)) }
 
 // countRegularUsers is how many accounts count toward the signup limit: every regular user, active or not.
 func countRegularUsers(ctx context.Context, q interface {
@@ -31,40 +27,10 @@ func (s *Store) SignupHasRoom(ctx context.Context, maxUsers int) (bool, error) {
 	return err == nil && n < maxUsers, err
 }
 
-// SignUp creates the account a person registers for themselves: a regular user with a password of their own
-// choosing. It never stores an email: nothing has verified it, and Google sign-in trusts account emails. The
-// count and the insert share a transaction (and the database has one connection), so the limit cannot be
-// overshot by simultaneous requests.
-func (s *Store) SignUp(ctx context.Context, username, passwordHash string, maxUsers int, ip string) (*User, error) {
-	if passwordHash == "" {
-		return nil, fmt.Errorf("%w: la cuenta necesita contraseña", ErrInvalid)
-	}
-	tx, err := s.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer tx.Rollback()
-	u, err := s.signUp(ctx, tx, NewUser{Username: username, Role: RoleUser, PasswordHash: passwordHash}, maxUsers, ip, "password")
-	if err != nil {
-		return nil, err
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, err
-	}
-	return u, nil
-}
-
-// signUpGoogle creates a Google-only account for a verified email, inside the caller's transaction.
+// signUpGoogle creates the account a person gets by signing in with Google for the first time: a regular user with
+// their verified email and no password, recorded in the activity log. It runs inside the caller's transaction, and
+// the database has one connection, so simultaneous sign-ins cannot overshoot the limit.
 func (s *Store) signUpGoogle(ctx context.Context, tx *sql.Tx, email string, maxUsers int, ip string) (*User, error) {
-	name, err := freeUsername(ctx, tx, email)
-	if err != nil {
-		return nil, err
-	}
-	return s.signUp(ctx, tx, NewUser{Username: name, Email: email, Role: RoleUser}, maxUsers, ip, "google")
-}
-
-// signUp checks the limit, creates the account and records it in the activity log.
-func (s *Store) signUp(ctx context.Context, tx *sql.Tx, in NewUser, maxUsers int, ip, method string) (*User, error) {
 	n, err := countRegularUsers(ctx, tx)
 	if err != nil {
 		return nil, err
@@ -72,11 +38,15 @@ func (s *Store) signUp(ctx context.Context, tx *sql.Tx, in NewUser, maxUsers int
 	if n >= maxUsers {
 		return nil, ErrSignupFull
 	}
-	u, err := createUser(ctx, tx, in)
+	name, err := freeUsername(ctx, tx, email)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.audit(ctx, tx, Actor{ID: u.ID, Name: u.Username, IP: ip}, "user.signup", u.ID, u.Username, method); err != nil {
+	u, err := createUser(ctx, tx, NewUser{Username: name, Email: email, Role: RoleUser})
+	if err != nil {
+		return nil, err
+	}
+	if err := s.audit(ctx, tx, Actor{ID: u.ID, Name: u.Username, IP: ip}, "user.signup", u.ID, u.Username, "google"); err != nil {
 		return nil, err
 	}
 	return u, nil

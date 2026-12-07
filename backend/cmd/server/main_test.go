@@ -168,6 +168,7 @@ func TestRunRefusesAnUnsafeConfigurationBeforeTouchingTheDatabase(t *testing.T) 
 		"a public http address":       {"BASE_URL": "http://finanzas.example.com"},
 		"trusting every proxy":        {"TRUSTED_PROXIES": "0.0.0.0/0"},
 		"a malformed proxy":           {"TRUSTED_PROXIES": "nope"},
+		"signup without google":       {"MAX_USERS": "100"},
 		"half of the google settings": {"GOOGLE_CLIENT_ID": "id", "BASE_URL": "http://localhost:5173"},
 		"a weak admin password":       {"ADMIN_PASSWORD": "short"},
 		"a base address with a path":  {"BASE_URL": "https://finanzas.example.com/app"},
