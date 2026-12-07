@@ -26,6 +26,8 @@ const (
 	// Every failure sends the browser here; the login page shows one generic message, whatever the reason,
 	// so the answer does not reveal which emails have accounts.
 	googleFailed = "/?google=failed"
+	// Except a new person finding no room left, who needs to know that trying again will not help.
+	googleFull = "/?google=full"
 )
 
 func (a *API) googleRoutes(mux *http.ServeMux) {
@@ -138,7 +140,23 @@ func (a *API) googleCallback(w http.ResponseWriter, r *http.Request) {
 		refuse(err)
 		return
 	}
-	u, err := a.S.LoginWithGoogle(r.Context(), id.Subject, id.Email)
+	// A new person gets an account if signup is on and this address has not already created its share today.
+	maxUsers, ip := 0, a.clientIP(r)
+	if a.MaxUsers > 0 {
+		if _, ok := a.signups.Attempt(ip); ok {
+			maxUsers = a.MaxUsers
+		}
+	}
+	u, created, err := a.S.LoginOrSignUpWithGoogle(r.Context(), id.Subject, id.Email, maxUsers, ip)
+	if maxUsers > 0 && !created {
+		a.signups.Refund(ip)
+	}
+	if errors.Is(err, store.ErrSignupFull) {
+		a.recordLogin(r, "", false, "google")
+		log.Print("google sign-up refused: no room for new accounts")
+		http.Redirect(w, r, googleFull, http.StatusFound)
+		return
+	}
 	if err != nil {
 		if known, lookup := a.S.UserByEmail(r.Context(), id.Email); lookup == nil {
 			who = known.Username

@@ -20,7 +20,8 @@ type API struct {
 	S *store.Store
 	// SecureCookies marks the session cookie Secure; set it when the app is served over https.
 	SecureCookies bool
-	// Google signs people in with Google when set; nil leaves only the password form.
+	// Google signs people in with Google when set, and then only the admin signs in with a password.
+	// Nil leaves only the password form, for everyone.
 	Google GoogleSignIn
 	// BaseURL is the address the app is served at (BASE_URL). A real site (not localhost) accepts only its own host
 	// and origin and sends HSTS when it is https; empty or localhost keeps the local development rules.
@@ -29,8 +30,14 @@ type API struct {
 	// the header is ignored and the connection's own address is the client.
 	TrustedProxies []netip.Prefix
 
+	// MaxUsers (MAX_USERS) lets anyone with a Google account create theirs, until there are this many regular
+	// accounts. Zero leaves signup off, and so does a nil Google.
+	MaxUsers int
+
 	limitersOnce sync.Once
 	byIP, byUser *auth.Limiter
+	// signups bounds how many accounts one address may create per day.
+	signups *auth.Limiter
 	// verify bounds how many password checks run at once (each allocates 64 MiB). Tests may replace it
 	// before the first request.
 	verify *auth.Gate

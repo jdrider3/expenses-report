@@ -8,6 +8,7 @@ const PAGE = 50
 
 const ACTIONS: Record<string, string> = {
   'user.create': 'Creó la cuenta',
+  'user.signup': 'Se registró',
   'user.update': 'Modificó la cuenta',
   'user.deactivate': 'Desactivó la cuenta',
   'user.activate': 'Reactivó la cuenta',
@@ -23,7 +24,7 @@ const LOGIN_METHODS: Record<string, string> = { password: 'con contraseña', goo
 const actionLabel = (action: string) => ACTIONS[action] ?? action
 
 function detailOf(e: AuditEvent): string {
-  if (e.action.startsWith('login.')) return LOGIN_METHODS[e.detail ?? ''] ?? e.detail ?? ''
+  if (e.action.startsWith('login.') || e.action === 'user.signup') return LOGIN_METHODS[e.detail ?? ''] ?? e.detail ?? ''
   return e.detail ?? ''
 }
 

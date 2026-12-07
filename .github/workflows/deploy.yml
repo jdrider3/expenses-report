@@ -1,0 +1,80 @@
+name: Deploy
+
+# Manual: Actions tab -> Deploy -> Run workflow, from main. Builds the backend (linux/amd64) and the frontend, copies
+# them to the server over SSH and runs its deploy script. The "production" environment holds the settings and can require
+# an approval click. Setup: docs/deployment.md.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy to production
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    env:
+      SSH_HOST: ${{ vars.SSH_HOST }}
+      SITE_URL: ${{ vars.SITE_URL }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build backend (linux/amd64, static)
+        working-directory: backend
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          mkdir -p ../release
+          go build -trimpath -ldflags "-s -w" -o ../release/finanzas ./cmd/server
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Package release
+        run: |
+          cp -r frontend/dist release/dist
+          tar -czf release.tar.gz -C release finanzas dist
+          sha256sum release.tar.gz | cut -d' ' -f1 > release.sha256
+          echo "Release $(cat release.sha256)"
+
+      - name: Set up SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          (umask 077; printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/id_ed25519)
+          printf '%s\n' "$SSH_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+
+      - name: Install on the server
+        run: |
+          scp -o StrictHostKeyChecking=yes release.tar.gz "deploy@${SSH_HOST}:release.tar.gz"
+          ssh -o StrictHostKeyChecking=yes "deploy@${SSH_HOST}" "sudo /opt/finanzas/deploy.sh $(cat release.sha256)"
+
+      - name: Check the public site
+        run: |
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "${SITE_URL}/api/auth/config"
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null "${SITE_URL}/"

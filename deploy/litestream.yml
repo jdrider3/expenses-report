@@ -1,0 +1,9 @@
+# Continuous copy of the SQLite database to S3. bootstrap.sh fills in the bucket and region.
+# The access key comes from /etc/finanzas/litestream.env, so no keys are written here.
+dbs:
+  - path: /var/lib/finanzas/finanzas.db
+    replicas:
+      - type: s3
+        bucket: BUCKET_NAME
+        path: finanzas
+        region: AWS_REGION

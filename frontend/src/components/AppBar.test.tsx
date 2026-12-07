@@ -24,7 +24,7 @@ beforeEach(() => {
 describe('AppBar', () => {
   it('shows the app name and both links', () => {
     renderAt('/')
-    expect(screen.getByText('Finanzas')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Mis Finanzas App' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Meses' })).toHaveAttribute('href', '/')
     expect(screen.getByRole('link', { name: 'Gastos e ingresos recurrentes' })).toHaveAttribute('href', '/plantillas')
   })
