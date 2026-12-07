@@ -20,12 +20,12 @@ import { btn } from '../ui/styles'
 // phone: one part of the same screen, because the whole of it is unreadable on a narrow display.
 const FEATURES = [
   { title: 'Tu saldo del mes, de un vistazo', text: 'Ingresos, gastos fijos, otros gastos y ahorro en una sola pantalla.', wide: month, phone: monthPhone },
-  { title: 'Lo recurrente se llena solo', text: 'Define una vez tus gastos, ingresos y meta de ahorro. Cada mes nuevo ya los trae.', wide: templates, phone: templatesPhone },
-  { title: 'Un presupuesto que te avisa', text: 'Quincenal o mensual. Si gastas muy rápido, lo ves a tiempo.', wide: otros, phone: otrosPhone },
-  { title: 'Registrar toma segundos', text: 'Concepto, categoría, fecha y monto en pesos.', wide: dialog, phone: dialogPhone },
-  { title: 'Cierra el mes y ahorra', text: 'Un reporte final, y el saldo va a tu ahorro o al mes siguiente.', wide: closed, phone: closedPhone },
-  { title: 'Todas tus deudas, por entidad', text: 'Cada deuda con su saldo, cuota, próximo pago y fecha en que termina.', wide: debts, phone: debtsPhone },
-  { title: 'La amortización, cuota por cuota', text: 'Interés, capital y saldo de cada pago. Si abonas a capital, reduce el plazo o la cuota.', wide: debt, phone: debtPhone },
+  { title: 'Lo que se repite se registra solo', text: 'Define una sola vez tus gastos fijos, ingresos y meta de ahorro. Cada mes nuevo ya los incluye.', wide: templates, phone: templatesPhone },
+  { title: 'Un presupuesto que te avisa', text: 'Quincenal o mensual. Si estás gastando muy rápido, te enteras a tiempo.', wide: otros, phone: otrosPhone },
+  { title: 'Registra un gasto en segundos', text: 'Solo necesitas el concepto, la categoría, la fecha y el monto.', wide: dialog, phone: dialogPhone },
+  { title: 'Cierra el mes y ahorra', text: 'Obtén un reporte final y envía el saldo a tu ahorro o al mes siguiente.', wide: closed, phone: closedPhone },
+  { title: 'Todas tus deudas, organizadas por entidad', text: 'Cada deuda con su saldo, cuota, próximo pago y la fecha en que terminas de pagarla.', wide: debts, phone: debtsPhone },
+  { title: 'La amortización, cuota por cuota', text: 'Consulta el interés, el capital y el saldo de cada pago. Si abonas a capital, puedes reducir el plazo o la cuota.', wide: debt, phone: debtPhone },
 ]
 const NAMES = ['Inicio', ...FEATURES.map((f) => f.title)]
 
@@ -70,8 +70,8 @@ export default function Landing({ signIn }: { signIn: ReactNode }) {
           <div className="mx-auto grid min-h-full max-w-6xl content-center items-center gap-10 px-8 py-10 lg:grid-cols-[1fr_24rem]">
             <div className="space-y-5">
               <Logo size="lg" />
-              <h1 className="text-4xl font-bold text-primary-dark lg:text-6xl">Deja el Excel. Sabe cuánto te queda cada mes.</h1>
-              <p className="max-w-xl text-lg text-muted">Controla ingresos, gastos, ahorro y deudas en pesos colombianos. Cada cuenta ve solo sus propios datos.</p>
+              <h1 className="text-4xl font-bold text-primary-dark lg:text-6xl">Deja el Excel. Conoce cuánto te queda cada mes.</h1>
+              <p className="max-w-xl text-lg text-muted">Controla tus ingresos, gastos, ahorros y deudas en pesos colombianos. Tu información es privada: cada cuenta ve únicamente sus propios datos.</p>
               <button type="button" className="font-medium text-primary hover:underline" onClick={() => goTo(1)}>Descubre cómo funciona ↓</button>
             </div>
             {signIn}

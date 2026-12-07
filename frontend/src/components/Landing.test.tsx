@@ -25,7 +25,7 @@ describe('Landing', () => {
   it('opens at the top, with the headline and the sign-in it was given', () => {
     const { container } = setup()
     expect(scrollTo).toHaveBeenCalledWith({ top: 0 })
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Sabe cuánto te queda cada mes')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Conoce cuánto te queda cada mes')
     expect(screen.getByRole('button', { name: 'Entrar de prueba' })).toBeInTheDocument()
     expect(showing(container)).toEqual(['Inicio'])
     expect(screen.queryByRole('button', { name: 'Iniciar sesión' })).not.toBeInTheDocument()
@@ -43,7 +43,7 @@ describe('Landing', () => {
   it('presents the debts grouped by entity and then the amortization table', () => {
     setup()
     const titles = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
-    expect(titles.slice(-2)).toEqual(['Todas tus deudas, por entidad', 'La amortización, cuota por cuota'])
+    expect(titles.slice(-2)).toEqual(['Todas tus deudas, organizadas por entidad', 'La amortización, cuota por cuota'])
   })
 
   it('offers a narrower picture of each screen to phones', () => {
@@ -59,7 +59,7 @@ describe('Landing', () => {
 
   it('jumps to a panel from the dots and back to the sign-in', async () => {
     setup()
-    await userEvent.click(screen.getByRole('button', { name: 'Registrar toma segundos' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Registra un gasto en segundos' }))
     expect(scrollTo).toHaveBeenLastCalledWith({ top: 4 * window.innerHeight, behavior: 'smooth' })
     await userEvent.click(screen.getByRole('button', { name: /Descubre cómo funciona/ }))
     expect(scrollTo).toHaveBeenLastCalledWith({ top: window.innerHeight, behavior: 'smooth' })
