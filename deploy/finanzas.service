@@ -1,0 +1,21 @@
+[Unit]
+Description=Finanzas
+After=network.target
+
+[Service]
+User=finanzas
+Group=finanzas
+EnvironmentFile=/etc/finanzas/finanzas.env
+WorkingDirectory=/var/lib/finanzas
+ExecStart=/opt/finanzas/finanzas -addr 127.0.0.1:8080 -db /var/lib/finanzas/finanzas.db
+Restart=on-failure
+# Longer than the server's own 15-second shutdown wait, so systemd lets it finish cleanly.
+TimeoutStopSec=20
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/finanzas
+PrivateTmp=true
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

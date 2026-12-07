@@ -1,0 +1,22 @@
+finanzas.example.com {
+    encode gzip
+
+    # The API sends its own security headers. /healthz is deliberately not exposed: monitor 127.0.0.1:8080 locally.
+    handle /api/* {
+        reverse_proxy 127.0.0.1:8080
+    }
+
+    # Everything else is the static frontend, with the headers the browser needs for the page itself.
+    handle {
+        root * /srv/finanzas/dist
+        header {
+            Strict-Transport-Security "max-age=31536000; includeSubDomains"
+            X-Content-Type-Options nosniff
+            Referrer-Policy no-referrer
+            Permissions-Policy "camera=(), microphone=(), geolocation=()"
+            Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        }
+        try_files {path} /index.html
+        file_server
+    }
+}

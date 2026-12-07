@@ -15,3 +15,6 @@ backend/data/
 *.env
 !.env.example
 !backend/.env.example
+
+release/
+finanzas-*.tar.gz
