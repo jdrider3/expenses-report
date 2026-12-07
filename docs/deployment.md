@@ -317,7 +317,7 @@ server runs is **not** a valid backup; use Litestream, or `sqlite3 finanzas.db "
 Once Google is configured, regular users can only sign in with it (only the admin keeps a password), so give every existing
 regular account its Google email on the Usuarios page. Follow [google-setup.md](google-setup.md), with these changes: register
 `https://finanzas.example.com/api/auth/google/callback` as an authorized redirect URI, set `BASE_URL` to the same address,
-and either keep the consent screen in Testing with every user added as a test user, or publish it.
+and note that the consent screen can stay in Testing: it does not restrict who signs in, the app does.
 
 ## 5. Updating
 
