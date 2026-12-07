@@ -18,7 +18,7 @@ const ACTIONS: Record<string, string> = {
   'login.failure': 'Intento de inicio de sesión fallido',
 }
 
-const LOGIN_METHODS: Record<string, string> = { password: 'con contraseña', google: 'con Google' }
+const LOGIN_METHODS: Record<string, string> = { password: 'con contraseña', google: 'con Google', microsoft: 'con Microsoft' }
 
 // An action this version does not know is shown as it is, rather than hidden.
 const actionLabel = (action: string) => ACTIONS[action] ?? action

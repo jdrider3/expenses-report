@@ -15,6 +15,8 @@ var columnMigrations = []struct{ table, column, def string }{
 	{"months", "close_snapshot", "TEXT"},
 	// Set on the "Saldo del mes anterior" income created by closing the month with that id.
 	{"incomes", "carry_from_month_id", "INTEGER"},
+	// The Microsoft identity linked to an account, like google_sub.
+	{"users", "microsoft_sub", "TEXT"},
 }
 
 func hasColumn(d *sql.DB, table, column string) (bool, error) {
@@ -50,6 +52,10 @@ func migrate(d *sql.DB) error {
 		if _, err := d.Exec(fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s %s`, m.table, m.column, m.def)); err != nil {
 			return fmt.Errorf("add %s.%s: %w", m.table, m.column, err)
 		}
+	}
+	// ALTER TABLE cannot add a UNIQUE column, so uniqueness is an index.
+	if _, err := d.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS users_microsoft_sub ON users(microsoft_sub)`); err != nil {
+		return fmt.Errorf("index users.microsoft_sub: %w", err)
 	}
 	return nil
 }

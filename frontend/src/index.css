@@ -20,6 +20,9 @@
   --color-google-dark-hover: #2a2a2c;
   --color-google-border: #8e918f;
   --color-google-text: #e3e3e3;
+  /* Microsoft's dark sign-in button. */
+  --color-microsoft-dark: #2f2f2f;
+  --color-microsoft-dark-hover: #1f1f1f;
 }
 
 body {

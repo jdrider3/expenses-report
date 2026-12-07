@@ -21,7 +21,7 @@ import (
 	"finanzas/internal/api"
 	"finanzas/internal/auth"
 	"finanzas/internal/db"
-	"finanzas/internal/google"
+	"finanzas/internal/signin"
 	"finanzas/internal/store"
 )
 
@@ -56,7 +56,7 @@ func bootstrapFromEnv(getenv func(string) string, dbPath string) (db.BootstrapCo
 
 // baseURLFromEnv reads BASE_URL, the address people use to reach the app, and returns it without a trailing slash
 // ("" when unset, which means local development). A site on a real host must be https, because the session cookies are
-// Secure there and Google only redirects to https; localhost may use http. The app lives at the root of the address.
+// Secure there and Google and Microsoft only redirect to https; localhost may use http. The app lives at the root of the address.
 func baseURLFromEnv(getenv func(string) string) (string, error) {
 	base := strings.TrimSpace(getenv("BASE_URL"))
 	if base == "" {
@@ -104,11 +104,13 @@ func trustedProxiesFromEnv(getenv func(string) string) ([]netip.Prefix, error) {
 	return out, nil
 }
 
-// googleFromEnv sets up Google sign-in from GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and BASE_URL (the address people
-// use to reach the app; the redirect URI registered with Google is BASE_URL + /api/auth/google/callback). With none
-// of the two Google variables it is simply off. With only one, that is a mistake worth stopping for.
-func googleFromEnv(getenv func(string) string) (*google.Client, string, error) {
-	id, secret := getenv("GOOGLE_CLIENT_ID"), getenv("GOOGLE_CLIENT_SECRET")
+// providerFromEnv sets up one sign-in provider ("google" or "microsoft") from its <NAME>_CLIENT_ID and
+// <NAME>_CLIENT_SECRET plus BASE_URL (the address people use to reach the app; the redirect URI to register with the
+// provider is BASE_URL + /api/auth/<name>/callback). With neither variable it is simply off (a nil client). With only
+// some of the three, that is a mistake worth stopping for.
+func providerFromEnv(getenv func(string) string, name string, newClient func(id, secret, redirect string) *signin.Client) (*signin.Client, string, error) {
+	idVar, secretVar := strings.ToUpper(name)+"_CLIENT_ID", strings.ToUpper(name)+"_CLIENT_SECRET"
+	id, secret := getenv(idVar), getenv(secretVar)
 	if id == "" && secret == "" {
 		return nil, "", nil
 	}
@@ -116,24 +118,16 @@ func googleFromEnv(getenv func(string) string) (*google.Client, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	for _, v := range []struct{ name, value string }{{"GOOGLE_CLIENT_ID", id}, {"GOOGLE_CLIENT_SECRET", secret}, {"BASE_URL", base}} {
+	for _, v := range []struct{ name, value string }{{idVar, id}, {secretVar, secret}, {"BASE_URL", base}} {
 		if v.value == "" {
-			return nil, "", fmt.Errorf("google sign-in needs %s too", v.name)
+			return nil, "", fmt.Errorf("%s sign-in needs %s too", name, v.name)
 		}
 	}
-	redirect := base + "/api/auth/google/callback"
-	return google.New(id, secret, redirect), redirect, nil
+	redirect := base + "/api/auth/" + name + "/callback"
+	return newClient(id, secret, redirect), redirect, nil
 }
 
-// allowedGoogleEmails reads GOOGLE_ALLOWED_EMAILS: the people who may sign in with Google, separated by commas,
-// semicolons or whitespace. Each one gets a regular account the first time the server starts.
-func allowedGoogleEmails(getenv func(string) string) []string {
-	return strings.FieldsFunc(getenv("GOOGLE_ALLOWED_EMAILS"), func(r rune) bool {
-		return r == ',' || r == ';' || unicode.IsSpace(r)
-	})
-}
-
-// maxUsersFromEnv reads MAX_USERS: setting it above zero lets anyone with a Google account create theirs, until
+// maxUsersFromEnv reads MAX_USERS: setting it above zero lets anyone with a Google or Microsoft account create theirs, until
 // there are that many regular accounts. Unset or 0 keeps signup off.
 func maxUsersFromEnv(getenv func(string) string) (int, error) {
 	v := strings.TrimSpace(getenv("MAX_USERS"))
@@ -231,7 +225,11 @@ func run(ctx context.Context, addr, dbPath string, getenv func(string) string) e
 	if err != nil {
 		return err
 	}
-	gc, redirect, err := googleFromEnv(getenv)
+	gc, googleRedirect, err := providerFromEnv(getenv, "google", signin.New)
+	if err != nil {
+		return err
+	}
+	mc, microsoftRedirect, err := providerFromEnv(getenv, "microsoft", signin.NewMicrosoft)
 	if err != nil {
 		return err
 	}
@@ -243,8 +241,8 @@ func run(ctx context.Context, addr, dbPath string, getenv func(string) string) e
 	if err != nil {
 		return err
 	}
-	if maxUsers > 0 && gc == nil {
-		return errors.New("MAX_USERS needs Google sign-in: new accounts are only created through it")
+	if maxUsers > 0 && gc == nil && mc == nil {
+		return errors.New("MAX_USERS needs Google or Microsoft sign-in: new accounts are only created through them")
 	}
 
 	d, err := db.Open(dbPath)
@@ -256,13 +254,6 @@ func run(ctx context.Context, addr, dbPath string, getenv func(string) string) e
 		return err
 	}
 	s := store.New(d)
-	created, err := s.EnsureGoogleUsers(ctx, allowedGoogleEmails(getenv))
-	if err != nil {
-		return err
-	}
-	if len(created) > 0 {
-		log.Printf("Cuentas creadas para Google: %s", strings.Join(created, ", "))
-	}
 
 	a := &api.API{S: s, BaseURL: baseURL, TrustedProxies: proxies, SecureCookies: strings.HasPrefix(baseURL, "https://"), MaxUsers: maxUsers}
 	if maxUsers > 0 {
@@ -270,7 +261,11 @@ func run(ctx context.Context, addr, dbPath string, getenv func(string) string) e
 	}
 	if gc != nil {
 		a.Google = gc
-		log.Printf("Inicio de sesión con Google activo (redirect URI: %s)", redirect)
+		log.Printf("Inicio de sesión con Google activo (redirect URI: %s)", googleRedirect)
+	}
+	if mc != nil { // a nil *signin.Client in the interface field would not read as "off"
+		a.Microsoft = mc
+		log.Printf("Inicio de sesión con Microsoft activo (redirect URI: %s)", microsoftRedirect)
 	}
 	if len(proxies) > 0 {
 		log.Printf("Proxies de confianza: %d", len(proxies))

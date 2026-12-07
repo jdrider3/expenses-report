@@ -10,7 +10,7 @@ import (
 
 func TestGoogleSignUp(t *testing.T) {
 	s := newUsersStore(t)
-	u, created, err := s.LoginOrSignUpWithGoogle(t.Context(), "sub-1", "new.person@example.com", 2, "192.0.2.1")
+	u, created, err := s.LoginExternal(t.Context(), ExternalIdentity{Google, "sub-1", "new.person@example.com", true}, 2, "192.0.2.1")
 	if err != nil || !created {
 		t.Fatalf("created=%v err=%v", created, err)
 	}
@@ -24,11 +24,11 @@ func TestGoogleSignUp(t *testing.T) {
 	if len(events) != 1 || events[0].Action != "user.signup" || events[0].Actor != "new.person" || events[0].IP != "192.0.2.1" {
 		t.Fatalf("log: %+v", events)
 	}
-	again, created, err := s.LoginOrSignUpWithGoogle(t.Context(), "sub-1", "new.person@example.com", 2, "")
+	again, created, err := s.LoginExternal(t.Context(), ExternalIdentity{Google, "sub-1", "new.person@example.com", true}, 2, "")
 	if err != nil || created || again.ID != u.ID {
 		t.Fatalf("second sign-in: %+v created=%v err=%v", again, created, err)
 	}
-	if _, _, err := s.LoginOrSignUpWithGoogle(t.Context(), "sub-3", "off@example.com", 0, ""); !errors.Is(err, ErrDenied) {
+	if _, _, err := s.LoginExternal(t.Context(), ExternalIdentity{Google, "sub-3", "off@example.com", true}, 0, ""); !errors.Is(err, ErrDenied) {
 		t.Fatalf("signup off: %v", err)
 	}
 }
@@ -39,7 +39,7 @@ func TestSignUpStopsAtTheLimitCountingOnlyRegularUsers(t *testing.T) {
 		t.Fatal(err)
 	}
 	signUp := func(i int) error {
-		_, _, err := s.LoginOrSignUpWithGoogle(context.Background(), fmt.Sprintf("sub-%d", i), fmt.Sprintf("u%d@example.com", i), 2, "")
+		_, _, err := s.LoginExternal(context.Background(), ExternalIdentity{Google, fmt.Sprintf("sub-%d", i), fmt.Sprintf("u%d@example.com", i), true}, 2, "")
 		return err
 	}
 	var wg sync.WaitGroup
@@ -77,7 +77,7 @@ func TestSignUpStopsAtTheLimitCountingOnlyRegularUsers(t *testing.T) {
 
 func TestGoogleSignUpDoesNotReplaceADeactivatedAccount(t *testing.T) {
 	s := newUsersStore(t)
-	u, _, err := s.LoginOrSignUpWithGoogle(t.Context(), "sub-1", "x@example.com", 5, "")
+	u, _, err := s.LoginExternal(t.Context(), ExternalIdentity{Google, "sub-1", "x@example.com", true}, 5, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestGoogleSignUpDoesNotReplaceADeactivatedAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, sub := range []string{"sub-1", "sub-2"} {
-		if _, created, err := s.LoginOrSignUpWithGoogle(t.Context(), sub, "x@example.com", 5, ""); !errors.Is(err, ErrDenied) || created {
+		if _, created, err := s.LoginExternal(t.Context(), ExternalIdentity{Google, sub, "x@example.com", true}, 5, ""); !errors.Is(err, ErrDenied) || created {
 			t.Fatalf("%s: created=%v err=%v", sub, created, err)
 		}
 	}

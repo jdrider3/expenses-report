@@ -241,11 +241,11 @@ describe('account management', () => {
 
   it('creates an account and returns the temporary password', async () => {
     fetchMock.mockResolvedValue(reply({ user, temporaryPassword: 'Abc123xyz' }, { status: 201 }))
-    const got = await api.createUser({ username: 'cris', email: 'cris@example.com', role: 'user', googleOnly: false })
+    const got = await api.createUser({ username: 'cris', email: 'cris@example.com', role: 'user', passwordless: false })
     expect(got).toEqual({ user, temporaryPassword: 'Abc123xyz' })
     const [url, init] = lastCall()
     expect([url, init.method]).toEqual(['/api/admin/users', 'POST'])
-    expect(JSON.parse(init.body as string)).toEqual({ username: 'cris', email: 'cris@example.com', role: 'user', googleOnly: false })
+    expect(JSON.parse(init.body as string)).toEqual({ username: 'cris', email: 'cris@example.com', role: 'user', passwordless: false })
   })
 
   it('changes only the fields it is given', async () => {

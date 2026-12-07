@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import ProviderButton from './ProviderButton'
 
 // The official multicolour "G" from Google's sign-in branding guidelines. Never recolour or distort it.
 function GoogleG({ size }: { size: number }) {
@@ -12,25 +12,8 @@ function GoogleG({ size }: { size: number }) {
   )
 }
 
-// "Iniciar sesión con Google", in Google's dark button style. It is a link, not a fetch: Google's sign-in page has
-// to take over the browser window, and the server answers /api/auth/google/start with a redirect.
+// Google's dark sign-in button.
 export default function GoogleSignInButton() {
-  const [redirecting, setRedirecting] = useState(false)
-
-  // Coming back with the browser's back button can restore this page as it was left, spinner and all.
-  useEffect(() => {
-    const onShow = (e: PageTransitionEvent) => { if (e.persisted) setRedirecting(false) }
-    window.addEventListener('pageshow', onShow)
-    return () => window.removeEventListener('pageshow', onShow)
-  }, [])
-
-  return (
-    <a href="/api/auth/google/start" onClick={() => setRedirecting(true)} aria-busy={redirecting}
-      className="flex h-12 items-center justify-center gap-3 rounded-xl border border-google-border bg-google-dark px-4 text-sm font-medium text-google-text hover:bg-google-dark-hover">
-      {redirecting
-        ? <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" aria-hidden="true" />
-        : <GoogleG size={20} />}
-      {redirecting ? 'Redirigiendo a Google…' : 'Iniciar sesión con Google'}
-    </a>
-  )
+  return <ProviderButton provider="Google" logo={<GoogleG size={20} />}
+    className="border-google-border bg-google-dark text-google-text hover:bg-google-dark-hover" />
 }

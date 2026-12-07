@@ -69,14 +69,14 @@ export interface User {
 }
 // A line of the activity log (admin only). action is a code such as 'user.create' or 'login.failure'.
 export interface AuditEvent { id: number; at: string; actor: string; action: string; target?: string; detail?: string; ip?: string }
-// What an admin sends to create an account. googleOnly: no password, the person signs in with Google.
-export interface NewAccount { username: string; email: string; role: Role; googleOnly: boolean }
-// The new account, and the temporary password to hand over (shown once; absent for Google-only accounts).
+// What an admin sends to create an account. passwordless: the person signs in with Google or Microsoft.
+export interface NewAccount { username: string; email: string; role: Role; passwordless: boolean }
+// The new account, and the temporary password to hand over (shown once; absent for accounts without one).
 export interface CreatedAccount { user: User; temporaryPassword?: string }
-// Which sign-in methods the server offers. With google on, only the admin signs in with a password.
-// signup: 'off' only the admin creates accounts, 'open' anyone with Google may, 'full' the account limit is reached.
+// Which sign-in methods the server offers. With google or microsoft on, only the admin signs in with a password.
+// signup: 'off' only the admin creates accounts, 'open' anyone with Google or Microsoft may, 'full' the account limit is reached.
 export type SignupState = 'off' | 'open' | 'full'
-export interface AuthConfig { password: boolean; google: boolean; signup: SignupState }
+export interface AuthConfig { password: boolean; google: boolean; microsoft: boolean; signup: SignupState }
 
 // An error answered by the API: status is the HTTP status and code an optional machine-readable reason.
 export class ApiError extends Error {

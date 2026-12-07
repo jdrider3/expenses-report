@@ -1,14 +1,14 @@
 # Signing in with Google: setup
 
 The app can sign people in with Google (OpenID Connect). It is optional: without the settings below everyone signs
-in with a username and password. **With them, regular users can only sign in with Google** and only the admin keeps a
-password, so every regular account needs its Google email (set it on the Usuarios page).
+in with a username and password. **With them, regular users have no password** and only the admin keeps one, so every
+regular account needs its email (set it on the Usuarios page). [Microsoft sign-in](microsoft-setup.md) is independent,
+and the same email with both providers is one account.
 
-By default only people who are **allowed** can sign in, and signing in never creates an account. If the server has
+Signing in only works for an existing account, which the admin creates on the Usuarios page. If the server has
 `MAX_USERS` set (open signup), a new person with a verified Google email gets an account on their first sign-in until
 that limit is reached. Google's consent screen does **not** restrict who gets that far, even in Testing (see step 1):
-the app decides who gets in. An allowed person is a regular user whose email Google has verified. Each allowed email is its own account with its
-own private data.
+the app decides who gets in. Each account has its own private data.
 
 ## 1. Create the Google credentials (once)
 
@@ -38,7 +38,6 @@ Put these in `backend/.env` (git-ignored; `task be-dev` loads it), next to the a
 GOOGLE_CLIENT_ID=<client id from step 1>
 GOOGLE_CLIENT_SECRET=<client secret from step 1>
 BASE_URL=http://localhost:5173
-GOOGLE_ALLOWED_EMAILS=first.person@gmail.com, second.person@gmail.com
 ```
 
 - `BASE_URL` is the address people use to reach the app. The redirect URI registered with Google must be exactly
@@ -46,11 +45,6 @@ GOOGLE_ALLOWED_EMAILS=first.person@gmail.com, second.person@gmail.com
   to the backend and the login cookie must belong to the address in the browser.
 - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` go together: with only one of them the server refuses to start,
   so a typo is not mistaken for "Google is off".
-- `GOOGLE_ALLOWED_EMAILS` is a list separated by commas, semicolons or spaces. On start the server creates a
-  regular account, without a password and with the example plantillas, for every address that does not have one yet.
-  An address that already belongs to an account (for example the owner created on first run) is left alone, so
-  listing it is harmless. The first time a person signs in with Google, their account is linked to that Google
-  identity.
 - Never commit the secret. In the cloud, set the same variables through the platform (for example AWS Secrets
   Manager or SSM Parameter Store), and register the production redirect URI
   (`https://<your domain>/api/auth/google/callback`) in the same Google client.
@@ -63,7 +57,7 @@ task fe-dev      # terminal 2
 ```
 
 Open <http://localhost:5173>. The login page shows **Iniciar sesión con Google**. The server log says
-`Inicio de sesión con Google activo` with the redirect URI it expects, and lists any accounts it created.
+`Inicio de sesión con Google activo` with the redirect URI it expects.
 
 ## What the server checks
 
@@ -84,7 +78,7 @@ Open <http://localhost:5173>. The login page shows **Iniciar sesión con Google*
 | --- | --- |
 | Google shows `redirect_uri_mismatch` | The URI registered in step 1 is not exactly `BASE_URL` + `/api/auth/google/callback`. |
 | Google shows "access blocked" / "app not verified" | The client asks for more than `openid` and `email`, or the address is blocked by its own organization. In Testing, adding it under **Test users** may help. |
-| Back on the login page with "No se pudo iniciar sesión con Google" | Read the server log line `google sign-in refused: ...`. Typical reasons: the email is not on the allowlist (add it to `GOOGLE_ALLOWED_EMAILS` and restart), the account is inactive, or the browser lost the flow cookie (opened the callback in another browser, or took more than 10 minutes). |
+| Back on the login page with "No se pudo iniciar sesión con Google" | Read the server log line `google sign-in refused: ...`. Typical reasons: no account has the email (create it on the Usuarios page, or open signup with `MAX_USERS`), the account is inactive, or the browser lost the flow cookie (opened the callback in another browser, or took more than 10 minutes). |
 | No **Iniciar sesión con Google** button | `GET /api/auth/config` says `"google": false`: the server was started without the Google variables. |
 | Server exits with `google sign-in needs ... too` | Only some of `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `BASE_URL` are set. |
 | Server exits with `BASE_URL ... Google only accepts https` | A non-localhost `BASE_URL` must use `https`. |

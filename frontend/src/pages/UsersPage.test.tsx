@@ -26,7 +26,7 @@ beforeEach(() => {
   vi.mocked(useAuth).mockReturnValue({ status: 'authenticated', user: root, notice: '', login: vi.fn(), logout: vi.fn(), changePassword: vi.fn(), retry: vi.fn() })
   vi.mocked(api.listUsers).mockResolvedValue([root, ana, bea, cris, dani])
   vi.mocked(api.listAudit).mockResolvedValue([])
-  vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: false, signup: 'off' })
+  vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: false, microsoft: false, signup: 'off' })
   vi.mocked(api.createUser).mockResolvedValue({ user: account({ id: 6, username: 'eli' }), temporaryPassword: 'Xk4mP9qR7tWv2hJn5cBz' })
   vi.mocked(api.updateUser).mockResolvedValue(ana)
   vi.mocked(api.resetUserPassword).mockResolvedValue({ temporaryPassword: 'Nw8sD3fG6kLp4aYe7uMx' })
@@ -42,7 +42,7 @@ describe('UsersPage: the accounts', () => {
     expect((await row('ana')).getByText('Usuario')).toBeInTheDocument()
     expect((await row('bea')).getByText('Inactivo')).toBeInTheDocument()
     expect((await row('cris')).getByText(/debe cambiar la contraseña/)).toBeInTheDocument()
-    expect((await row('dani')).getByText(/solo Google/)).toBeInTheDocument()
+    expect((await row('dani')).getByText(/sin contraseña/)).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Usuarios' })).toBeInTheDocument()
   })
 
@@ -94,7 +94,7 @@ describe('UsersPage: with Google sign-in on', () => {
   const noEmail = account({ id: 7, username: 'sinmail', email: undefined })
 
   beforeEach(() => {
-    vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: true, signup: 'off' })
+    vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: true, microsoft: false, signup: 'off' })
     vi.mocked(api.listUsers).mockResolvedValue([root, ana, cris, noEmail])
   })
 
@@ -116,7 +116,7 @@ describe('UsersPage: with Google sign-in on', () => {
     await userEvent.type(form.getByLabelText('Usuario'), 'eli')
     await userEvent.type(form.getByLabelText('Correo'), 'eli@example.com')
     await userEvent.click(form.getByRole('button', { name: 'Crear' }))
-    expect(api.createUser).toHaveBeenCalledWith({ username: 'eli', email: 'eli@example.com', role: 'user', googleOnly: true })
+    expect(api.createUser).toHaveBeenCalledWith({ username: 'eli', email: 'eli@example.com', role: 'user', passwordless: true })
   })
 
   it('still gives a new administrator a password', async () => {
@@ -128,7 +128,7 @@ describe('UsersPage: with Google sign-in on', () => {
     expect(form.getByText(/contraseña temporal/)).toBeInTheDocument()
     await userEvent.type(form.getByLabelText('Usuario'), 'otro')
     await userEvent.click(form.getByRole('button', { name: 'Crear' }))
-    expect(api.createUser).toHaveBeenCalledWith({ username: 'otro', email: '', role: 'admin', googleOnly: false })
+    expect(api.createUser).toHaveBeenCalledWith({ username: 'otro', email: '', role: 'admin', passwordless: false })
   })
 })
 
@@ -145,7 +145,7 @@ describe('UsersPage: new account', () => {
     await userEvent.type(d.getByLabelText('Correo'), 'eli@example.com')
     await userEvent.click(d.getByRole('button', { name: 'Crear' }))
 
-    expect(api.createUser).toHaveBeenCalledExactlyOnceWith({ username: 'eli', email: 'eli@example.com', role: 'user', googleOnly: false })
+    expect(api.createUser).toHaveBeenCalledExactlyOnceWith({ username: 'eli', email: 'eli@example.com', role: 'user', passwordless: false })
     const shown = dialog('Contraseña temporal')
     expect(shown.getByText('Xk4mP9qR7tWv2hJn5cBz')).toBeInTheDocument()
     expect(shown.getByText(/solo se muestra esta vez/i)).toBeInTheDocument()
@@ -160,7 +160,7 @@ describe('UsersPage: new account', () => {
   it('creates a Google-only user without any password to hand out', async () => {
     vi.mocked(api.createUser).mockResolvedValue({ user: account({ id: 6, username: 'eli', hasPassword: false, mustChangePassword: false }) })
     const d = await open()
-    const google = d.getByLabelText('Solo inicia sesión con Google')
+    const google = d.getByLabelText('Sin contraseña (entra con Google o Microsoft)')
     expect(google).toBeDisabled() // it needs an email to match the Google account
     await userEvent.type(d.getByLabelText('Usuario'), 'eli')
     await userEvent.type(d.getByLabelText('Correo'), 'eli@example.com')
@@ -168,7 +168,7 @@ describe('UsersPage: new account', () => {
     await userEvent.click(google)
     await userEvent.click(d.getByRole('button', { name: 'Crear' }))
 
-    expect(api.createUser).toHaveBeenCalledExactlyOnceWith({ username: 'eli', email: 'eli@example.com', role: 'user', googleOnly: true })
+    expect(api.createUser).toHaveBeenCalledExactlyOnceWith({ username: 'eli', email: 'eli@example.com', role: 'user', passwordless: true })
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(screen.queryByRole('dialog', { name: 'Contraseña temporal' })).not.toBeInTheDocument()
     expect(api.listUsers).toHaveBeenCalledTimes(2)
@@ -182,9 +182,9 @@ describe('UsersPage: new account', () => {
     await userEvent.selectOptions(d.getByLabelText('Rol'), 'Administrador')
     expect(d.getByLabelText('Correo')).toBeDisabled()
     expect(d.getByLabelText('Correo')).toHaveValue('')
-    expect(d.getByLabelText('Solo inicia sesión con Google')).toBeDisabled()
+    expect(d.getByLabelText('Sin contraseña (entra con Google o Microsoft)')).toBeDisabled()
     await userEvent.click(d.getByRole('button', { name: 'Crear' }))
-    expect(api.createUser).toHaveBeenCalledExactlyOnceWith({ username: 'adm2', email: '', role: 'admin', googleOnly: false })
+    expect(api.createUser).toHaveBeenCalledExactlyOnceWith({ username: 'adm2', email: '', role: 'admin', passwordless: false })
   })
 
   it('stays open with the reason when the server refuses, and can be tried again', async () => {

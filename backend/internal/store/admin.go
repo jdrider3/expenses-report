@@ -50,7 +50,7 @@ func (s *Store) audit(ctx context.Context, tx *sql.Tx, a Actor, action string, t
 }
 
 func describeAccount(u *User, loginWithPassword bool) string {
-	login := "google"
+	login := "external"
 	if loginWithPassword {
 		login = "password"
 	}
@@ -122,7 +122,7 @@ func (s *Store) AdminUpdateUser(ctx context.Context, actor Actor, id int64, in U
 
 // AdminSetPassword replaces an account's password on behalf of an admin. The user must choose their own at the
 // next login and every session of the account ends. An admin changes their own password from the account menu,
-// not here, and an account created as Google-only is not given a password (that would change how it signs in).
+// not here, and an account created without a password is not given a password (that would change how it signs in).
 func (s *Store) AdminSetPassword(ctx context.Context, actor Actor, id int64, hash string) error {
 	if actor.ID == id {
 		return errSelf
@@ -137,7 +137,7 @@ func (s *Store) AdminSetPassword(ctx context.Context, actor Actor, id int64, has
 		return err
 	}
 	if !u.HasPassword {
-		return fmt.Errorf("%w: esta cuenta solo inicia sesión con Google", ErrConflict)
+		return fmt.Errorf("%w: esta cuenta no usa contraseña", ErrConflict)
 	}
 	if err := setPassword(ctx, tx, id, hash, true); err != nil {
 		return err
@@ -170,7 +170,7 @@ func (s *Store) AdminDeleteUser(ctx context.Context, actor Actor, id int64) erro
 	return tx.Commit()
 }
 
-// RecordLogin logs a sign-in attempt (method is "password" or "google"). The username is kept only when it
+// RecordLogin logs a sign-in attempt (method is "password", "google" or "microsoft"). The username is kept only when it
 // belongs to an account.
 func (s *Store) RecordLogin(ctx context.Context, ip, username string, ok bool, method string) error {
 	tx, err := s.DB.BeginTx(ctx, nil)

@@ -6,16 +6,24 @@ import { throttleMessage } from '../authMessages'
 import { btn, field } from '../ui/styles'
 import GoogleSignInButton from '../components/GoogleSignInButton'
 import Landing from '../components/Landing'
+import MicrosoftSignInButton from '../components/MicrosoftSignInButton'
 import { useBusy } from '../ui/useBusy'
 
-// The server sends the browser back with ?google=failed whatever the reason, so this does not reveal who has an account.
+// The server sends the browser back with ?google=failed or ?microsoft=failed whatever the reason, so this does not
+// reveal who has an account.
 const GOOGLE_FAILED = 'No se pudo iniciar sesión con Google. Inténtalo de nuevo.'
+const microsoftFailed = (google: boolean) =>
+  `No se pudo iniciar sesión con Microsoft. Inténtalo de nuevo${google ? ' o entra con Google' : ''}.`
 const SIGNUP_FULL = 'Ya no quedan cupos para cuentas nuevas.'
 
-const NOTES = {
-  off: 'Solo para cuentas autorizadas.',
-  open: 'Si no tienes cuenta, se crea al entrar. ¿No tienes Gmail? Puedes crear una cuenta de Google con tu correo actual.',
-  full: 'Ya no quedan cupos: solo entran las cuentas existentes.',
+function note({ signup, google, microsoft }: AuthConfig): string {
+  if (signup === 'off') return 'Solo para cuentas autorizadas.'
+  if (signup === 'full') return 'Ya no quedan cupos: solo entran las cuentas existentes.'
+  return [
+    'Si no tienes cuenta, se crea al entrar.',
+    microsoft && 'Con Microsoft sirven los correos de Outlook, Hotmail y Live.',
+    google && '¿No tienes Gmail? Puedes crear una cuenta de Google con tu correo actual.',
+  ].filter(Boolean).join(' ')
 }
 
 function reason(err: unknown): string {
@@ -32,8 +40,9 @@ export default function LoginPage() {
   const passwordRef = useRef<HTMLInputElement>(null)
   const [params] = useSearchParams()
   const googleResult = params.get('google')
+  const microsoftResult = params.get('microsoft')
   // What to offer comes from the server: undefined while asking, null if it cannot say (then the password form is all
-  // there is). With Google on, the password form is only for the administrator, so it starts out of the way.
+  // there is). With Google or Microsoft on, the password form is only for the administrator, so it starts out of the way.
   const [config, setConfig] = useState<AuthConfig | null | undefined>(undefined)
   const [adminForm, setAdminForm] = useState(false)
   useEffect(() => {
@@ -42,7 +51,9 @@ export default function LoginPage() {
     return () => { alive = false }
   }, [])
   const google = config?.google ?? false
-  const passwordForm = config !== undefined && (!google || adminForm)
+  const microsoft = config?.microsoft ?? false
+  const external = google || microsoft
+  const passwordForm = config !== undefined && (!external || adminForm)
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -59,26 +70,31 @@ export default function LoginPage() {
     })
   }
 
-  const googleMessage = googleResult === 'failed' ? GOOGLE_FAILED : googleResult === 'full' ? SIGNUP_FULL : ''
-  const message = error || googleMessage || notice
+  const providerMessage = googleResult === 'full' || microsoftResult === 'full' ? SIGNUP_FULL
+    : googleResult === 'failed' ? GOOGLE_FAILED
+    : microsoftResult === 'failed' ? microsoftFailed(google) : ''
+  const message = error || providerMessage || notice
   const card = (
     <section className="rounded-3xl bg-white/80 p-6">
       <h2 className="mb-4 text-2xl font-medium">Iniciar sesión</h2>
       {message && <p role="alert" className="mb-4 rounded-2xl bg-neg/10 px-4 py-3 text-neg">{message}</p>}
-      {config && google && (
+      {config && external && (
         <>
-          <GoogleSignInButton />
-          <p className="mt-2 text-center text-xs text-zinc-500">{NOTES[config.signup]}</p>
+          <div className="space-y-3">
+            {google && <GoogleSignInButton />}
+            {microsoft && <MicrosoftSignInButton />}
+          </div>
+          <p className="mt-2 text-center text-xs text-zinc-500">{note(config)}</p>
         </>
       )}
-      {google && !adminForm && (
+      {external && !adminForm && (
         <p className="mt-4 text-center">
           <button type="button" className="text-xs text-zinc-500 hover:underline" onClick={() => setAdminForm(true)}>
             Acceso de administrador
           </button>
         </p>
       )}
-      {google && adminForm && (
+      {external && adminForm && (
         <div className="my-4 flex items-center gap-3 text-xs text-zinc-400">
           <span className="h-px flex-1 bg-zinc-300" />administrador<span className="h-px flex-1 bg-zinc-300" />
         </div>

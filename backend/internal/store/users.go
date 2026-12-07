@@ -37,7 +37,7 @@ type User struct {
 	Role               string `json:"role"`
 	Active             bool   `json:"active"`
 	MustChangePassword bool   `json:"mustChangePassword"`
-	// HasPassword is false for accounts that can only sign in with Google.
+	// HasPassword is false for accounts that can only sign in with Google or Microsoft.
 	HasPassword bool   `json:"hasPassword"`
 	CreatedAt   string `json:"createdAt"`
 }

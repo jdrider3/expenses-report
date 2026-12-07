@@ -29,11 +29,11 @@ export default function UsersPage() {
   // Changes whenever something was done, so the activity log reads itself again.
   const [changes, setChanges] = useState(0)
   const { ask, dialog: confirmDialog } = useConfirm()
-  // With Google sign-in on, only administrators have passwords. If the server cannot say, it still enforces that.
-  const [google, setGoogle] = useState(false)
+  // With Google or Microsoft sign-in on, only administrators have passwords. If the server cannot say, it still enforces that.
+  const [external, setExternal] = useState(false)
   useEffect(() => {
     let alive = true
-    api.authConfig().then((c) => { if (alive) setGoogle(c.google) }, () => {})
+    api.authConfig().then((c) => { if (alive) setExternal(c.google || c.microsoft) }, () => {})
     return () => { alive = false }
   }, [])
 
@@ -112,7 +112,7 @@ export default function UsersPage() {
               </thead>
               <tbody>
                 {users.map((u) => {
-                  const byGoogle = google && u.role === 'user'
+                  const byProvider = external && u.role === 'user'
                   return (
                   <tr key={u.id} className={t.tr}>
                     <td className={t.td}>{u.username}</td>
@@ -120,9 +120,9 @@ export default function UsersPage() {
                     <td className={t.td}>{u.role === 'admin' ? 'Administrador' : 'Usuario'}</td>
                     <td className={t.td}>
                       {u.active ? 'Activo' : 'Inactivo'}
-                      {!byGoogle && u.mustChangePassword && ' · debe cambiar la contraseña'}
-                      {!byGoogle && !u.hasPassword && ' · solo Google'}
-                      {byGoogle && !u.email && ' · sin correo: no puede entrar'}
+                      {!byProvider && u.mustChangePassword && ' · debe cambiar la contraseña'}
+                      {!byProvider && !u.hasPassword && ' · sin contraseña'}
+                      {byProvider && !u.email && ' · sin correo: no puede entrar'}
                     </td>
                     <td className={`${t.td} whitespace-nowrap text-right`}>
                       {u.id === me?.id ? (
@@ -136,7 +136,7 @@ export default function UsersPage() {
                             <button type="button" className={rowButton} aria-label={`Reactivar ${u.username}`}
                               onClick={() => act(async () => { await api.updateUser(u.id, { active: true }) })}>Reactivar</button>
                           )}
-                          {u.hasPassword && !byGoogle && (
+                          {u.hasPassword && !byProvider && (
                             <button type="button" className={rowButton} aria-label={`Restablecer contraseña de ${u.username}`} onClick={() => resetPassword(u)}>Contraseña</button>
                           )}
                           <button type="button" className={btn.danger} aria-label={`Eliminar ${u.username}`} onClick={() => setDeleting(u)}>Eliminar</button>
@@ -154,7 +154,7 @@ export default function UsersPage() {
 
       <ActivityLog key={changes} />
 
-      {creating && <NewUserDialog googleSignIn={google} onSubmit={create} onClose={() => setCreating(false)} />}
+      {creating && <NewUserDialog externalSignIn={external} onSubmit={create} onClose={() => setCreating(false)} />}
       {editing && <EditUserDialog user={editing} onSubmit={(c) => edit(editing, c)} onClose={() => setEditing(null)} />}
       {deleting && <DeleteUserDialog username={deleting.username} onConfirm={() => remove(deleting)} onClose={() => setDeleting(null)} />}
       {reveal && <TempPasswordDialog username={reveal.username} password={reveal.password} onClose={() => setReveal(null)} />}

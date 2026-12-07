@@ -6,14 +6,14 @@ import (
 	"strings"
 	"testing"
 
-	"finanzas/internal/google"
+	"finanzas/internal/signin"
 )
 
 // googleSignIn goes through the whole Google flow as that identity, and returns where the browser ends up and the
 // session it got, if any.
 func googleSignIn(t *testing.T, f *authFixture, g *fakeGoogle, sub, email, remote string) (to, session string) {
 	t.Helper()
-	g.identity = google.Identity{Subject: sub, Email: email}
+	g.identity = signin.Identity{EmailTrusted: true, Subject: sub, Email: email}
 	flow := f.startGoogle(t)
 	w := f.callback(t, okQuery(g), flow, remote)
 	if hasCookie(w, sessionCookie) {
@@ -113,13 +113,13 @@ func TestWithGoogleTheAdminGivesPasswordsOnlyToAdmins(t *testing.T) {
 	create := func(body string) int {
 		return f.call(t, "POST", "/api/admin/users", body, root).Code
 	}
-	if code := create(`{"username":"carl","email":"carl@example.com","role":"user","googleOnly":false}`); code != http.StatusBadRequest {
+	if code := create(`{"username":"carl","email":"carl@example.com","role":"user","passwordless":false}`); code != http.StatusBadRequest {
 		t.Fatalf("a user with a password: %d", code)
 	}
-	if code := create(`{"username":"carl","email":"carl@example.com","role":"user","googleOnly":true}`); code != http.StatusCreated {
+	if code := create(`{"username":"carl","email":"carl@example.com","role":"user","passwordless":true}`); code != http.StatusCreated {
 		t.Fatalf("a Google user: %d", code)
 	}
-	if code := create(`{"username":"root2","email":"","role":"admin","googleOnly":false}`); code != http.StatusCreated {
+	if code := create(`{"username":"root2","email":"","role":"admin","passwordless":false}`); code != http.StatusCreated {
 		t.Fatalf("an admin: %d", code)
 	}
 	reset := func(name string) int {
