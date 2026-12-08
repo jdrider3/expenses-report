@@ -9,14 +9,14 @@ import (
 	"strings"
 	"testing"
 
-	"finanzas/internal/google"
+	"finanzas/internal/signin"
 	"finanzas/internal/store"
 )
 
 // fakeGoogle stands in for the Google client and records what the server hands it.
 type fakeGoogle struct {
 	authErr  error
-	identity google.Identity
+	identity signin.Identity
 	exchErr  error
 
 	state, nonce, verifier string // given to AuthURL
@@ -33,7 +33,7 @@ func (g *fakeGoogle) AuthURL(_ context.Context, state, nonce, verifier string) (
 	return "https://accounts.example/auth?state=" + url.QueryEscape(state), nil
 }
 
-func (g *fakeGoogle) Exchange(_ context.Context, code, verifier, nonce string) (google.Identity, error) {
+func (g *fakeGoogle) Exchange(_ context.Context, code, verifier, nonce string) (signin.Identity, error) {
 	g.exchanges++
 	g.code, g.gotVerifier, g.gotNonce = code, verifier, nonce
 	return g.identity, g.exchErr
@@ -47,7 +47,7 @@ const (
 func newGoogleFixture(t *testing.T) (*authFixture, *fakeGoogle) {
 	t.Helper()
 	f := newAuthFixture(t)
-	g := &fakeGoogle{identity: google.Identity{Subject: "google-sub-ana", Email: "ana@example.com"}}
+	g := &fakeGoogle{identity: signin.Identity{EmailTrusted: true, Subject: "google-sub-ana", Email: "ana@example.com"}}
 	f.a.Google = g
 	return f, g
 }
@@ -180,7 +180,7 @@ func TestCallbackSignsInAnAllowedAccount(t *testing.T) {
 
 func TestCallbackWorksForAnAccountWithoutAPassword(t *testing.T) {
 	f, g := newGoogleFixture(t)
-	g.identity = google.Identity{Subject: "sub-g", Email: "g@example.com"}
+	g.identity = signin.Identity{EmailTrusted: true, Subject: "sub-g", Email: "g@example.com"}
 	flow := f.startGoogle(t)
 	w := f.callback(t, "state="+url.QueryEscape(g.state)+"&code=c", flow, "192.0.2.1:1")
 	if w.Header().Get("Location") != "/" {
@@ -208,7 +208,7 @@ func TestCallbackRefusesEverythingThatIsNotAFreshSignInOfAnAllowedAccount(t *tes
 		{"cookie with empty parts", nil, okQuery, func(c *http.Cookie) *http.Cookie { return &http.Cookie{Name: c.Name, Value: ".."} }},
 		{"token verification fails", func(t *testing.T, f *authFixture, g *fakeGoogle) { g.exchErr = errors.New("bad token") }, okQuery, same},
 		{"email not on the allowlist", func(t *testing.T, f *authFixture, g *fakeGoogle) {
-			g.identity = google.Identity{Subject: "s", Email: "stranger@example.com"}
+			g.identity = signin.Identity{EmailTrusted: true, Subject: "s", Email: "stranger@example.com"}
 		}, okQuery, same},
 		{"account is inactive", func(t *testing.T, f *authFixture, g *fakeGoogle) {
 			if err := f.s.UpdateUser(t.Context(), 2, store.UserUpdate{Active: &no}); err != nil {
@@ -219,13 +219,13 @@ func TestCallbackRefusesEverythingThatIsNotAFreshSignInOfAnAllowedAccount(t *tes
 			if _, err := f.s.DB.Exec(`UPDATE users SET google_sub='ana-original' WHERE id=2`); err != nil {
 				t.Fatal(err)
 			}
-			g.identity = google.Identity{Subject: "impostor", Email: "ana@example.com"}
+			g.identity = signin.Identity{EmailTrusted: true, Subject: "impostor", Email: "ana@example.com"}
 		}, okQuery, same},
 		{"admin", func(t *testing.T, f *authFixture, g *fakeGoogle) {
 			if _, err := f.s.DB.Exec(`UPDATE users SET google_sub='admin-sub' WHERE id=1`); err != nil {
 				t.Fatal(err)
 			}
-			g.identity = google.Identity{Subject: "admin-sub", Email: "root@example.com"}
+			g.identity = signin.Identity{EmailTrusted: true, Subject: "admin-sub", Email: "root@example.com"}
 		}, okQuery, same},
 	}
 	for _, tc := range tests {
@@ -254,7 +254,7 @@ func TestEveryRefusalLooksTheSameFromOutside(t *testing.T) {
 	f, g := newGoogleFixture(t)
 	var seen []string
 	for _, email := range []string{"ana@example.com", "stranger@example.com"} {
-		g.identity = google.Identity{Subject: "sub-" + email, Email: email}
+		g.identity = signin.Identity{EmailTrusted: true, Subject: "sub-" + email, Email: email}
 		g.exchErr = errors.New("x")
 		flow := f.startGoogle(t)
 		w := f.callback(t, okQuery(g), flow, "192.0.2.1:1")

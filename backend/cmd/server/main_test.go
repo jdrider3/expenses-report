@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"finanzas/internal/auth"
+	"finanzas/internal/signin"
 )
 
 func env(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
@@ -50,12 +51,12 @@ func TestBootstrapFromEnvRejectsWeakPasswords(t *testing.T) {
 }
 
 func TestGoogleFromEnvIsOffUnlessFullyConfigured(t *testing.T) {
-	c, redirect, err := googleFromEnv(env(nil))
+	c, redirect, err := providerFromEnv(env(nil), "google", signin.New)
 	if err != nil || c != nil || redirect != "" {
 		t.Fatalf("nothing set: %v %q %v", c, redirect, err)
 	}
 	// Only BASE_URL is set on its own for the Secure cookie, which must not switch Google on or off.
-	if c, _, err := googleFromEnv(env(map[string]string{"BASE_URL": "https://finanzas.example.com"})); err != nil || c != nil {
+	if c, _, err := providerFromEnv(env(map[string]string{"BASE_URL": "https://finanzas.example.com"}), "google", signin.New); err != nil || c != nil {
 		t.Fatalf("BASE_URL alone: %v %v", c, err)
 	}
 	for name, vars := range map[string]map[string]string{
@@ -63,7 +64,7 @@ func TestGoogleFromEnvIsOffUnlessFullyConfigured(t *testing.T) {
 		"no client id": {"GOOGLE_CLIENT_SECRET": "s", "BASE_URL": "http://localhost:5173"},
 		"no base url":  {"GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "s"},
 	} {
-		if _, _, err := googleFromEnv(env(vars)); err == nil {
+		if _, _, err := providerFromEnv(env(vars), "google", signin.New); err == nil {
 			t.Errorf("%s: a half-configured Google sign-in must be an error, not silently off", name)
 		}
 	}
@@ -75,7 +76,7 @@ func TestGoogleFromEnvBuildsTheRedirectURL(t *testing.T) {
 		"http://127.0.0.1:8080/":        "http://127.0.0.1:8080/api/auth/google/callback",
 		"https://finanzas.example.com/": "https://finanzas.example.com/api/auth/google/callback",
 	} {
-		c, redirect, err := googleFromEnv(env(map[string]string{"GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "s", "BASE_URL": base}))
+		c, redirect, err := providerFromEnv(env(map[string]string{"GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "s", "BASE_URL": base}), "google", signin.New)
 		if err != nil || c == nil || redirect != want {
 			t.Errorf("%s: %v %q %v, want %q", base, c, redirect, err, want)
 		}
@@ -84,25 +85,24 @@ func TestGoogleFromEnvBuildsTheRedirectURL(t *testing.T) {
 
 func TestGoogleFromEnvRequiresHTTPSOutsideLocalhost(t *testing.T) {
 	for _, base := range []string{"http://finanzas.example.com", "ftp://x", "not a url", "finanzas.example.com"} {
-		if _, _, err := googleFromEnv(env(map[string]string{"GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "s", "BASE_URL": base})); err == nil {
+		if _, _, err := providerFromEnv(env(map[string]string{"GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "s", "BASE_URL": base}), "google", signin.New); err == nil {
 			t.Errorf("BASE_URL %q must be refused: Google only allows https redirects, except for localhost", base)
 		}
 	}
 }
 
-func TestAllowedGoogleEmailsAcceptsCommonSeparators(t *testing.T) {
-	got := allowedGoogleEmails(env(map[string]string{"GOOGLE_ALLOWED_EMAILS": " a@x.com, b@x.com;c@x.com\n d@x.com ,, "}))
-	want := []string{"a@x.com", "b@x.com", "c@x.com", "d@x.com"}
-	if len(got) != len(want) {
-		t.Fatalf("got %q", got)
+func TestMicrosoftHasItsOwnSettingsAndRedirect(t *testing.T) {
+	vars := env(map[string]string{"MICROSOFT_CLIENT_ID": "id", "MICROSOFT_CLIENT_SECRET": "s", "BASE_URL": "https://finanzas.example.com"})
+	c, redirect, err := providerFromEnv(vars, "microsoft", signin.NewMicrosoft)
+	if err != nil || c == nil || redirect != "https://finanzas.example.com/api/auth/microsoft/callback" {
+		t.Fatalf("%v %q %v", c, redirect, err)
 	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("got %q want %q", got, want)
-		}
+	if c, _, err := providerFromEnv(vars, "google", signin.New); err != nil || c != nil {
+		t.Fatalf("Microsoft settings must not switch Google on: %v %v", c, err)
 	}
-	if got := allowedGoogleEmails(env(nil)); len(got) != 0 {
-		t.Fatalf("unset: %q", got)
+	_, _, err = providerFromEnv(env(map[string]string{"MICROSOFT_CLIENT_ID": "id"}), "microsoft", signin.NewMicrosoft)
+	if err == nil || !strings.Contains(err.Error(), "MICROSOFT_CLIENT_SECRET") {
+		t.Fatalf("half configured: %v", err)
 	}
 }
 
@@ -168,7 +168,8 @@ func TestRunRefusesAnUnsafeConfigurationBeforeTouchingTheDatabase(t *testing.T) 
 		"a public http address":       {"BASE_URL": "http://finanzas.example.com"},
 		"trusting every proxy":        {"TRUSTED_PROXIES": "0.0.0.0/0"},
 		"a malformed proxy":           {"TRUSTED_PROXIES": "nope"},
-		"signup without google":       {"MAX_USERS": "100"},
+		"signup without a provider":   {"MAX_USERS": "100"},
+		"half of microsoft":           {"MICROSOFT_CLIENT_SECRET": "s", "BASE_URL": "http://localhost:5173"},
 		"half of the google settings": {"GOOGLE_CLIENT_ID": "id", "BASE_URL": "http://localhost:5173"},
 		"a weak admin password":       {"ADMIN_PASSWORD": "short"},
 		"a base address with a path":  {"BASE_URL": "https://finanzas.example.com/app"},

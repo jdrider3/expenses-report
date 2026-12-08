@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"finanzas/internal/google"
+	"finanzas/internal/signin"
 	"finanzas/internal/store"
 )
 
@@ -73,7 +73,7 @@ func TestCreatingAUserHandsOutATemporaryPasswordOnce(t *testing.T) {
 func TestCreatingAGoogleOnlyUserNeedsNoPassword(t *testing.T) {
 	f := newAuthFixture(t)
 	adm := admin(t, f)
-	w := f.call(t, "POST", "/api/admin/users", `{"username":"dani","email":"dani@example.com","role":"user","googleOnly":true}`, adm)
+	w := f.call(t, "POST", "/api/admin/users", `{"username":"dani","email":"dani@example.com","role":"user","passwordless":true}`, adm)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("create: %d %s", w.Code, w.Body)
 	}
@@ -106,8 +106,8 @@ func TestCreatingAUserRejectsWhatCannotBeAnAccount(t *testing.T) {
 		"no role":                    {`{"username":"x"}`, 400},
 		"bad email":                  {`{"username":"x","role":"user","email":"nope"}`, 400},
 		"admin with an email":        {`{"username":"x","role":"admin","email":"x@example.com"}`, 400},
-		"google only for an admin":   {`{"username":"x","role":"admin","googleOnly":true}`, 400},
-		"google only without email":  {`{"username":"x","role":"user","googleOnly":true}`, 400},
+		"google only for an admin":   {`{"username":"x","role":"admin","passwordless":true}`, 400},
+		"google only without email":  {`{"username":"x","role":"user","passwordless":true}`, 400},
 		"unknown field":              {`{"username":"x","role":"user","password":"chosen-by-me-123"}`, 400},
 		"trailing data":              {`{"username":"x","role":"user"}{}`, 400},
 		"username taken":             {`{"username":"ANA","role":"user"}`, 409},
@@ -378,7 +378,7 @@ func TestGoogleSignInsAreRecordedToo(t *testing.T) {
 	f, g := newGoogleFixture(t)
 	flow := f.startGoogle(t)
 	f.callback(t, okQuery(g), flow, "192.0.2.1:1") // ana is allowed
-	g.identity = google.Identity{Subject: "s", Email: "stranger@example.com"}
+	g.identity = signin.Identity{EmailTrusted: true, Subject: "s", Email: "stranger@example.com"}
 	flow = f.startGoogle(t)
 	f.callback(t, okQuery(g), flow, "192.0.2.1:1") // refused
 	adm := admin(t, f)
@@ -429,7 +429,7 @@ func TestReadingTheLog(t *testing.T) {
 func TestResettingAGoogleOnlyAccountIsRefused(t *testing.T) {
 	f := newAuthFixture(t)
 	adm := admin(t, f)
-	w := f.call(t, "POST", "/api/admin/users", `{"username":"dani","email":"dani@example.com","role":"user","googleOnly":true}`, adm)
+	w := f.call(t, "POST", "/api/admin/users", `{"username":"dani","email":"dani@example.com","role":"user","passwordless":true}`, adm)
 	id := itoa(int(decodeBody[createdUser](t, w).User.ID))
 	w = f.call(t, "POST", "/api/admin/users/"+id+"/password", `{}`, adm)
 	if w.Code != http.StatusConflict || strings.Contains(w.Body.String(), "temporaryPassword") {
@@ -448,7 +448,7 @@ func TestADeniedGoogleSignInIsLoggedUnderTheAccountItTried(t *testing.T) {
 	}
 	flow := f.startGoogle(t)
 	f.callback(t, okQuery(g), flow, "192.0.2.1:1") // Google vouches for ana@example.com, but the account is inactive
-	g.identity = google.Identity{Subject: "s", Email: "stranger@example.com"}
+	g.identity = signin.Identity{EmailTrusted: true, Subject: "s", Email: "stranger@example.com"}
 	flow = f.startGoogle(t)
 	f.callback(t, okQuery(g), flow, "192.0.2.1:1")
 	adm := admin(t, f)

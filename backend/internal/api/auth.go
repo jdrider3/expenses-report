@@ -114,10 +114,13 @@ func (a *API) authenticate(r *http.Request) (*store.User, error) {
 	return u, err
 }
 
-// usesPassword reports whether accounts of this role sign in with a password. Once Google sign-in is configured only
-// the admin does (admins cannot use Google); without it, as in local development, everyone does.
+// external reports whether people can sign in with Google or Microsoft.
+func (a *API) external() bool { return a.Google != nil || a.Microsoft != nil }
+
+// usesPassword reports whether accounts of this role sign in with a password. Once a provider is configured only the
+// admin does (admins cannot use a provider); without one, as in local development, everyone does.
 func (a *API) usesPassword(role string) bool {
-	return a.Google == nil || role == store.RoleAdmin
+	return !a.external() || role == store.RoleAdmin
 }
 
 // requireSession wraps a handler so it only runs for a signed-in account, whatever its role or password state.
@@ -207,9 +210,9 @@ func (a *API) authRoutes(mux *http.ServeMux) {
 			fail(w, err)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"password": true, "google": a.Google != nil, "signup": state})
+		writeJSON(w, 200, map[string]any{"password": true, "google": a.Google != nil, "microsoft": a.Microsoft != nil, "signup": state})
 	})
-	a.googleRoutes(mux)
+	a.externalRoutes(mux)
 
 	mux.HandleFunc("POST /api/auth/login", a.login)
 
@@ -257,7 +260,7 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 		valid = auth.VerifyPassword(in.Password, hash) && u.Active
 	} else {
 		// Same work as a real check, so the response time does not reveal which usernames exist or which sign in
-		// with Google.
+		// without a password.
 		auth.SpendVerificationTime(in.Password)
 	}
 	done(valid)

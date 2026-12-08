@@ -1,4 +1,4 @@
-package google
+package signin
 
 import (
 	"context"
@@ -201,7 +201,7 @@ func TestExchangeReturnsTheVerifiedIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id.Subject != "google-sub-42" || id.Email != "juan@example.com" {
+	if id.Subject != "google-sub-42" || id.Email != "juan@example.com" || !id.EmailTrusted {
 		t.Fatalf("identity = %+v", id)
 	}
 }

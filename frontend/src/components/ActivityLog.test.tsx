@@ -57,10 +57,12 @@ describe('ActivityLog', () => {
   it('says how a sign-in was made', async () => {
     vi.mocked(api.listAudit).mockResolvedValue([
       event({ id: 3, action: 'login.success', detail: 'google', target: undefined }),
+      event({ id: 4, action: 'login.success', detail: 'microsoft', target: undefined }),
       event({ id: 2, action: 'login.failure', detail: 'password', target: undefined, actor: '(desconocido)' }),
     ])
     render(<ActivityLog />)
     expect(await screen.findByText('con Google')).toBeInTheDocument()
+    expect(screen.getByText('con Microsoft')).toBeInTheDocument()
     expect(screen.getByText('con contraseña')).toBeInTheDocument()
     expect(screen.getByText('(desconocido)')).toBeInTheDocument()
   })

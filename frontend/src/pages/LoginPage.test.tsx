@@ -25,7 +25,7 @@ const submit = () => userEvent.click(screen.getByRole('button', { name: 'Entrar'
 beforeEach(() => {
   vi.clearAllMocks()
   login.mockResolvedValue(undefined)
-  vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: false, signup: 'off' })
+  vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: false, microsoft: false, signup: 'off' })
 })
 
 describe('LoginPage', () => {
@@ -128,7 +128,7 @@ describe('LoginPage', () => {
 
 describe('LoginPage: Google', () => {
   const withGoogle = (signup: 'off' | 'open' | 'full' = 'off') =>
-    vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: true, signup })
+    vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: true, microsoft: false, signup })
 
   it('offers only Google, as a plain link to the server, with the password form out of the way', async () => {
     withGoogle()
@@ -198,5 +198,40 @@ describe('LoginPage: Google', () => {
     await submit()
     expect(await screen.findByRole('alert')).toHaveTextContent('Usuario o contraseña incorrectos')
     expect(screen.getAllByRole('alert')).toHaveLength(1)
+  })
+})
+
+describe('LoginPage: Microsoft', () => {
+  const offering = (google: boolean, signup: 'off' | 'open' = 'off') =>
+    vi.mocked(api.authConfig).mockResolvedValue({ password: true, google, microsoft: true, signup })
+
+  it('offers both providers, with the password form out of the way', async () => {
+    offering(true, 'open')
+    setup()
+    expect(await screen.findByRole('link', { name: 'Iniciar sesión con Microsoft' })).toHaveAttribute('href', '/api/auth/microsoft/start')
+    expect(screen.getByRole('link', { name: 'Iniciar sesión con Google' })).toBeInTheDocument()
+    expect(screen.getByText(/correos de Outlook, Hotmail y Live.*¿No tienes Gmail\?/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Usuario')).not.toBeInTheDocument()
+  })
+
+  it('works on its own, without mentioning Google', async () => {
+    offering(false, 'open')
+    setup('', '/?microsoft=failed')
+    expect(await screen.findByRole('link', { name: 'Iniciar sesión con Microsoft' })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('No se pudo iniciar sesión con Microsoft. Inténtalo de nuevo.')
+    expect(screen.queryByText(/Google|Gmail/)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Usuario')).not.toBeInTheDocument()
+  })
+
+  it('suggests Google after a refused Microsoft sign-in', async () => {
+    offering(true)
+    setup('', '/?microsoft=failed')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Inténtalo de nuevo o entra con Google.')
+  })
+
+  it('says there is no room when coming back from Microsoft', async () => {
+    offering(true)
+    setup('', '/?microsoft=full')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ya no quedan cupos para cuentas nuevas.')
   })
 })

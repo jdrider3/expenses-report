@@ -53,17 +53,17 @@ func (a *API) adminListUsers(w http.ResponseWriter, r *http.Request, _ *store.Us
 	writeJSON(w, 200, users)
 }
 
-// googleAccount refuses to hand out a password to an account that could not sign in with it.
-const googleAccount = "con Google activo, los usuarios inician sesión con Google"
+// externalAccount refuses to hand out a password to an account that could not sign in with it.
+const externalAccount = "los usuarios inician sesión con Google o Microsoft, sin contraseña"
 
-// adminCreateUser creates an account. Unless it is Google-only, the server picks the password, because an admin
+// adminCreateUser creates an account. Unless it has no password, the server picks the password, because an admin
 // choosing one tends to choose a weak one; it is returned once and only its hash is kept.
 func (a *API) adminCreateUser(w http.ResponseWriter, r *http.Request, admin *store.User) {
 	var in struct {
-		Username   string `json:"username"`
-		Email      string `json:"email"`
-		Role       string `json:"role"`
-		GoogleOnly bool   `json:"googleOnly"`
+		Username     string `json:"username"`
+		Email        string `json:"email"`
+		Role         string `json:"role"`
+		Passwordless bool   `json:"passwordless"`
 	}
 	if !decodeStrict(w, r, &in) {
 		return
@@ -72,17 +72,17 @@ func (a *API) adminCreateUser(w http.ResponseWriter, r *http.Request, admin *sto
 		fail(w, store.ErrInvalid)
 		return
 	}
-	if in.GoogleOnly && (in.Role != store.RoleUser || in.Email == "") {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "solo Google requiere un usuario con correo"})
+	if in.Passwordless && (in.Role != store.RoleUser || in.Email == "") {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "una cuenta sin contraseña debe ser de usuario y tener correo"})
 		return
 	}
-	if !in.GoogleOnly && !a.usesPassword(in.Role) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": googleAccount})
+	if !in.Passwordless && !a.usesPassword(in.Role) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": externalAccount})
 		return
 	}
 	nu := store.NewUser{Username: in.Username, Email: in.Email, Role: in.Role}
 	var temp string
-	if !in.GoogleOnly {
+	if !in.Passwordless {
 		var err error
 		if temp, nu.PasswordHash, err = hashedTemporaryPassword(); err != nil {
 			fail(w, err)
@@ -145,7 +145,7 @@ func (a *API) adminResetPassword(w http.ResponseWriter, r *http.Request, admin *
 		return
 	}
 	if !a.usesPassword(target.Role) {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": googleAccount})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": externalAccount})
 		return
 	}
 	temp, hash, err := hashedTemporaryPassword()

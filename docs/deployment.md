@@ -148,7 +148,7 @@ Browser ──https──> Caddy (HTTPS certificates, static frontend)
 ```
 
 - **One origin.** Caddy serves the frontend and forwards `/api` to the backend on the same host name, so the session
-  cookie and the Google sign-in stay same-origin (no CORS).
+  cookie and the Google or Microsoft sign-in stay same-origin (no CORS).
 - **One writer.** SQLite is a single-instance database: run exactly one copy of the backend. If you ever need more, that
   is the moment to move to Postgres; `store` is the only place with SQL, so the move stays contained.
 - The backend listens on **loopback only** (`-addr 127.0.0.1:8080`). Only Caddy is reachable from the internet.
@@ -165,8 +165,8 @@ file loaded by systemd (below), or from Secrets Manager / SSM Parameter Store if
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | first start only | The administrator account, created when the database has no accounts. The password needs 12 or more characters and must be changed at first login. |
 | `OWNER_USERNAME`, `OWNER_PASSWORD`, `OWNER_EMAIL` | first start only | The first regular account (email optional). |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional | Turn on Google sign-in; see [google-setup.md](google-setup.md). They go together with `BASE_URL`. |
-| `GOOGLE_ALLOWED_EMAILS` | optional | Emails that get a Google-only account at startup. |
-| `MAX_USERS` | optional | Opens self-service signup: anyone with a Google account gets an account on their first sign-in, until there are this many regular accounts, active or not. Needs the Google settings (the server will not start without them). Unset or `0` keeps signup off. Accounts the admin creates count toward the number but are not stopped by it. One address can create 5 accounts a day. |
+| `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | optional | Turn on sign-in with personal Microsoft accounts; see [microsoft-setup.md](microsoft-setup.md). They go together with `BASE_URL`. |
+| `MAX_USERS` | optional | Opens self-service signup: anyone with a Google account, or a Microsoft address, gets an account on their first sign-in, until there are this many regular accounts, active or not. Needs Google or Microsoft (the server will not start without one). Unset or `0` keeps signup off. Accounts the admin creates count toward the number but are not stopped by it. One address can create 5 accounts a day. |
 
 Flags: `-addr` (default `127.0.0.1:8080`) and `-db` (default `data/finanzas.db`).
 
@@ -240,7 +240,7 @@ manual setup.
    `TimeoutStopSec` is longer than the server's own 15-second shutdown wait, so systemd lets it finish cleanly.
 
 6. First start: `sudo systemctl enable --now finanzas`, then `journalctl -u finanzas -f`. The log shows the address it
-   listens on, whether Google sign-in is on, and any accounts it created. It never prints passwords or secrets.
+   listens on, and whether Google and Microsoft sign-in are on. It never prints passwords or secrets.
 7. **Once both accounts exist and you have signed in and changed their passwords, delete `ADMIN_PASSWORD` and
    `OWNER_PASSWORD` from the settings file** and restart. They are ignored after the first start, so there is no reason to
    keep them on disk.
@@ -312,12 +312,13 @@ server runs is **not** a valid backup; use Litestream, or `sqlite3 finanzas.db "
 4. **Practise the restore** on another machine or folder before you need it (`litestream restore -o /tmp/restored.db ...`),
    then start the server against the restored file and sign in. A backup you have never restored is a hope, not a backup.
 
-## 4. Google sign-in in production
+## 4. Google and Microsoft sign-in in production
 
-Once Google is configured, regular users can only sign in with it (only the admin keeps a password), so give every existing
-regular account its Google email on the Usuarios page. Follow [google-setup.md](google-setup.md), with these changes: register
-`https://finanzas.example.com/api/auth/google/callback` as an authorized redirect URI, set `BASE_URL` to the same address,
-and note that the consent screen can stay in Testing: it does not restrict who signs in, the app does.
+Once either is configured, regular users sign in only that way (only the admin keeps a password), so give every existing
+regular account its email on the Usuarios page. Follow [google-setup.md](google-setup.md) and
+[microsoft-setup.md](microsoft-setup.md), registering `https://finanzas.example.com/api/auth/google/callback` and
+`.../api/auth/microsoft/callback`, with `BASE_URL` set to the same address. Google's consent screen can stay in Testing:
+it does not restrict who signs in, the app does. Microsoft client secrets expire, so note the date.
 
 ## 5. Updating
 

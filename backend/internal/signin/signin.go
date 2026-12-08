@@ -1,7 +1,7 @@
-// Package google signs people in with Google through OpenID Connect (authorization code flow with PKCE). It
+// Package signin signs people in with Google or Microsoft through OpenID Connect (authorization code flow with PKCE). It
 // knows nothing about accounts or HTTP routes: it builds the URL to send the browser to and turns the answer
 // into a verified identity.
-package google
+package signin
 
 import (
 	"context"
@@ -26,18 +26,21 @@ var (
 	ErrUnverified = errors.New("email missing or not verified by Google")
 )
 
-// Identity is who Google says the person is.
+// Identity is who the provider says the person is.
 type Identity struct {
-	// Subject is Google's stable, never reused identifier for the account.
+	// Subject is the provider's stable, never reused identifier for the account.
 	Subject string
-	// Email is verified by Google.
-	Email string
+	Email   string
+	// EmailTrusted says the provider vouches for the address, so it may find or create an account.
+	EmailTrusted bool
 }
 
 // Client talks to one OpenID provider on behalf of one registered application.
 type Client struct {
 	issuer, clientID, clientSecret, redirectURL string
 	hc                                          *http.Client
+	// identify reads the identity out of a verified ID token; each provider says different things about the email.
+	identify func(*oidc.IDToken) (Identity, error)
 
 	mu       sync.Mutex
 	provider *oidc.Provider
@@ -49,14 +52,14 @@ func New(clientID, clientSecret, redirectURL string) *Client {
 }
 
 func newClient(issuer, clientID, clientSecret, redirectURL string, hc *http.Client) *Client {
-	return &Client{issuer: issuer, clientID: clientID, clientSecret: clientSecret, redirectURL: redirectURL, hc: hc}
+	return &Client{issuer: issuer, clientID: clientID, clientSecret: clientSecret, redirectURL: redirectURL, hc: hc, identify: googleIdentity}
 }
 
 // NewVerifier returns a random PKCE code verifier. It stays on the server; only its hash goes to the browser.
 func NewVerifier() string { return oauth2.GenerateVerifier() }
 
 // discover loads the provider's configuration on first use. A failure is not remembered, so the next sign-in
-// retries; the app starts and works with passwords even when Google cannot be reached.
+// retries; the app starts even when the provider cannot be reached.
 func (c *Client) discover(ctx context.Context) (*oidc.Provider, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -91,7 +94,7 @@ func (c *Client) AuthURL(ctx context.Context, state, nonce, verifier string) (st
 }
 
 // Exchange trades the authorization code for an ID token and verifies it: signature, issuer, audience, expiry,
-// the nonce of this sign-in, and that Google verified the email address.
+// the nonce of this sign-in, and whatever the provider requires about the email.
 func (c *Client) Exchange(ctx context.Context, code, verifier, nonce string) (Identity, error) {
 	p, err := c.discover(ctx)
 	if err != nil {
@@ -112,6 +115,14 @@ func (c *Client) Exchange(ctx context.Context, code, verifier, nonce string) (Id
 	if nonce == "" || subtle.ConstantTimeCompare([]byte(idt.Nonce), []byte(nonce)) != 1 {
 		return Identity{}, ErrNonce
 	}
+	if idt.Subject == "" {
+		return Identity{}, errors.New("id token has no subject")
+	}
+	return c.identify(idt)
+}
+
+// googleIdentity requires an email Google has verified.
+func googleIdentity(idt *oidc.IDToken) (Identity, error) {
 	var claims struct {
 		Email         string `json:"email"`
 		EmailVerified bool   `json:"email_verified"`
@@ -122,8 +133,5 @@ func (c *Client) Exchange(ctx context.Context, code, verifier, nonce string) (Id
 	if claims.Email == "" || !claims.EmailVerified {
 		return Identity{}, ErrUnverified
 	}
-	if idt.Subject == "" {
-		return Identity{}, errors.New("id token has no subject")
-	}
-	return Identity{Subject: idt.Subject, Email: claims.Email}, nil
+	return Identity{Subject: idt.Subject, Email: claims.Email, EmailTrusted: true}, nil
 }

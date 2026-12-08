@@ -27,10 +27,10 @@ func (s *Store) SignupHasRoom(ctx context.Context, maxUsers int) (bool, error) {
 	return err == nil && n < maxUsers, err
 }
 
-// signUpGoogle creates the account a person gets by signing in with Google for the first time: a regular user with
-// their verified email and no password, recorded in the activity log. It runs inside the caller's transaction, and
+// signUp creates the account a person gets by signing in with Google or Microsoft for the first time: a regular user with
+// their trusted email and no password, recorded in the activity log. It runs inside the caller's transaction, and
 // the database has one connection, so simultaneous sign-ins cannot overshoot the limit.
-func (s *Store) signUpGoogle(ctx context.Context, tx *sql.Tx, email string, maxUsers int, ip string) (*User, error) {
+func (s *Store) signUp(ctx context.Context, tx *sql.Tx, provider Provider, email string, maxUsers int, ip string) (*User, error) {
 	n, err := countRegularUsers(ctx, tx)
 	if err != nil {
 		return nil, err
@@ -46,7 +46,7 @@ func (s *Store) signUpGoogle(ctx context.Context, tx *sql.Tx, email string, maxU
 	if err != nil {
 		return nil, err
 	}
-	if err := s.audit(ctx, tx, Actor{ID: u.ID, Name: u.Username, IP: ip}, "user.signup", u.ID, u.Username, "google"); err != nil {
+	if err := s.audit(ctx, tx, Actor{ID: u.ID, Name: u.Username, IP: ip}, "user.signup", u.ID, u.Username, string(provider)); err != nil {
 		return nil, err
 	}
 	return u, nil
