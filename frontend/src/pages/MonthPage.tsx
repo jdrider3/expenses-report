@@ -75,7 +75,7 @@ export default function MonthPage() {
       )}
       {/* A closed month is read-only: the fieldset disables every control inside (the API refuses edits too). */}
       <fieldset disabled={closed} className="m-0 min-w-0 border-0 p-0">
-      <div className="grid gap-4 xl:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
         <FixedExpensesTable
           className="xl:col-span-7"
           monthId={id}

@@ -20,7 +20,7 @@ function Row({ e, onChange }: { e: Income; onChange: () => void }) {
     <tr className={t.tr}>
       <td className={t.td}>{e.source}</td>
       <td className={t.td}>
-        <MoneyInput aria-label="Monto" className={`${cell} w-32 text-right`} value={amount} onChange={setAmount} />
+        <MoneyInput aria-label="Monto" className={`${cell} w-32 max-xl:min-w-32 text-right`} value={amount} onChange={setAmount} />
       </td>
       <td className={t.td}>
         <StatusSelect value={e.status} options={STATUSES} onChange={(status) => save({ ...e, amount, status })} />
