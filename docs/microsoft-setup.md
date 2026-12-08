@@ -53,6 +53,7 @@ Every refusal shows the same message on the login page; the reason is in the ser
 
 | Symptom | Likely cause |
 | --- | --- |
+| Microsoft reports `unauthorized_client: The client does not exist or is not enabled for consumers` | `MICROSOFT_CLIENT_ID` is not the **Application (client) ID** from Overview (the **Secret ID** looks just like it), or the app does not allow personal accounts. |
 | Microsoft reports a redirect URI mismatch | The registered URI is not exactly `BASE_URL` + `/api/auth/microsoft/callback`. |
 | `the provider does not vouch for this email address` | The Microsoft account uses a non-Microsoft address. |
 | `no account has this email` | Signup is off (`MAX_USERS`) and the admin has not created the account. |
