@@ -69,7 +69,7 @@ func decodeBody[T any](t *testing.T, w *httptest.ResponseRecorder) T {
 
 func createMonth(t *testing.T, h http.Handler, year, month int) store.MonthDetail {
 	t.Helper()
-	w := do(t, h, "POST", "/api/months", `{"year":`+itoa(year)+`,"month":`+itoa(month)+`}`)
+	w := do(t, h, "POST", "/api/boards/1/months", `{"year":`+itoa(year)+`,"month":`+itoa(month)+`}`)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("create month: %d %s", w.Code, w.Body)
 	}
@@ -84,7 +84,7 @@ func itoa(n int) string {
 func TestMonthsLifecycle(t *testing.T) {
 	h, _ := newServer(t)
 
-	w := do(t, h, "GET", "/api/months", "")
+	w := do(t, h, "GET", "/api/boards/1/months", "")
 	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != "[]" {
 		t.Fatalf("empty list: %d %q", w.Code, w.Body)
 	}
@@ -97,18 +97,18 @@ func TestMonthsLifecycle(t *testing.T) {
 		t.Fatalf("created month: %+v", d.Month)
 	}
 
-	w = do(t, h, "GET", "/api/months", "")
+	w = do(t, h, "GET", "/api/boards/1/months", "")
 	if ms := decodeBody[[]store.Month](t, w); len(ms) != 1 {
 		t.Fatalf("list: %d", len(ms))
 	}
-	w = do(t, h, "GET", "/api/months/"+itoa(int(d.Month.ID)), "")
+	w = do(t, h, "GET", "/api/boards/1/months/"+itoa(int(d.Month.ID)), "")
 	if w.Code != 200 || decodeBody[store.MonthDetail](t, w).Month.ID != d.Month.ID {
 		t.Fatalf("get: %d", w.Code)
 	}
-	if w = do(t, h, "DELETE", "/api/months/"+itoa(int(d.Month.ID)), ""); w.Code != http.StatusNoContent {
+	if w = do(t, h, "DELETE", "/api/boards/1/months/"+itoa(int(d.Month.ID)), ""); w.Code != http.StatusNoContent {
 		t.Fatalf("delete: %d", w.Code)
 	}
-	if w = do(t, h, "GET", "/api/months/"+itoa(int(d.Month.ID)), ""); w.Code != http.StatusNotFound {
+	if w = do(t, h, "GET", "/api/boards/1/months/"+itoa(int(d.Month.ID)), ""); w.Code != http.StatusNotFound {
 		t.Fatalf("get after delete: %d", w.Code)
 	}
 }
@@ -122,18 +122,18 @@ func TestErrorStatuses(t *testing.T) {
 		want                     int
 		wantErr                  string
 	}{
-		{"get unknown month", "GET", "/api/months/999", "", 404, "no encontrado"},
-		{"delete unknown month", "DELETE", "/api/months/999", "", 404, "no encontrado"},
-		{"duplicate month", "POST", "/api/months", `{"year":2026,"month":1}`, 400, "invalid input"},
-		{"month out of range", "POST", "/api/months", `{"year":2026,"month":13}`, 400, "invalid input"},
-		{"malformed json", "POST", "/api/months", `{nope`, 400, "JSON inválido"},
-		{"oversized body", "POST", "/api/months", `{"year":2026,"pad":"` + strings.Repeat("x", 2<<20) + `"}`, 413, "demasiado grande"}, // was 400: 413 is the correct status for a body over the limit
-		{"update non-numeric id", "PUT", "/api/fixed-expenses/abc", `{"concept":"x","dueDate":"2026-01-01","status":"Pendiente"}`, 400, "invalid input"},
-		{"update unknown fixed", "PUT", "/api/fixed-expenses/999", `{"concept":"x","dueDate":"2026-01-01","status":"Pendiente"}`, 404, "no encontrado"},
-		{"fixed bad status", "POST", "/api/fixed-expenses", `{"monthId":1,"concept":"x","dueDate":"2026-01-01","status":"Recibido"}`, 400, "invalid input"},
-		{"delete unknown income", "DELETE", "/api/incomes/999", "", 404, "no encontrado"},
-		{"template bad day", "POST", "/api/templates/fixed", `{"concept":"x","dueDay":40}`, 400, "invalid input"},
-		{"negative contribution", "POST", "/api/months", `{"year":2026,"month":2,"aporte1":-1}`, 400, "invalid input"},
+		{"get unknown month", "GET", "/api/boards/1/months/999", "", 404, "no encontrado"},
+		{"delete unknown month", "DELETE", "/api/boards/1/months/999", "", 404, "no encontrado"},
+		{"duplicate month", "POST", "/api/boards/1/months", `{"year":2026,"month":1}`, 400, "invalid input"},
+		{"month out of range", "POST", "/api/boards/1/months", `{"year":2026,"month":13}`, 400, "invalid input"},
+		{"malformed json", "POST", "/api/boards/1/months", `{nope`, 400, "JSON inválido"},
+		{"oversized body", "POST", "/api/boards/1/months", `{"year":2026,"pad":"` + strings.Repeat("x", 2<<20) + `"}`, 413, "demasiado grande"}, // was 400: 413 is the correct status for a body over the limit
+		{"update non-numeric id", "PUT", "/api/boards/1/fixed-expenses/abc", `{"concept":"x","dueDate":"2026-01-01","status":"Pendiente"}`, 400, "invalid input"},
+		{"update unknown fixed", "PUT", "/api/boards/1/fixed-expenses/999", `{"concept":"x","dueDate":"2026-01-01","status":"Pendiente"}`, 404, "no encontrado"},
+		{"fixed bad status", "POST", "/api/boards/1/fixed-expenses", `{"monthId":1,"concept":"x","dueDate":"2026-01-01","status":"Recibido"}`, 400, "invalid input"},
+		{"delete unknown income", "DELETE", "/api/boards/1/incomes/999", "", 404, "no encontrado"},
+		{"template bad day", "POST", "/api/boards/1/templates/fixed", `{"concept":"x","dueDay":40}`, 400, "invalid input"},
+		{"negative contribution", "POST", "/api/boards/1/months", `{"year":2026,"month":2,"aporte1":-1}`, 400, "invalid input"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -152,19 +152,19 @@ func TestErrorStatuses(t *testing.T) {
 func TestInternalErrorsDoNotLeakDetails(t *testing.T) {
 	h, s := newServer(t)
 	s.DB.Close()
-	w := do(t, h, "GET", "/api/months", "")
+	w := do(t, h, "GET", "/api/boards/1/months", "")
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("status %d", w.Code)
 	}
 	if msg := decodeBody[map[string]string](t, w)["error"]; msg != "error interno" {
 		t.Fatalf("message %q must not expose internals", msg)
 	}
-	for _, p := range []string{"/api/months/1", "/api/templates/fixed", "/api/templates/income"} {
+	for _, p := range []string{"/api/boards/1/months/1", "/api/boards/1/templates/fixed", "/api/boards/1/templates/income"} {
 		if w := do(t, h, "GET", p, ""); w.Code != http.StatusInternalServerError {
 			t.Errorf("%s: status %d", p, w.Code)
 		}
 	}
-	if w := do(t, h, "POST", "/api/months", `{"year":2026,"month":2}`); w.Code != http.StatusInternalServerError && w.Code != http.StatusBadRequest {
+	if w := do(t, h, "POST", "/api/boards/1/months", `{"year":2026,"month":2}`); w.Code != http.StatusInternalServerError && w.Code != http.StatusBadRequest {
 		t.Errorf("create with closed db: %d", w.Code)
 	}
 }
@@ -178,19 +178,19 @@ func TestCRUDEndpoints(t *testing.T) {
 		name, base, create, update string
 		idField                    string
 	}{
-		{"fixed expense", "/api/fixed-expenses",
+		{"fixed expense", "/api/boards/1/fixed-expenses",
 			`{"monthId":` + mid + `,"category":"Salud","concept":"Plan","dueDate":"2026-03-20","amount":10,"status":"Pendiente"}`,
 			`{"monthId":` + mid + `,"category":"Salud","concept":"Plan","dueDate":"2026-03-21","amount":20,"status":"Pagado"}`, "id"},
-		{"income", "/api/incomes",
+		{"income", "/api/boards/1/incomes",
 			`{"monthId":` + mid + `,"source":"Bono","amount":5,"status":"Pendiente"}`,
 			`{"monthId":` + mid + `,"source":"Bono","amount":6,"status":"Recibido"}`, "id"},
-		{"variable expense", "/api/variable-expenses",
+		{"variable expense", "/api/boards/1/variable-expenses",
 			`{"monthId":` + mid + `,"date":"2026-03-02","concept":"Cine","category":"Ocio","amount":3}`,
 			`{"monthId":` + mid + `,"date":"2026-03-02","concept":"Cine","category":"Ocio","amount":4}`, "id"},
-		{"fixed template", "/api/templates/fixed",
+		{"fixed template", "/api/boards/1/templates/fixed",
 			`{"category":"Vivienda","concept":"Seguro","dueDay":9,"defaultAmount":7,"active":true}`,
 			`{"category":"Vivienda","concept":"Seguro","dueDay":10,"defaultAmount":8,"active":false}`, "id"},
-		{"income template", "/api/templates/income",
+		{"income template", "/api/boards/1/templates/income",
 			`{"source":"Extra","defaultAmount":1,"active":true}`,
 			`{"source":"Extra","defaultAmount":2,"active":true}`, "id"},
 	}
@@ -234,11 +234,11 @@ func TestCRUDEndpoints(t *testing.T) {
 
 func TestTemplatesListEndpoints(t *testing.T) {
 	h, _ := newServer(t)
-	w := do(t, h, "GET", "/api/templates/fixed", "")
+	w := do(t, h, "GET", "/api/boards/1/templates/fixed", "")
 	if w.Code != 200 || len(decodeBody[[]store.FixedTemplate](t, w)) == 0 {
 		t.Fatalf("fixed templates: %d %s", w.Code, w.Body)
 	}
-	w = do(t, h, "GET", "/api/templates/income", "")
+	w = do(t, h, "GET", "/api/boards/1/templates/income", "")
 	if w.Code != 200 || len(decodeBody[[]store.IncomeTemplate](t, w)) == 0 {
 		t.Fatalf("income templates: %d %s", w.Code, w.Body)
 	}
@@ -246,7 +246,7 @@ func TestTemplatesListEndpoints(t *testing.T) {
 
 func TestContributionsAreSetAtCreationAndCannotBeEdited(t *testing.T) {
 	h, _ := newServer(t)
-	w := do(t, h, "POST", "/api/months", `{"year":2026,"month":4,"aporte1":1650000,"aporte2":1500000}`)
+	w := do(t, h, "POST", "/api/boards/1/months", `{"year":2026,"month":4,"aporte1":1650000,"aporte2":1500000}`)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("create: %d %s", w.Code, w.Body)
 	}
@@ -266,36 +266,36 @@ func TestUnknownRouteAndMethod(t *testing.T) {
 		t.Errorf("unknown route: %d", w.Code)
 	}
 	// PATCH is a write like POST and PUT, so the guard asks for a JSON body first (admin routes use PATCH).
-	if w := do(t, h, "PATCH", "/api/months", "{}"); w.Code != http.StatusMethodNotAllowed {
+	if w := do(t, h, "PATCH", "/api/boards/1/months", "{}"); w.Code != http.StatusMethodNotAllowed {
 		t.Errorf("unsupported method: %d", w.Code)
 	}
 }
 
 func TestFundTemplateEndpoints(t *testing.T) {
 	h, _ := newServer(t)
-	w := do(t, h, "GET", "/api/templates/fund", "")
+	w := do(t, h, "GET", "/api/boards/1/templates/fund", "")
 	if w.Code != 200 || decodeBody[store.FundSettings](t, w) != (store.FundSettings{Frequency: store.Quincenal}) {
 		t.Fatalf("defaults: %d %s", w.Code, w.Body)
 	}
-	w = do(t, h, "PUT", "/api/templates/fund", `{"frequency":"Mensual","aporte1":3000000,"aporte2":0}`)
+	w = do(t, h, "PUT", "/api/boards/1/templates/fund", `{"frequency":"Mensual","aporte1":3000000,"aporte2":0}`)
 	if w.Code != 200 {
 		t.Fatalf("save: %d %s", w.Code, w.Body)
 	}
-	got := decodeBody[store.FundSettings](t, do(t, h, "GET", "/api/templates/fund", ""))
+	got := decodeBody[store.FundSettings](t, do(t, h, "GET", "/api/boards/1/templates/fund", ""))
 	if got != (store.FundSettings{Frequency: store.Mensual, Aporte1: 3_000_000}) {
 		t.Fatalf("saved %+v", got)
 	}
-	if w := do(t, h, "PUT", "/api/templates/fund", `{"frequency":"Semanal"}`); w.Code != 400 {
+	if w := do(t, h, "PUT", "/api/boards/1/templates/fund", `{"frequency":"Semanal"}`); w.Code != 400 {
 		t.Fatalf("invalid frequency: %d", w.Code)
 	}
-	if w := do(t, h, "PUT", "/api/templates/fund", `[`); w.Code != 400 {
+	if w := do(t, h, "PUT", "/api/boards/1/templates/fund", `[`); w.Code != 400 {
 		t.Fatalf("malformed: %d", w.Code)
 	}
 }
 
 func TestCreateMensualMonth(t *testing.T) {
 	h, _ := newServer(t)
-	w := do(t, h, "POST", "/api/months", `{"year":2026,"month":6,"frequency":"Mensual","aporte1":3000000}`)
+	w := do(t, h, "POST", "/api/boards/1/months", `{"year":2026,"month":6,"frequency":"Mensual","aporte1":3000000}`)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("create: %d %s", w.Code, w.Body)
 	}
@@ -303,45 +303,45 @@ func TestCreateMensualMonth(t *testing.T) {
 	if len(m.Contributions) != 1 || m.Summary.PresupuestoFondo != 3_000_000 {
 		t.Fatalf("contributions %+v summary %+v", m.Contributions, m.Summary)
 	}
-	if w := do(t, h, "POST", "/api/months", `{"year":2026,"month":7,"frequency":"Semanal"}`); w.Code != 400 {
+	if w := do(t, h, "POST", "/api/boards/1/months", `{"year":2026,"month":7,"frequency":"Semanal"}`); w.Code != 400 {
 		t.Fatalf("invalid frequency: %d", w.Code)
 	}
 }
 
 func TestSavingsTemplateEndpoints(t *testing.T) {
 	h, _ := newServer(t)
-	w := do(t, h, "GET", "/api/templates/savings", "")
+	w := do(t, h, "GET", "/api/boards/1/templates/savings", "")
 	if w.Code != 200 || decodeBody[store.SavingsSettings](t, w) != (store.SavingsSettings{}) {
 		t.Fatalf("defaults: %d %s", w.Code, w.Body)
 	}
-	if w := do(t, h, "PUT", "/api/templates/savings", `{"defaultBase":500000,"goal":5000000}`); w.Code != 200 {
+	if w := do(t, h, "PUT", "/api/boards/1/templates/savings", `{"defaultBase":500000,"goal":5000000}`); w.Code != 200 {
 		t.Fatalf("save: %d %s", w.Code, w.Body)
 	}
-	got := decodeBody[store.SavingsSettings](t, do(t, h, "GET", "/api/templates/savings", ""))
+	got := decodeBody[store.SavingsSettings](t, do(t, h, "GET", "/api/boards/1/templates/savings", ""))
 	if got != (store.SavingsSettings{DefaultBase: 500_000, Goal: 5_000_000}) {
 		t.Fatalf("saved %+v", got)
 	}
-	if w := do(t, h, "PUT", "/api/templates/savings", `{"defaultBase":-1}`); w.Code != 400 {
+	if w := do(t, h, "PUT", "/api/boards/1/templates/savings", `{"defaultBase":-1}`); w.Code != 400 {
 		t.Fatalf("negative: %d", w.Code)
 	}
-	if w := do(t, h, "PUT", "/api/templates/savings", `[`); w.Code != 400 {
+	if w := do(t, h, "PUT", "/api/boards/1/templates/savings", `[`); w.Code != 400 {
 		t.Fatalf("malformed: %d", w.Code)
 	}
 }
 
 func TestCreateMonthSavingsBase(t *testing.T) {
 	h, _ := newServer(t)
-	do(t, h, "PUT", "/api/templates/savings", `{"defaultBase":500000,"goal":5000000}`)
+	do(t, h, "PUT", "/api/boards/1/templates/savings", `{"defaultBase":500000,"goal":5000000}`)
 
 	def := createMonth(t, h, 2026, 1)
 	if def.Month.SavingsBase != 500_000 || def.SavingsGoal != 5_000_000 {
 		t.Fatalf("default: base %d goal %d", def.Month.SavingsBase, def.SavingsGoal)
 	}
-	w := do(t, h, "POST", "/api/months", `{"year":2026,"month":2,"savingsBase":250000}`)
+	w := do(t, h, "POST", "/api/boards/1/months", `{"year":2026,"month":2,"savingsBase":250000}`)
 	if w.Code != http.StatusCreated || decodeBody[store.MonthDetail](t, w).Month.SavingsBase != 250_000 {
 		t.Fatalf("override: %d %s", w.Code, w.Body)
 	}
-	if w := do(t, h, "POST", "/api/months", `{"year":2026,"month":3,"savingsBase":-5}`); w.Code != 400 {
+	if w := do(t, h, "POST", "/api/boards/1/months", `{"year":2026,"month":3,"savingsBase":-5}`); w.Code != 400 {
 		t.Fatalf("negative base: %d", w.Code)
 	}
 }

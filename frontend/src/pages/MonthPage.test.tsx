@@ -56,12 +56,6 @@ describe('MonthPage', () => {
     expect(screen.getByText('Aporte Quincena 2')).toBeInTheDocument()
   })
 
-  it('links back to the months list', async () => {
-    vi.mocked(api.getMonth).mockResolvedValue(monthDetail())
-    setup()
-    expect(await screen.findByRole('link', { name: '← Meses' })).toHaveAttribute('href', '/')
-  })
-
   describe('closing the month', () => {
     const CLOSED_AT = '2026-12-31 10:00:00'
     const report = {

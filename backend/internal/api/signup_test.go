@@ -47,7 +47,7 @@ func TestGoogleCreatesAnAccountOnlyWhileSignupHasRoom(t *testing.T) {
 	if to != "/" || session == "" {
 		t.Fatalf("new person: %s", to)
 	}
-	if w := f.call(t, "GET", "/api/months", "", session); w.Code != http.StatusOK {
+	if w := f.call(t, "GET", "/api/boards", "", session); w.Code != http.StatusOK {
 		t.Fatalf("the new session cannot use the app: %d %s", w.Code, w.Body)
 	}
 	signupStateIs(t, f, "full")
@@ -99,7 +99,7 @@ func TestAPendingPasswordChangeDoesNotBlockSomeoneUsingGoogle(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, session := googleSignIn(t, f, g, "sub-ana", "ana@example.com", "192.0.2.30:1000")
-	if w := f.call(t, "GET", "/api/months", "", session); w.Code != http.StatusOK {
+	if w := f.call(t, "GET", "/api/boards", "", session); w.Code != http.StatusOK {
 		t.Fatalf("months: %d %s", w.Code, w.Body)
 	}
 	if w := f.call(t, "GET", "/api/auth/me", "", session); !strings.Contains(w.Body.String(), `"mustChangePassword":false`) {

@@ -10,7 +10,7 @@ const session = vi.hoisted(() => ({ emit: null as null | ((e: SessionEvent) => v
 
 vi.mock('./api', async (original) => ({
   ...(await original<typeof import('./api')>()),
-  api: { me: vi.fn(), login: vi.fn(), logout: vi.fn(), changePassword: vi.fn(), authConfig: vi.fn(), listUsers: vi.fn(), onSessionEvent: vi.fn() },
+  api: { me: vi.fn(), login: vi.fn(), logout: vi.fn(), changePassword: vi.fn(), authConfig: vi.fn(), listUsers: vi.fn(), listBoards: vi.fn(), onSessionEvent: vi.fn() },
 }))
 // The pages have their own tests; here they only show which one the router picked.
 vi.mock('./pages/DebtsPage', () => ({ default: () => <p>pantalla de deudas</p> }))
@@ -41,6 +41,7 @@ beforeEach(() => {
   })
   vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: false, microsoft: false, signup: 'off' })
   vi.mocked(api.logout).mockResolvedValue(undefined)
+  vi.mocked(api.listBoards).mockResolvedValue([{ id: 1, name: 'Personal', icon: 'personal' }])
 })
 
 describe('App: signing in', () => {
@@ -86,15 +87,19 @@ describe('App: what each role sees', () => {
     renderApp('/')
     expect(await screen.findByText('pantalla de meses')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Meses' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Gastos e ingresos recurrentes' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Recurrentes' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Usuarios' })).not.toBeInTheDocument()
   })
 
   it.each([
-    ['/meses/3', 'pantalla de un mes'],
+    ['/meses/3', 'pantalla de meses'],
     ['/plantillas', 'pantalla de plantillas'],
     ['/deudas', 'pantalla de deudas'],
-    ['/deudas/4', 'pantalla de una deuda'],
+    ['/deudas/4', 'pantalla de deudas'], // an old bookmark: the debt id is not carried into a board
+    ['/tableros/1/meses/3', 'pantalla de un mes'],
+    ['/tableros/1/plantillas', 'pantalla de plantillas'],
+    ['/tableros/1/deudas/4', 'pantalla de una deuda'],
+    ['/tableros/1/otra', 'pantalla de meses'],
     ['/usuarios', 'pantalla de meses'], // the admin area does not exist for a regular user
     ['/cualquier-cosa', 'pantalla de meses'],
   ])('sends a regular user at %s to the right screen', async (path, text) => {
@@ -110,7 +115,7 @@ describe('App: what each role sees', () => {
     expect(await screen.findByText('pantalla de usuarios')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Usuarios' })).toHaveAttribute('href', '/usuarios')
     expect(screen.queryByRole('link', { name: 'Meses' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Gastos e ingresos recurrentes' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Recurrentes' })).not.toBeInTheDocument()
   })
 
   it.each(['/plantillas', '/meses/3', '/'])('keeps the admin away from the financial page %s', async (path) => {
@@ -168,7 +173,9 @@ describe('App: leaving', () => {
   it('signs out from the bar and shows the form without a notice', async () => {
     signedInAs()
     renderApp()
-    await userEvent.click(await screen.findByRole('button', { name: 'Cerrar sesión' }))
+    // The header is drawn again once the board is open, so wait for the page before using it.
+    expect(await screen.findByText('pantalla de meses')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
     expect(api.logout).toHaveBeenCalled()
     expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -178,7 +185,9 @@ describe('App: leaving', () => {
     signedInAs()
     vi.mocked(api.logout).mockRejectedValue(new Error('network'))
     renderApp()
-    await userEvent.click(await screen.findByRole('button', { name: 'Cerrar sesión' }))
+    // The header is drawn again once the board is open, so wait for the page before using it.
+    expect(await screen.findByText('pantalla de meses')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument())
   })
 })

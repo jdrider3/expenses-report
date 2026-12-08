@@ -28,16 +28,13 @@ func New(d *sql.DB) *Store { return &Store{DB: d} }
 // Ping reports whether the database answers.
 func (s *Store) Ping(ctx context.Context) error { return s.DB.PingContext(ctx) }
 
-// Scope is one user's view of the financial data (months, entries, plantillas, settings). Every query
-// it runs is filtered by the user, and a row that belongs to someone else behaves as if it did not exist
-// (ErrNotFound). There is no way to reach financial data without choosing a user first, through As.
+// Scope is one board's financial data (months, entries, plantillas, settings, debts). Every query it runs is filtered
+// by the board, and a row of another board behaves as if it did not exist (ErrNotFound). The only way to get one is
+// Account.Board, which checks that the board belongs to the signed-in user.
 type Scope struct {
-	DB  *sql.DB
-	uid int64
+	DB    *sql.DB
+	board int64
 }
-
-// As returns the data of the user with that id.
-func (s *Store) As(userID int64) *Scope { return &Scope{DB: s.DB, uid: userID} }
 
 func inList(v string, allowed ...string) bool {
 	for _, a := range allowed {
@@ -75,7 +72,7 @@ func daysIn(year, month int) int {
 // ---------- Months ----------
 
 func (s *Scope) ListMonths() ([]Month, error) {
-	rows, err := s.DB.Query(`SELECT id,year,month,savings_base,COALESCE(closed_at,'') FROM months WHERE user_id=? ORDER BY year DESC, month DESC`, s.uid)
+	rows, err := s.DB.Query(`SELECT id,year,month,savings_base,COALESCE(closed_at,'') FROM months WHERE board_id=? ORDER BY year DESC, month DESC`, s.board)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +90,7 @@ func (s *Scope) ListMonths() ([]Month, error) {
 
 func (s *Scope) DeleteMonth(id int64) error {
 	return s.inOpenMonth("", 0, id, func(tx *sql.Tx) error {
-		return checkRows(tx.Exec(`DELETE FROM months WHERE id=? AND user_id=?`, id, s.uid))
+		return checkRows(tx.Exec(`DELETE FROM months WHERE id=? AND board_id=?`, id, s.board))
 	})
 }
 
@@ -127,10 +124,10 @@ func (s *Scope) CreateMonthWithSavings(ctx context.Context, year, month int, cop
 	base := 0
 	if savingsBase != nil {
 		base = *savingsBase
-	} else if err := tx.QueryRowContext(ctx, `SELECT default_base FROM savings_settings WHERE user_id=?`, s.uid).Scan(&base); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	} else if err := tx.QueryRowContext(ctx, `SELECT default_base FROM savings_settings WHERE board_id=?`, s.board).Scan(&base); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return 0, fmt.Errorf("read savings default: %w", err)
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO months(user_id,year,month,savings_base) VALUES(?,?,?,?)`, s.uid, year, month, base)
+	res, err := tx.ExecContext(ctx, `INSERT INTO months(board_id,year,month,savings_base) VALUES(?,?,?,?)`, s.board, year, month, base)
 	if err != nil {
 		return 0, fmt.Errorf("%w: el mes ya existe", ErrInvalid)
 	}
@@ -138,11 +135,11 @@ func (s *Scope) CreateMonthWithSavings(ctx context.Context, year, month int, cop
 
 	var prevID sql.NullInt64
 	if copyPrevious {
-		_ = tx.QueryRowContext(ctx, `SELECT id FROM months WHERE user_id=? AND (year,month) < (?,?) ORDER BY year DESC, month DESC LIMIT 1`, s.uid, year, month).Scan(&prevID)
+		_ = tx.QueryRowContext(ctx, `SELECT id FROM months WHERE board_id=? AND (year,month) < (?,?) ORDER BY year DESC, month DESC LIMIT 1`, s.board, year, month).Scan(&prevID)
 	}
 
 	// fixed expenses
-	trows, err := tx.QueryContext(ctx, `SELECT id,category,concept,due_day,default_amount FROM fixed_templates WHERE user_id=? AND active=1 ORDER BY sort_order,id`, s.uid)
+	trows, err := tx.QueryContext(ctx, `SELECT id,category,concept,due_day,default_amount FROM fixed_templates WHERE board_id=? AND active=1 ORDER BY sort_order,id`, s.board)
 	if err != nil {
 		return 0, err
 	}
@@ -180,7 +177,7 @@ func (s *Scope) CreateMonthWithSavings(ctx context.Context, year, month int, cop
 	}
 
 	// incomes
-	irows, err := tx.QueryContext(ctx, `SELECT id,source,default_amount FROM income_templates WHERE user_id=? AND active=1 ORDER BY sort_order,id`, s.uid)
+	irows, err := tx.QueryContext(ctx, `SELECT id,source,default_amount FROM income_templates WHERE board_id=? AND active=1 ORDER BY sort_order,id`, s.board)
 	if err != nil {
 		return 0, err
 	}
@@ -214,7 +211,7 @@ func (s *Scope) CreateMonthWithSavings(ctx context.Context, year, month int, cop
 	}
 
 	// Saldo carried over from a closed previous month.
-	if err := applyCarryTo(tx, s.uid, id, year, month); err != nil {
+	if err := applyCarryTo(tx, s.board, id, year, month); err != nil {
 		return 0, err
 	}
 
@@ -232,7 +229,7 @@ func (s *Scope) CreateMonthWithSavings(ctx context.Context, year, month int, cop
 	return id, tx.Commit()
 }
 
-func (s *Scope) GetMonth(id int64) (*MonthDetail, error) { return getMonth(s.DB, s.uid, id) }
+func (s *Scope) GetMonth(id int64) (*MonthDetail, error) { return getMonth(s.DB, s.board, id) }
 
 // queryer is satisfied by *sql.DB and *sql.Tx, so a month can be read inside a transaction.
 type queryer interface {
@@ -240,10 +237,10 @@ type queryer interface {
 	QueryRow(query string, args ...any) *sql.Row
 }
 
-func getMonth(q queryer, uid, id int64) (*MonthDetail, error) {
+func getMonth(q queryer, board, id int64) (*MonthDetail, error) {
 	d := &MonthDetail{Fixed: []FixedExpense{}, Incomes: []Income{}, Contributions: []Contribution{}, Variable: []VariableExpense{}}
 	var snapshot string
-	if err := q.QueryRow(`SELECT id,year,month,savings_base,COALESCE(closed_at,''),COALESCE(close_snapshot,'') FROM months WHERE id=? AND user_id=?`, id, uid).
+	if err := q.QueryRow(`SELECT id,year,month,savings_base,COALESCE(closed_at,''),COALESCE(close_snapshot,'') FROM months WHERE id=? AND board_id=?`, id, board).
 		Scan(&d.Month.ID, &d.Month.Year, &d.Month.Month, &d.Month.SavingsBase, &d.Month.ClosedAt, &snapshot); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
@@ -320,7 +317,7 @@ func getMonth(q queryer, uid, id int64) (*MonthDetail, error) {
 	rows.Close()
 
 	d.Summary = summary.Calculate(sumInc, sumFixed, sumContrib, sumVar)
-	if err := q.QueryRow(`SELECT goal FROM savings_settings WHERE user_id=?`, uid).Scan(&d.SavingsGoal); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err := q.QueryRow(`SELECT goal FROM savings_settings WHERE board_id=?`, board).Scan(&d.SavingsGoal); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("read savings goal: %w", err)
 	}
 	return d, nil
@@ -426,7 +423,7 @@ func (f FundSettings) normalized() (FundSettings, error) {
 
 func (s *Scope) GetFundSettings(ctx context.Context) (FundSettings, error) {
 	var f FundSettings
-	err := s.DB.QueryRowContext(ctx, `SELECT frequency,aporte1,aporte2 FROM fund_settings WHERE user_id=?`, s.uid).Scan(&f.Frequency, &f.Aporte1, &f.Aporte2)
+	err := s.DB.QueryRowContext(ctx, `SELECT frequency,aporte1,aporte2 FROM fund_settings WHERE board_id=?`, s.board).Scan(&f.Frequency, &f.Aporte1, &f.Aporte2)
 	if errors.Is(err, sql.ErrNoRows) {
 		return FundSettings{Frequency: Quincenal}, nil
 	}
@@ -441,8 +438,8 @@ func (s *Scope) SaveFundSettings(ctx context.Context, f FundSettings) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.DB.ExecContext(ctx, `INSERT INTO fund_settings(user_id,frequency,aporte1,aporte2) VALUES(?,?,?,?)
-		ON CONFLICT(user_id) DO UPDATE SET frequency=excluded.frequency, aporte1=excluded.aporte1, aporte2=excluded.aporte2`, s.uid, f.Frequency, f.Aporte1, f.Aporte2); err != nil {
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO fund_settings(board_id,frequency,aporte1,aporte2) VALUES(?,?,?,?)
+		ON CONFLICT(board_id) DO UPDATE SET frequency=excluded.frequency, aporte1=excluded.aporte1, aporte2=excluded.aporte2`, s.board, f.Frequency, f.Aporte1, f.Aporte2); err != nil {
 		return fmt.Errorf("save fund settings: %w", err)
 	}
 	return nil
@@ -452,7 +449,7 @@ func (s *Scope) SaveFundSettings(ctx context.Context, f FundSettings) error {
 
 func (s *Scope) GetSavingsSettings(ctx context.Context) (SavingsSettings, error) {
 	var v SavingsSettings
-	err := s.DB.QueryRowContext(ctx, `SELECT default_base,goal FROM savings_settings WHERE user_id=?`, s.uid).Scan(&v.DefaultBase, &v.Goal)
+	err := s.DB.QueryRowContext(ctx, `SELECT default_base,goal FROM savings_settings WHERE board_id=?`, s.board).Scan(&v.DefaultBase, &v.Goal)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return v, fmt.Errorf("get savings settings: %w", err)
 	}
@@ -463,8 +460,8 @@ func (s *Scope) SaveSavingsSettings(ctx context.Context, v SavingsSettings) erro
 	if v.DefaultBase < 0 || v.Goal < 0 {
 		return fmt.Errorf("%w: el ahorro y la meta no pueden ser negativos", ErrInvalid)
 	}
-	if _, err := s.DB.ExecContext(ctx, `INSERT INTO savings_settings(user_id,default_base,goal) VALUES(?,?,?)
-		ON CONFLICT(user_id) DO UPDATE SET default_base=excluded.default_base, goal=excluded.goal`, s.uid, v.DefaultBase, v.Goal); err != nil {
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO savings_settings(board_id,default_base,goal) VALUES(?,?,?)
+		ON CONFLICT(board_id) DO UPDATE SET default_base=excluded.default_base, goal=excluded.goal`, s.board, v.DefaultBase, v.Goal); err != nil {
 		return fmt.Errorf("save savings settings: %w", err)
 	}
 	return nil
@@ -473,7 +470,7 @@ func (s *Scope) SaveSavingsSettings(ctx context.Context, v SavingsSettings) erro
 // ---------- Templates ----------
 
 func (s *Scope) ListFixedTemplates() ([]FixedTemplate, error) {
-	rows, err := s.DB.Query(`SELECT id,category,concept,due_day,default_amount,active FROM fixed_templates WHERE user_id=? ORDER BY sort_order,id`, s.uid)
+	rows, err := s.DB.Query(`SELECT id,category,concept,due_day,default_amount,active FROM fixed_templates WHERE board_id=? ORDER BY sort_order,id`, s.board)
 	if err != nil {
 		return nil, err
 	}
@@ -494,25 +491,25 @@ func (s *Scope) SaveFixedTemplate(t *FixedTemplate) error {
 		return ErrInvalid
 	}
 	if t.ID == 0 {
-		res, err := s.DB.Exec(`INSERT INTO fixed_templates(user_id,category,concept,due_day,default_amount,active,sort_order)
-			VALUES(?,?,?,?,?,?,(SELECT COALESCE(MAX(sort_order),0)+1 FROM fixed_templates WHERE user_id=?))`,
-			s.uid, t.Category, t.Concept, t.DueDay, t.DefaultAmount, t.Active, s.uid)
+		res, err := s.DB.Exec(`INSERT INTO fixed_templates(board_id,category,concept,due_day,default_amount,active,sort_order)
+			VALUES(?,?,?,?,?,?,(SELECT COALESCE(MAX(sort_order),0)+1 FROM fixed_templates WHERE board_id=?))`,
+			s.board, t.Category, t.Concept, t.DueDay, t.DefaultAmount, t.Active, s.board)
 		if err != nil {
 			return err
 		}
 		t.ID, _ = res.LastInsertId()
 		return nil
 	}
-	return checkRows(s.DB.Exec(`UPDATE fixed_templates SET category=?,concept=?,due_day=?,default_amount=?,active=? WHERE id=? AND user_id=?`,
-		t.Category, t.Concept, t.DueDay, t.DefaultAmount, t.Active, t.ID, s.uid))
+	return checkRows(s.DB.Exec(`UPDATE fixed_templates SET category=?,concept=?,due_day=?,default_amount=?,active=? WHERE id=? AND board_id=?`,
+		t.Category, t.Concept, t.DueDay, t.DefaultAmount, t.Active, t.ID, s.board))
 }
 
 func (s *Scope) DeleteFixedTemplate(id int64) error {
-	return checkRows(s.DB.Exec(`DELETE FROM fixed_templates WHERE id=? AND user_id=?`, id, s.uid))
+	return checkRows(s.DB.Exec(`DELETE FROM fixed_templates WHERE id=? AND board_id=?`, id, s.board))
 }
 
 func (s *Scope) ListIncomeTemplates() ([]IncomeTemplate, error) {
-	rows, err := s.DB.Query(`SELECT id,source,default_amount,active FROM income_templates WHERE user_id=? ORDER BY sort_order,id`, s.uid)
+	rows, err := s.DB.Query(`SELECT id,source,default_amount,active FROM income_templates WHERE board_id=? ORDER BY sort_order,id`, s.board)
 	if err != nil {
 		return nil, err
 	}
@@ -533,18 +530,18 @@ func (s *Scope) SaveIncomeTemplate(t *IncomeTemplate) error {
 		return ErrInvalid
 	}
 	if t.ID == 0 {
-		res, err := s.DB.Exec(`INSERT INTO income_templates(user_id,source,default_amount,active,sort_order)
-			VALUES(?,?,?,?,(SELECT COALESCE(MAX(sort_order),0)+1 FROM income_templates WHERE user_id=?))`, s.uid, t.Source, t.DefaultAmount, t.Active, s.uid)
+		res, err := s.DB.Exec(`INSERT INTO income_templates(board_id,source,default_amount,active,sort_order)
+			VALUES(?,?,?,?,(SELECT COALESCE(MAX(sort_order),0)+1 FROM income_templates WHERE board_id=?))`, s.board, t.Source, t.DefaultAmount, t.Active, s.board)
 		if err != nil {
 			return err
 		}
 		t.ID, _ = res.LastInsertId()
 		return nil
 	}
-	return checkRows(s.DB.Exec(`UPDATE income_templates SET source=?,default_amount=?,active=? WHERE id=? AND user_id=?`,
-		t.Source, t.DefaultAmount, t.Active, t.ID, s.uid))
+	return checkRows(s.DB.Exec(`UPDATE income_templates SET source=?,default_amount=?,active=? WHERE id=? AND board_id=?`,
+		t.Source, t.DefaultAmount, t.Active, t.ID, s.board))
 }
 
 func (s *Scope) DeleteIncomeTemplate(id int64) error {
-	return checkRows(s.DB.Exec(`DELETE FROM income_templates WHERE id=? AND user_id=?`, id, s.uid))
+	return checkRows(s.DB.Exec(`DELETE FROM income_templates WHERE id=? AND board_id=?`, id, s.board))
 }

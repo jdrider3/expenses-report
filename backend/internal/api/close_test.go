@@ -14,14 +14,14 @@ func settle(t *testing.T, h http.Handler, d store.MonthDetail) {
 	for _, f := range d.Fixed {
 		body := `{"monthId":` + itoa(int(d.Month.ID)) + `,"category":"` + f.Category + `","concept":"` + f.Concept +
 			`","dueDate":"` + f.DueDate + `","amount":` + itoa(f.Amount) + `,"status":"Pagado"}`
-		if w := do(t, h, "PUT", "/api/fixed-expenses/"+itoa(int(f.ID)), body); w.Code != 200 {
+		if w := do(t, h, "PUT", "/api/boards/1/fixed-expenses/"+itoa(int(f.ID)), body); w.Code != 200 {
 			t.Fatalf("settle: %d %s", w.Code, w.Body)
 		}
 	}
 }
 
 func closePath(d store.MonthDetail, action string) string {
-	return "/api/months/" + itoa(int(d.Month.ID)) + "/" + action
+	return "/api/boards/1/months/" + itoa(int(d.Month.ID)) + "/" + action
 }
 
 func TestCloseMonthEndpoint(t *testing.T) {
@@ -46,7 +46,7 @@ func TestCloseMonthEndpoint(t *testing.T) {
 	if w := do(t, h, "POST", closePath(m, "close"), `{"destination":"Siguiente"}`); w.Code != http.StatusConflict {
 		t.Fatalf("closing twice: %d", w.Code)
 	}
-	if w := do(t, h, "GET", "/api/months/"+itoa(int(m.Month.ID)), ""); decodeBody[store.MonthDetail](t, w).Report == nil {
+	if w := do(t, h, "GET", "/api/boards/1/months/"+itoa(int(m.Month.ID)), ""); decodeBody[store.MonthDetail](t, w).Report == nil {
 		t.Fatal("GET must return the stored report")
 	}
 }
@@ -61,9 +61,9 @@ func TestCloseMonthEndpointErrors(t *testing.T) {
 	}{
 		{"unknown destination", closePath(m, "close"), `{"destination":"Banco"}`, 400},
 		{"malformed JSON", closePath(m, "close"), `[`, 400},
-		{"missing month", "/api/months/999/close", `{"destination":"Ahorro"}`, 404},
+		{"missing month", "/api/boards/1/months/999/close", `{"destination":"Ahorro"}`, 404},
 		{"reopen a month that is open", closePath(m, "reopen"), "{}", 409},
-		{"reopen a missing month", "/api/months/999/reopen", "{}", 404},
+		{"reopen a missing month", "/api/boards/1/months/999/reopen", "{}", 404},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -85,9 +85,9 @@ func TestClosedMonthRejectsEditsWith409AndReopens(t *testing.T) {
 
 	expense := `{"monthId":` + mid + `,"date":"2026-03-02","concept":"Cine","category":"Ocio","amount":3}`
 	for name, req := range map[string][3]string{
-		"add expense":   {"POST", "/api/variable-expenses", expense},
-		"delete income": {"DELETE", "/api/incomes/" + itoa(int(m.Incomes[0].ID)), ""},
-		"delete month":  {"DELETE", "/api/months/" + mid, ""},
+		"add expense":   {"POST", "/api/boards/1/variable-expenses", expense},
+		"delete income": {"DELETE", "/api/boards/1/incomes/" + itoa(int(m.Incomes[0].ID)), ""},
+		"delete month":  {"DELETE", "/api/boards/1/months/" + mid, ""},
 	} {
 		if w := do(t, h, req[0], req[1], req[2]); w.Code != http.StatusConflict {
 			t.Errorf("%s: %d %s, want 409", name, w.Code, w.Body)
@@ -101,7 +101,7 @@ func TestClosedMonthRejectsEditsWith409AndReopens(t *testing.T) {
 	if d := decodeBody[store.MonthDetail](t, w); d.Month.ClosedAt != "" || d.Report != nil {
 		t.Fatalf("still closed: %+v", d.Month)
 	}
-	if w := do(t, h, "POST", "/api/variable-expenses", expense); w.Code != http.StatusCreated {
+	if w := do(t, h, "POST", "/api/boards/1/variable-expenses", expense); w.Code != http.StatusCreated {
 		t.Fatalf("a reopened month is editable: %d %s", w.Code, w.Body)
 	}
 }
@@ -112,7 +112,7 @@ func TestCloseToAhorroNeedsAPositiveSaldoOverTheAPI(t *testing.T) {
 	settle(t, h, m)
 	// Spend more than the whole income so the saldo goes negative.
 	body := `{"monthId":` + itoa(int(m.Month.ID)) + `,"date":"2026-03-02","concept":"Todo","category":"","amount":999999999}`
-	if w := do(t, h, "POST", "/api/variable-expenses", body); w.Code != http.StatusCreated {
+	if w := do(t, h, "POST", "/api/boards/1/variable-expenses", body); w.Code != http.StatusCreated {
 		t.Fatalf("expense: %d %s", w.Code, w.Body)
 	}
 	if w := do(t, h, "POST", closePath(m, "close"), `{"destination":"Ahorro"}`); w.Code != 400 {

@@ -113,7 +113,7 @@ func TestEveryAnswerCarriesTheSecurityHeaders(t *testing.T) {
 		"refused host":   f.raw(t, "GET", "/api/auth/config", "", "evil.example", "", nil),
 		"refused origin": f.raw(t, "POST", "/api/auth/login", badLogin, "finanzas.example.com", "https://evil.example", nil),
 		"unknown route":  f.raw(t, "GET", "/api/nope", "", "finanzas.example.com", "", nil),
-		"unauthorized":   f.raw(t, "GET", "/api/months", "", "finanzas.example.com", "", nil),
+		"unauthorized":   f.raw(t, "GET", "/api/boards/1/months", "", "finanzas.example.com", "", nil),
 	} {
 		for h, v := range want {
 			if got := w.Header().Get(h); got != v {

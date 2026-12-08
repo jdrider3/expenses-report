@@ -5,11 +5,13 @@ import { FundFields } from '../components/FundFields'
 import { MONTH_NAMES, monthLabel } from '../util'
 import { MoneyInput } from '../ui/MoneyInput'
 import { btn, field } from '../ui/styles'
+import { useBoardPath } from '../ui/useBoardPath'
 import { useBusy } from '../ui/useBusy'
 import { useConfirm } from '../ui/useConfirm'
 
 export default function MonthsPage() {
   const nav = useNavigate()
+  const boardPath = useBoardPath()
   const now = new Date()
   const [months, setMonths] = useState<Month[]>([])
   const [year, setYear] = useState(now.getFullYear())
@@ -37,7 +39,7 @@ export default function MonthsPage() {
     return run(async () => {
       try {
         const d = await api.createMonth(year, month, copyPrevious, fund, savingsBase)
-        nav(`/meses/${d.month.id}`)
+        nav(boardPath(`/meses/${d.month.id}`))
       } catch (err) {
         setError((err as Error).message)
       }
@@ -99,7 +101,7 @@ export default function MonthsPage() {
             {months.map((m) => (
               <li key={m.id} className="flex h-12 items-center justify-between rounded-full bg-primary-container/40 px-5 hover:bg-primary-container">
                 <span className="flex items-center gap-3">
-                  <Link className="font-medium text-primary hover:underline" to={`/meses/${m.id}`}>{monthLabel(m.year, m.month)}</Link>
+                  <Link className="font-medium text-primary hover:underline" to={boardPath(`/meses/${m.id}`)}>{monthLabel(m.year, m.month)}</Link>
                   {m.closedAt && <span className="rounded-full bg-muted-container px-2 py-0.5 text-xs font-medium text-muted">Cerrado</span>}
                 </span>
                 <button type="button" className={btn.danger} onClick={() => remove(m)}>Eliminar</button>

@@ -2,6 +2,14 @@ package store
 
 import "finanzas/internal/summary"
 
+// Board is a separate set of finances of a user.
+type Board struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	// Icon is one of BoardIcons.
+	Icon string `json:"icon"`
+}
+
 type Month struct {
 	ID    int64 `json:"id"`
 	Year  int   `json:"year"`

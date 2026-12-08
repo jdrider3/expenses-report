@@ -194,7 +194,7 @@ func (s *Scope) onDebt(ctx context.Context, id int64, fn func(*sql.Tx, Debt) err
 		return err
 	}
 	defer tx.Rollback()
-	d, err := scanDebt(tx.QueryRowContext(ctx, `SELECT `+debtColumns+` FROM debts WHERE id=? AND user_id=?`, id, s.uid))
+	d, err := scanDebt(tx.QueryRowContext(ctx, `SELECT `+debtColumns+` FROM debts WHERE id=? AND board_id=?`, id, s.board))
 	if err != nil {
 		return err
 	}
@@ -207,7 +207,7 @@ func (s *Scope) onDebt(ctx context.Context, id int64, fn func(*sql.Tx, Debt) err
 // ListDebts returns every debt of the user; the totals count only the unpaid ones.
 func (s *Scope) ListDebts(ctx context.Context) (DebtList, error) {
 	out := DebtList{Debts: []Debt{}}
-	rows, err := s.DB.QueryContext(ctx, `SELECT `+debtColumns+` FROM debts WHERE user_id=? ORDER BY id`, s.uid)
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+debtColumns+` FROM debts WHERE board_id=? ORDER BY id`, s.board)
 	if err != nil {
 		return out, fmt.Errorf("list debts: %w", err)
 	}
@@ -232,7 +232,7 @@ func (s *Scope) ListDebts(ctx context.Context) (DebtList, error) {
 
 // GetDebt returns one debt with its schedule and history.
 func (s *Scope) GetDebt(ctx context.Context, id int64) (*DebtDetail, error) {
-	d, err := scanDebt(s.DB.QueryRowContext(ctx, `SELECT `+debtColumns+` FROM debts WHERE id=? AND user_id=?`, id, s.uid))
+	d, err := scanDebt(s.DB.QueryRowContext(ctx, `SELECT `+debtColumns+` FROM debts WHERE id=? AND board_id=?`, id, s.board))
 	if err != nil {
 		return nil, err
 	}
@@ -265,8 +265,8 @@ func (s *Scope) CreateDebt(ctx context.Context, in DebtInput, today time.Time) (
 	if err := in.validate(); err != nil {
 		return 0, err
 	}
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO debts(user_id,name,entity,original_amount,balance,rate,rate_type,payment,insurance,next_number,total_installments,due_day,next_month)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, s.uid, in.Name, in.Entity, in.OriginalAmount, in.Balance, in.Rate, in.RateType,
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO debts(board_id,name,entity,original_amount,balance,rate,rate_type,payment,insurance,next_number,total_installments,due_day,next_month)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, s.board, in.Name, in.Entity, in.OriginalAmount, in.Balance, in.Rate, in.RateType,
 		in.Payment, in.Insurance, in.NextNumber, in.TotalCuotas, in.DueDay, firstDueMonth(today, in.DueDay))
 	if err != nil {
 		return 0, fmt.Errorf("create debt: %w", err)
@@ -298,7 +298,7 @@ func (s *Scope) UpdateDebt(ctx context.Context, id int64, in DebtInput) error {
 
 // DeleteDebt removes a debt and its history.
 func (s *Scope) DeleteDebt(ctx context.Context, id int64) error {
-	return checkRows(s.DB.ExecContext(ctx, `DELETE FROM debts WHERE id=? AND user_id=?`, id, s.uid))
+	return checkRows(s.DB.ExecContext(ctx, `DELETE FROM debts WHERE id=? AND board_id=?`, id, s.board))
 }
 
 // record stores the entry with the state before it, then moves the debt to its new state.

@@ -226,7 +226,7 @@ func TestAdminSetPasswordForcesAChangeAndEndsSessions(t *testing.T) {
 
 func TestAdminDeleteUserKeepsTheRecordOfWhatHappened(t *testing.T) {
 	f := newAdminFixture(t)
-	if _, err := f.s.As(f.bea.ID).CreateMonth(2026, 1, false, FundSettings{}); err != nil {
+	if _, err := dataOf(f.s, f.bea.ID).CreateMonth(2026, 1, false, FundSettings{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.s.AdminDeleteUser(ctx, f.actor, f.bea.ID); err != nil {
@@ -236,7 +236,7 @@ func TestAdminDeleteUserKeepsTheRecordOfWhatHappened(t *testing.T) {
 		t.Fatalf("account still there: %v", err)
 	}
 	var months int
-	_ = f.s.DB.QueryRow(`SELECT COUNT(*) FROM months WHERE user_id=?`, f.bea.ID).Scan(&months)
+	_ = f.s.DB.QueryRow(`SELECT COUNT(*) FROM months WHERE board_id IN (SELECT id FROM boards WHERE user_id=?)`, f.bea.ID).Scan(&months)
 	if months != 0 {
 		t.Fatalf("their data survived: %d months", months)
 	}

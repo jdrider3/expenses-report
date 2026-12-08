@@ -54,7 +54,7 @@ func TestCreatingAUserHandsOutATemporaryPasswordOnce(t *testing.T) {
 	if me := f.call(t, "GET", "/api/auth/me", "", tok); !decodeBody[store.User](t, me).MustChangePassword {
 		t.Fatal("a handed-out password must be flagged for change")
 	}
-	if w := f.call(t, "GET", "/api/months", "", tok); w.Code != http.StatusForbidden {
+	if w := f.call(t, "GET", "/api/boards/1/months", "", tok); w.Code != http.StatusForbidden {
 		t.Fatalf("data before changing it: %d", w.Code)
 	}
 
@@ -236,7 +236,7 @@ func TestDeletingAUser(t *testing.T) {
 	f := newAuthFixture(t)
 	adm := admin(t, f)
 	bea := f.login(t, "bea", anaPW)
-	if w := f.call(t, "POST", "/api/months", `{"year":2026,"month":1}`, bea); w.Code != 201 {
+	if w := f.call(t, "POST", "/api/boards/2/months", `{"year":2026,"month":1}`, bea); w.Code != 201 {
 		t.Fatalf("create month: %d", w.Code)
 	}
 
@@ -247,7 +247,7 @@ func TestDeletingAUser(t *testing.T) {
 		t.Fatalf("their session must end: %d", w.Code)
 	}
 	var months int
-	_ = f.s.DB.QueryRow(`SELECT COUNT(*) FROM months WHERE user_id=3`).Scan(&months)
+	_ = f.s.DB.QueryRow(`SELECT COUNT(*) FROM months WHERE board_id IN (SELECT id FROM boards WHERE user_id=3)`).Scan(&months)
 	if months != 0 {
 		t.Fatalf("their data survived: %d months", months)
 	}

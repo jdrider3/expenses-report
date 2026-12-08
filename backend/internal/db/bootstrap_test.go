@@ -68,7 +68,7 @@ func TestBootstrapAssignsLegacyDataToTheOwner(t *testing.T) {
 
 	for table, want := range map[string]int{"months": 2, "fixed_templates": 1, "income_templates": 1, "fund_settings": 1, "savings_settings": 1} {
 		var n int
-		if err := d.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE user_id = ?`, ownerID).Scan(&n); err != nil {
+		if err := d.QueryRow(`SELECT COUNT(*) FROM `+table+` t JOIN boards b ON b.id=t.board_id WHERE b.user_id = ?`, ownerID).Scan(&n); err != nil {
 			t.Fatalf("%s: %v", table, err)
 		}
 		if n != want {
@@ -82,10 +82,10 @@ func TestBootstrapAssignsLegacyDataToTheOwner(t *testing.T) {
 	}
 	var freq string
 	var agg, goal int
-	if err := d.QueryRow(`SELECT frequency, aporte1 FROM fund_settings WHERE user_id=?`, ownerID).Scan(&freq, &agg); err != nil || freq != "Mensual" || agg != 700000 {
+	if err := d.QueryRow(`SELECT frequency, aporte1 FROM fund_settings f JOIN boards b ON b.id=f.board_id WHERE b.user_id=?`, ownerID).Scan(&freq, &agg); err != nil || freq != "Mensual" || agg != 700000 {
 		t.Errorf("fund settings not carried over: %s %d %v", freq, agg, err)
 	}
-	if err := d.QueryRow(`SELECT goal FROM savings_settings WHERE user_id=?`, ownerID).Scan(&goal); err != nil || goal != 12000000 {
+	if err := d.QueryRow(`SELECT goal FROM savings_settings s JOIN boards b ON b.id=s.board_id WHERE b.user_id=?`, ownerID).Scan(&goal); err != nil || goal != 12000000 {
 		t.Errorf("savings settings not carried over: %d %v", goal, err)
 	}
 }

@@ -17,6 +17,8 @@ var columnMigrations = []struct{ table, column, def string }{
 	{"incomes", "carry_from_month_id", "INTEGER"},
 	// The Microsoft identity linked to an account, like google_sub.
 	{"users", "microsoft_sub", "TEXT"},
+	// For databases moved to boards before boards had an icon.
+	{"boards", "icon", "TEXT NOT NULL DEFAULT 'personal'"},
 }
 
 func hasColumn(d *sql.DB, table, column string) (bool, error) {
