@@ -5,6 +5,7 @@ import { FundFields } from '../components/FundFields'
 import { MONTH_NAMES, monthLabel } from '../util'
 import { MoneyInput } from '../ui/MoneyInput'
 import { btn, field } from '../ui/styles'
+import { useReadOnly } from '../ui/readOnly'
 import { useBoardPath } from '../ui/useBoardPath'
 import { useBusy } from '../ui/useBusy'
 import { useConfirm } from '../ui/useConfirm'
@@ -12,6 +13,7 @@ import { useConfirm } from '../ui/useConfirm'
 export default function MonthsPage() {
   const nav = useNavigate()
   const boardPath = useBoardPath()
+  const readOnly = useReadOnly()
   const now = new Date()
   const [months, setMonths] = useState<Month[]>([])
   const [year, setYear] = useState(now.getFullYear())
@@ -57,7 +59,7 @@ export default function MonthsPage() {
       <h1 className="text-2xl font-medium">Control de gastos e ingresos</h1>
       {error && <p role="alert" className="rounded-2xl bg-neg/10 px-4 py-3 text-neg">Error: {error}</p>}
 
-      <section className="rounded-3xl bg-white/80 p-4">
+      {!readOnly && <section className="rounded-3xl bg-white/80 p-4">
         <h2 className="mb-3 text-base font-medium text-primary">Crear mes</h2>
         <form onSubmit={create} className="flex flex-wrap items-end gap-4">
           <label className="flex flex-col gap-1 text-xs text-zinc-500">
@@ -90,12 +92,12 @@ export default function MonthsPage() {
             </span>
           </label>
         </form>
-      </section>
+      </section>}
 
       <section className="rounded-3xl bg-white/80 p-2">
         <h2 className="px-3 pt-2 pb-2 text-base font-medium text-primary">Meses</h2>
         {months.length === 0 ? (
-          <p className="px-3 pb-3 text-zinc-500">Aún no hay meses. Crea el primero arriba.</p>
+          <p className="px-3 pb-3 text-zinc-500">{readOnly ? 'Aún no hay meses.' : 'Aún no hay meses. Crea el primero arriba.'}</p>
         ) : (
           <ul className="space-y-1">
             {months.map((m) => (
@@ -104,7 +106,7 @@ export default function MonthsPage() {
                   <Link className="font-medium text-primary hover:underline" to={boardPath(`/meses/${m.id}`)}>{monthLabel(m.year, m.month)}</Link>
                   {m.closedAt && <span className="rounded-full bg-muted-container px-2 py-0.5 text-xs font-medium text-muted">Cerrado</span>}
                 </span>
-                <button type="button" className={btn.danger} onClick={() => remove(m)}>Eliminar</button>
+                {!readOnly && <button type="button" className={btn.danger} onClick={() => remove(m)}>Eliminar</button>}
               </li>
             ))}
           </ul>

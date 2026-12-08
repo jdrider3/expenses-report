@@ -5,20 +5,22 @@ import { Modal, modalCancel, modalLabel } from '../ui/Modal'
 import { btn, field } from '../ui/styles'
 import { useBusy } from '../ui/useBusy'
 import { errorMessage } from '../util'
+import { SharePanel } from './SharePanel'
 
 interface Props {
   boards: Board[]
   onCreated: (board: Board) => void
   onUpdated: (board: Board) => void
   onDeleted: (id: number) => void
+  onLeft: (id: number) => void
   onClose: () => void
 }
 
 // What the dialog is doing besides listing the boards.
-type Action = { kind: 'edit' | 'delete'; board: Board } | null
+type Action = { kind: 'edit' | 'delete' | 'share' | 'leave'; board: Board } | null
 
-// Creates, edits and deletes boards. Deleting removes everything in the board, so its name has to be typed.
-export function BoardsDialog({ boards, onCreated, onUpdated, onDeleted, onClose }: Props) {
+// Creates, edits, shares and deletes boards, and leaves the ones shared by others. Deleting removes everything in the board, so its name has to be typed.
+export function BoardsDialog({ boards, onCreated, onUpdated, onDeleted, onLeft, onClose }: Props) {
   const [action, setAction] = useState<Action>(null)
   const [name, setName] = useState('')
   const [text, setText] = useState('')
@@ -48,6 +50,37 @@ export function BoardsDialog({ boards, onCreated, onUpdated, onDeleted, onClose 
   }
 
   const alert = error && <p role="alert" className="text-sm text-neg">{error}</p>
+
+  const own = boards.filter((b) => b.access === 'owner')
+  const shared = boards.filter((b) => b.access !== 'owner')
+
+  if (action?.kind === 'share') {
+    return (
+      <Modal title={`Compartir ${action.board.name}`} onClose={onClose}>
+        <SharePanel board={action.board.id} onBack={() => start(null)} />
+      </Modal>
+    )
+  }
+
+  if (action?.kind === 'leave') {
+    const { board } = action
+    return (
+      <Modal title="Salir del tablero" onClose={onClose}>
+        <form className="mt-4 flex flex-col gap-3" onSubmit={(e) => send(e, async () => {
+          await api.leaveBoard(board.id)
+          onLeft(board.id)
+          start(null)
+        })}>
+          <p className="text-zinc-600">Dejarás de ver {board.name}. Para volver, tendrán que compartirlo contigo otra vez.</p>
+          {alert}
+          <div className="mt-2 flex justify-end gap-2">
+            <button type="button" className={modalCancel} onClick={() => start(null)}>Cancelar</button>
+            <button type="submit" disabled={busy} className={btn.filled}>Salir del tablero</button>
+          </div>
+        </form>
+      </Modal>
+    )
+  }
 
   if (action) {
     const { kind, board } = action
@@ -94,17 +127,35 @@ export function BoardsDialog({ boards, onCreated, onUpdated, onDeleted, onClose 
     <Modal title="Tableros" onClose={onClose}>
       <p className="mt-2 text-sm text-zinc-500">Cada tablero tiene sus propios meses, plantillas y deudas.</p>
       <ul className="mt-3 space-y-1">
-        {boards.map((b) => (
+        {own.map((b) => (
           <li key={b.id} className="flex items-center gap-2 rounded-full bg-primary-container/40 py-1.5 pr-2 pl-2">
             <BoardGlyph icon={b.icon} />
             <span className="min-w-0 flex-1 truncate font-medium">{b.name}</span>
+            <button type="button" className={btn.tonal} aria-label={`Compartir ${b.name}`} onClick={() => start({ kind: 'share', board: b })}>Compartir</button>
             <button type="button" className={btn.tonal} aria-label={`Editar ${b.name}`} onClick={() => start({ kind: 'edit', board: b })}>Editar</button>
-            {boards.length > 1 && (
+            {own.length > 1 && (
               <button type="button" className={btn.danger} aria-label={`Eliminar ${b.name}`} onClick={() => start({ kind: 'delete', board: b })}>Eliminar</button>
             )}
           </li>
         ))}
       </ul>
+      {shared.length > 0 && (
+        <>
+          <h3 className="mt-4 text-sm font-medium text-zinc-600">Compartidos conmigo</h3>
+          <ul className="mt-2 space-y-1">
+            {shared.map((b) => (
+              <li key={b.id} className="flex items-center gap-2 rounded-full bg-muted-container/60 py-1.5 pr-2 pl-2">
+                <BoardGlyph icon={b.icon} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{b.name}</span>
+                  <span className="block truncate text-xs text-zinc-500">{b.owner}</span>
+                </span>
+                <button type="button" className={btn.danger} aria-label={`Salir de ${b.name}`} onClick={() => start({ kind: 'leave', board: b })}>Salir</button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <form className="mt-4 flex flex-col gap-3" onSubmit={(e) => send(e, async () => onCreated(await api.createBoard(name.trim(), icon)))}>
         <label htmlFor={inputId} className={modalLabel}>Nuevo tablero</label>
         <div className="flex gap-2">

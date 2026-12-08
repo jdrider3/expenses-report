@@ -7,6 +7,7 @@ import { EntityBadge } from '../ui/EntityBadge'
 import { ProgressBar } from '../ui/ProgressBar'
 import { Section, TableWrap, Th } from '../ui/Section'
 import { btn, t } from '../ui/styles'
+import { useReadOnly } from '../ui/readOnly'
 import { useBoardPath } from '../ui/useBoardPath'
 import { useBusy } from '../ui/useBusy'
 import { useCrumb } from '../ui/crumb'
@@ -20,6 +21,7 @@ export default function DebtPage() {
   const id = Number(useParams().id)
   const nav = useNavigate()
   const boardPath = useBoardPath()
+  const readOnly = useReadOnly()
   const [detail, setDetail] = useState<DebtDetail | null>(null)
   const [dialogOpen, setDialogOpen] = useState<'edit' | 'abono' | null>(null)
   const [error, setError] = useState('')
@@ -84,10 +86,12 @@ export default function DebtPage() {
             </span>
           )}
         </h1>
-        <div className="flex gap-2">
-          <button type="button" className={btn.tonal} onClick={() => setDialogOpen('edit')}>Editar</button>
-          <button type="button" className={btn.danger} onClick={remove}>Eliminar</button>
-        </div>
+        {!readOnly && (
+          <div className="flex gap-2">
+            <button type="button" className={btn.tonal} onClick={() => setDialogOpen('edit')}>Editar</button>
+            <button type="button" className={btn.danger} onClick={remove}>Eliminar</button>
+          </div>
+        )}
       </div>
       {alert}
 
@@ -107,7 +111,7 @@ export default function DebtPage() {
           </p>
         )}
         <div className="flex flex-wrap items-center gap-3">
-          {!debt.paid && (
+          {!debt.paid && !readOnly && (
             <>
               <button type="button" disabled={busy} className={btn.filled} onClick={() => act(() => api.payDebtInstallment(id, debt.nextNumber))}>
                 Registrar pago
@@ -116,7 +120,7 @@ export default function DebtPage() {
             </>
           )}
           {debt.paid && <p className="font-medium text-ok">Deuda pagada</p>}
-          {canUndo && (
+          {canUndo && !readOnly && (
             <button type="button" disabled={busy} className={btn.tonal} onClick={() => act(() => api.undoDebtEntry(id))}>
               Deshacer último
             </button>

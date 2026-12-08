@@ -5,10 +5,12 @@ import { LEVEL_LABEL, LEVEL_TEXT } from '../ui/fundLevel'
 import { CategoryTag } from '../ui/category'
 import { EntryDialog, type EntryValues } from '../ui/EntryDialog'
 import { PATHS, IconButton } from '../ui/icons'
+import { useReadOnly } from '../ui/readOnly'
 import { Section, TableWrap, Th } from '../ui/Section'
 import { btn, t } from '../ui/styles'
 
 function ExpenseRow({ v, available, budget, onChange }: { v: VariableExpense; available: number; budget: number; onChange: () => void }) {
+  const readOnly = useReadOnly()
   return (
     <tr className={t.tr}>
       <td className={t.td}>{v.date}</td>
@@ -17,7 +19,7 @@ function ExpenseRow({ v, available, budget, onChange }: { v: VariableExpense; av
       <td className={`${t.td} text-right`}>{formatCOP(v.amount)}</td>
       <td className={`${t.td} text-right ${LEVEL_TEXT[fundLevel(available, budget)]}`}>{formatCOP(available)}</td>
       <td className={`${t.td} text-right`}>
-        <IconButton label="Eliminar" d={PATHS.trash} tone="danger" onClick={async () => { await api.deleteVariable(v.id); onChange() }} />
+        {!readOnly && <IconButton label="Eliminar" d={PATHS.trash} tone="danger" onClick={async () => { await api.deleteVariable(v.id); onChange() }} />}
       </td>
     </tr>
   )
@@ -26,6 +28,7 @@ function ExpenseRow({ v, available, budget, onChange }: { v: VariableExpense; av
 export default function OtherExpensesTable({ monthId, year, month, rows, summary, className, onChange }:
   { monthId: number; year: number; month: number; rows: VariableExpense[]; summary: Summary; className?: string; onChange: () => void }) {
   const [adding, setAdding] = useState(false)
+  const readOnly = useReadOnly()
   const level = fundLevel(summary.disponibleFondo, summary.presupuestoFondo)
   const pace = spendPace(summary.gastadoFondo, summary.presupuestoFondo, monthElapsed(year, month))
   const ordered = withRunningBalance(rows, summary.presupuestoFondo)
@@ -74,9 +77,11 @@ export default function OtherExpensesTable({ monthId, year, month, rows, summary
           </tfoot>
         </table>
       </TableWrap>
-      <div className="px-4 py-3">
-        <button type="button" className={btn.filled} onClick={() => setAdding(true)}>Agregar gasto</button>
-      </div>
+      {!readOnly && (
+        <div className="px-4 py-3">
+          <button type="button" className={btn.filled} onClick={() => setAdding(true)}>Agregar gasto</button>
+        </div>
+      )}
       {adding && (
         <EntryDialog title="Nuevo gasto" nameLabel="Concepto" withCategory date={today()} onSubmit={add} onClose={() => setAdding(false)} />
       )}

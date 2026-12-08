@@ -3,6 +3,7 @@ import { api, type DebtInput, type DebtList } from '../api'
 import { DebtDialog } from '../components/DebtDialog'
 import { EntityPanel } from '../components/EntityPanel'
 import { groupByEntity } from '../ui/entities'
+import { useReadOnly } from '../ui/readOnly'
 import { btn, t } from '../ui/styles'
 import { errorMessage, formatCOP } from '../util'
 
@@ -10,6 +11,7 @@ export default function DebtsPage() {
   const [list, setList] = useState<DebtList | null>(null)
   const [adding, setAdding] = useState(false)
   const [error, setError] = useState('')
+  const readOnly = useReadOnly()
 
   const load = useCallback(() => api.listDebts().then(setList).catch((e) => setError(errorMessage(e))), [])
   useEffect(() => { load() }, [load])
@@ -26,7 +28,7 @@ export default function DebtsPage() {
     <main className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
       <div className="flex items-center justify-between gap-4">
         <h1 className="text-2xl font-medium">Deudas</h1>
-        <button type="button" className={btn.filled} onClick={() => setAdding(true)}>Agregar deuda</button>
+        {!readOnly && <button type="button" className={btn.filled} onClick={() => setAdding(true)}>Agregar deuda</button>}
       </div>
       {error && <p role="alert" className="rounded-2xl bg-neg/10 px-4 py-3 text-neg">Error: {error}</p>}
       {!list && !error && <p className="text-zinc-500">Cargando…</p>}
@@ -42,7 +44,7 @@ export default function DebtsPage() {
             </dl>
           </section>
 
-          {list.debts.length === 0 && <p className="text-zinc-500">Aún no tienes deudas registradas.</p>}
+          {list.debts.length === 0 && <p className="text-zinc-500">{readOnly ? 'Aún no hay deudas registradas.' : 'Aún no tienes deudas registradas.'}</p>}
           {groupByEntity(open).map((g) => <EntityPanel key={g.key} group={g} />)}
           {paid.length > 0 && (
             <section className="space-y-3">
