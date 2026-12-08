@@ -17,7 +17,7 @@ func newStore(t *testing.T) *Scope {
 	}
 	t.Cleanup(func() { d.Close() })
 	s := New(d)
-	return s.As(newUser(t, s, "owner"))
+	return dataOf(s, newUser(t, s, "owner"))
 }
 
 func newMonth(t *testing.T, s *Scope, year, month int) int64 {

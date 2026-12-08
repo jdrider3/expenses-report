@@ -108,12 +108,7 @@ func pathID(r *http.Request) int64 {
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
 	a.authRoutes(mux)
-	// data registers a financial route: it needs a user session and receives that user's data.
-	data := func(pattern string, h func(w http.ResponseWriter, r *http.Request, sc *store.Scope)) {
-		mux.HandleFunc(pattern, a.requireRole(store.RoleUser, func(w http.ResponseWriter, r *http.Request, u *store.User) {
-			h(w, r, a.S.As(u.ID))
-		}))
-	}
+	data := a.boardRoutes(mux)
 
 	data("GET /api/months", func(w http.ResponseWriter, r *http.Request, sc *store.Scope) {
 		m, err := sc.ListMonths()

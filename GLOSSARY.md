@@ -19,3 +19,7 @@ _Avoid_: Tipo, rubro
 **Fondo común**:
 The month's shared spending budget, funded by the two quincenal contributions; Otros gastos draw it down.
 _Avoid_: Fondo (alone), common fund
+
+**Tablero**:
+A separate set of finances (Casa, Personal) with its own months, Plantillas and Deudas, shown with a name and an icon. It belongs to one user.
+_Avoid_: Grupo, board (in the UI)

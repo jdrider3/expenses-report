@@ -21,9 +21,9 @@ var errClosed = fmt.Errorf("%w: el mes está cerrado; reábrelo para editarlo", 
 
 // ensureOpen returns ErrNotFound when the month does not exist or belongs to another user, and ErrConflict
 // when it is closed.
-func ensureOpen(q execer, uid, monthID int64) error {
+func ensureOpen(q execer, board, monthID int64) error {
 	var closed bool
-	err := q.QueryRow(`SELECT closed_at IS NOT NULL FROM months WHERE id=? AND user_id=?`, monthID, uid).Scan(&closed)
+	err := q.QueryRow(`SELECT closed_at IS NOT NULL FROM months WHERE id=? AND board_id=?`, monthID, board).Scan(&closed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -39,12 +39,12 @@ func ensureOpen(q execer, uid, monthID int64) error {
 // ensureWritable checks that the month owning a row is open. For a new row (id 0) the month is monthID;
 // otherwise it is the month of the stored row. table is only ever one of the package's own table-name
 // constants (never user input), so concatenating it is safe.
-func ensureWritable(q execer, uid int64, table string, id, monthID int64) error {
+func ensureWritable(q execer, board int64, table string, id, monthID int64) error {
 	if id == 0 {
-		return ensureOpen(q, uid, monthID)
+		return ensureOpen(q, board, monthID)
 	}
 	var closed bool
-	err := q.QueryRow(`SELECT m.closed_at IS NOT NULL FROM months m JOIN `+table+` t ON t.month_id=m.id WHERE t.id=? AND m.user_id=?`, id, uid).Scan(&closed)
+	err := q.QueryRow(`SELECT m.closed_at IS NOT NULL FROM months m JOIN `+table+` t ON t.month_id=m.id WHERE t.id=? AND m.board_id=?`, id, board).Scan(&closed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -66,7 +66,7 @@ func (s *Scope) inOpenMonth(table string, rowID, monthID int64, fn func(tx *sql.
 		return err
 	}
 	defer tx.Rollback()
-	if err := ensureWritable(tx, s.uid, table, rowID, monthID); err != nil {
+	if err := ensureWritable(tx, s.board, table, rowID, monthID); err != nil {
 		return err
 	}
 	if err := fn(tx); err != nil {
@@ -76,9 +76,9 @@ func (s *Scope) inOpenMonth(table string, rowID, monthID int64, fn func(tx *sql.
 }
 
 // nextMonthOf looks up the calendar month after m. found is false when it does not exist yet.
-func nextMonthOf(ctx context.Context, tx *sql.Tx, uid int64, m Month) (id int64, closed, found bool, err error) {
+func nextMonthOf(ctx context.Context, tx *sql.Tx, board int64, m Month) (id int64, closed, found bool, err error) {
 	ny, nm := nextMonth(m.Year, m.Month)
-	err = tx.QueryRowContext(ctx, `SELECT id,closed_at IS NOT NULL FROM months WHERE user_id=? AND year=? AND month=?`, uid, ny, nm).Scan(&id, &closed)
+	err = tx.QueryRowContext(ctx, `SELECT id,closed_at IS NOT NULL FROM months WHERE board_id=? AND year=? AND month=?`, board, ny, nm).Scan(&id, &closed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, false, false, nil
 	}
@@ -92,15 +92,15 @@ type execer interface {
 
 // applyCarryTo adds the "Saldo del mes anterior" income to the month (year, month) when the calendar
 // month before it was closed sending its Saldo to the next month. It does nothing otherwise.
-func applyCarryTo(q execer, uid, monthID int64, year, month int) error {
+func applyCarryTo(q execer, board, monthID int64, year, month int) error {
 	py, pm := year, month-1
 	if pm == 0 {
 		py, pm = year-1, 12
 	}
 	var prevID int64
 	var snapshot string
-	err := q.QueryRow(`SELECT id,close_snapshot FROM months WHERE user_id=? AND year=? AND month=? AND closed_at IS NOT NULL AND close_destination=?`,
-		uid, py, pm, DestSiguiente).Scan(&prevID, &snapshot)
+	err := q.QueryRow(`SELECT id,close_snapshot FROM months WHERE board_id=? AND year=? AND month=? AND closed_at IS NOT NULL AND close_destination=?`,
+		board, py, pm, DestSiguiente).Scan(&prevID, &snapshot)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -139,7 +139,7 @@ func (s *Scope) CloseMonth(ctx context.Context, id int64, destination string) er
 		return fmt.Errorf("close month: %w", err)
 	}
 	defer tx.Rollback()
-	d, err := getMonth(tx, s.uid, id)
+	d, err := getMonth(tx, s.board, id)
 	if err != nil {
 		return err
 	}
@@ -179,7 +179,7 @@ func (s *Scope) CloseMonth(ctx context.Context, id int64, destination string) er
 
 	if destination == DestSiguiente {
 		// If the next month does not exist yet, the carry is applied when it is created.
-		nextID, nextClosed, found, err := nextMonthOf(ctx, tx, s.uid, d.Month)
+		nextID, nextClosed, found, err := nextMonthOf(ctx, tx, s.board, d.Month)
 		if err != nil {
 			return fmt.Errorf("close month: %w", err)
 		}
@@ -207,7 +207,7 @@ func (s *Scope) ReopenMonth(ctx context.Context, id int64) error {
 		return fmt.Errorf("reopen month: %w", err)
 	}
 	defer tx.Rollback()
-	d, err := getMonth(tx, s.uid, id)
+	d, err := getMonth(tx, s.board, id)
 	if err != nil {
 		return err
 	}
@@ -215,7 +215,7 @@ func (s *Scope) ReopenMonth(ctx context.Context, id int64) error {
 		return fmt.Errorf("%w: el mes no está cerrado", ErrConflict)
 	}
 	if d.Report.Destination == DestSiguiente {
-		nextID, nextClosed, found, err := nextMonthOf(ctx, tx, s.uid, d.Month)
+		nextID, nextClosed, found, err := nextMonthOf(ctx, tx, s.board, d.Month)
 		if err != nil {
 			return fmt.Errorf("reopen month: %w", err)
 		}

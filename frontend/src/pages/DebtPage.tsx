@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { api, type DebtDetail, type DebtEntry, type DebtInput } from '../api'
 import { AbonoDialog } from '../components/AbonoDialog'
 import { DebtDialog } from '../components/DebtDialog'
@@ -7,7 +7,9 @@ import { EntityBadge } from '../ui/EntityBadge'
 import { ProgressBar } from '../ui/ProgressBar'
 import { Section, TableWrap, Th } from '../ui/Section'
 import { btn, t } from '../ui/styles'
+import { useBoardPath } from '../ui/useBoardPath'
 import { useBusy } from '../ui/useBusy'
+import { useCrumb } from '../ui/crumb'
 import { useConfirm } from '../ui/useConfirm'
 import { errorMessage, formatCOP } from '../util'
 
@@ -17,11 +19,13 @@ const entryName = (e: DebtEntry) =>
 export default function DebtPage() {
   const id = Number(useParams().id)
   const nav = useNavigate()
+  const boardPath = useBoardPath()
   const [detail, setDetail] = useState<DebtDetail | null>(null)
   const [dialogOpen, setDialogOpen] = useState<'edit' | 'abono' | null>(null)
   const [error, setError] = useState('')
   const [busy, run] = useBusy()
   const { ask, dialog } = useConfirm()
+  useCrumb(detail?.debt.name ?? '')
 
   useEffect(() => { api.getDebt(id).then(setDetail).catch((e) => setError(errorMessage(e))) }, [id])
 
@@ -40,7 +44,7 @@ export default function DebtPage() {
     if (!(await ask(`¿Eliminar la deuda ${detail?.debt.name} y su historial?`))) return
     try {
       await api.deleteDebt(id)
-      nav('/deudas')
+      nav(boardPath('/deudas'))
     } catch (e) {
       setError(errorMessage(e))
     }
@@ -51,7 +55,6 @@ export default function DebtPage() {
   if (!detail) {
     return (
       <main className="mx-auto max-w-4xl space-y-4 p-4 sm:p-6">
-        <Link className="text-primary hover:underline" to="/deudas">← Deudas</Link>
         {alert || <p className="text-zinc-500">Cargando…</p>}
       </main>
     )
@@ -71,7 +74,6 @@ export default function DebtPage() {
 
   return (
     <main className="mx-auto max-w-4xl space-y-4 p-4 sm:p-6">
-      <Link className="text-primary hover:underline" to="/deudas">← Deudas</Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-medium">
           {debt.name}

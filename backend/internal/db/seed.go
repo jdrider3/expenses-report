@@ -73,17 +73,32 @@ func loadSeeds(path string) (seedData, error) {
 	return data, nil
 }
 
-// SeedUser inserts the recurring templates for a new user.
+// DefaultBoard is the name of the board every user starts with.
+const DefaultBoard = "Personal"
+
+func createBoard(ctx context.Context, d execer, userID int64) (int64, error) {
+	res, err := d.ExecContext(ctx, `INSERT INTO boards(user_id,name) VALUES(?,?)`, userID, DefaultBoard)
+	if err != nil {
+		return 0, fmt.Errorf("create board: %w", err)
+	}
+	return res.LastInsertId()
+}
+
+// SeedUser creates the first board of a new user and inserts the recurring templates in it.
 func SeedUser(ctx context.Context, d execer, userID int64, data seedData) error {
+	board, err := createBoard(ctx, d, userID)
+	if err != nil {
+		return err
+	}
 	for i, s := range data.Fixed {
-		if _, err := d.ExecContext(ctx, `INSERT INTO fixed_templates(user_id,category,concept,due_day,default_amount,sort_order) VALUES(?,?,?,?,?,?)`,
-			userID, s.Category, s.Concept, s.DueDay, s.Amount, i); err != nil {
+		if _, err := d.ExecContext(ctx, `INSERT INTO fixed_templates(board_id,category,concept,due_day,default_amount,sort_order) VALUES(?,?,?,?,?,?)`,
+			board, s.Category, s.Concept, s.DueDay, s.Amount, i); err != nil {
 			return err
 		}
 	}
 	for i, s := range data.Incomes {
-		if _, err := d.ExecContext(ctx, `INSERT INTO income_templates(user_id,source,default_amount,sort_order) VALUES(?,?,?,?)`,
-			userID, s.Source, s.Amount, i); err != nil {
+		if _, err := d.ExecContext(ctx, `INSERT INTO income_templates(board_id,source,default_amount,sort_order) VALUES(?,?,?,?)`,
+			board, s.Source, s.Amount, i); err != nil {
 			return err
 		}
 	}

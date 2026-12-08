@@ -11,11 +11,11 @@ func TestDebtsLifecycle(t *testing.T) {
 	h, _ := newServer(t)
 	body := `{"name":"Carro","originalAmount":1200,"balance":1000,"rate":0,"rateType":"MV","payment":100,"insurance":0,"nextNumber":3,"totalCuotas":12,"dueDay":5}`
 
-	w := do(t, h, "POST", "/api/debts", body)
+	w := do(t, h, "POST", "/api/boards/1/debts", body)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("create: %d %s", w.Code, w.Body)
 	}
-	path := "/api/debts/" + itoa(int(decodeBody[store.DebtDetail](t, w).Debt.ID))
+	path := "/api/boards/1/debts/" + itoa(int(decodeBody[store.DebtDetail](t, w).Debt.ID))
 
 	for _, step := range []struct {
 		method, url, body string
@@ -36,7 +36,7 @@ func TestDebtsLifecycle(t *testing.T) {
 		}
 	}
 
-	list := decodeBody[store.DebtList](t, do(t, h, "GET", "/api/debts", ""))
+	list := decodeBody[store.DebtList](t, do(t, h, "GET", "/api/boards/1/debts", ""))
 	if len(list.Debts) != 1 || list.TotalBalance != 1000 {
 		t.Fatalf("list: %+v", list)
 	}
@@ -52,16 +52,16 @@ func TestDebtErrors(t *testing.T) {
 		method, url, body string
 		status            int
 	}{
-		{"POST", "/api/debts", `{}`, 400},
-		{"POST", "/api/debts", `{`, 400},
-		{"PUT", "/api/debts/9", `{`, 400},
-		{"PUT", "/api/debts/9", valid, 404},
-		{"GET", "/api/debts/9", "", 404},
-		{"DELETE", "/api/debts/9", "", 404},
-		{"POST", "/api/debts/9/payments", `{"number":1}`, 404},
-		{"POST", "/api/debts/9/payments", `{`, 400},
-		{"POST", "/api/debts/9/abonos", `{`, 400},
-		{"DELETE", "/api/debts/9/entries/last", "", 404},
+		{"POST", "/api/boards/1/debts", `{}`, 400},
+		{"POST", "/api/boards/1/debts", `{`, 400},
+		{"PUT", "/api/boards/1/debts/9", `{`, 400},
+		{"PUT", "/api/boards/1/debts/9", valid, 404},
+		{"GET", "/api/boards/1/debts/9", "", 404},
+		{"DELETE", "/api/boards/1/debts/9", "", 404},
+		{"POST", "/api/boards/1/debts/9/payments", `{"number":1}`, 404},
+		{"POST", "/api/boards/1/debts/9/payments", `{`, 400},
+		{"POST", "/api/boards/1/debts/9/abonos", `{`, 400},
+		{"DELETE", "/api/boards/1/debts/9/entries/last", "", 404},
 	} {
 		if w := do(t, h, tc.method, tc.url, tc.body); w.Code != tc.status {
 			t.Errorf("%s %s %s: %d, want %d", tc.method, tc.url, tc.body, w.Code, tc.status)

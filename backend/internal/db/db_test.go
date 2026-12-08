@@ -61,7 +61,7 @@ func TestBootstrapOnAFreshDatabaseSeedsTheOwnerOnly(t *testing.T) {
 		t.Errorf("income templates %d want %d", got, len(incomeSeeds))
 	}
 	var n int
-	if err := d.QueryRow(`SELECT COUNT(*) FROM fixed_templates f JOIN users u ON u.id=f.user_id WHERE u.username='juan'`).Scan(&n); err != nil || n != len(fixedSeeds) {
+	if err := d.QueryRow(`SELECT COUNT(*) FROM fixed_templates f JOIN boards b ON b.id=f.board_id JOIN users u ON u.id=b.user_id WHERE u.username='juan'`).Scan(&n); err != nil || n != len(fixedSeeds) {
 		t.Errorf("templates must belong to the owner, not the admin: %d, %v", n, err)
 	}
 	var email sql.NullString
@@ -176,7 +176,7 @@ func TestOpenCreatesParentDirAndPersists(t *testing.T) {
 	if err := Bootstrap(context.Background(), d, cfg); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Exec(`INSERT INTO months(user_id,year,month) VALUES((SELECT id FROM users WHERE username='juan'),2026,1)`); err != nil {
+	if _, err := d.Exec(`INSERT INTO months(board_id,year,month) VALUES((SELECT b.id FROM boards b JOIN users u ON u.id=b.user_id WHERE u.username='juan'),2026,1)`); err != nil {
 		t.Fatal(err)
 	}
 	d.Close()

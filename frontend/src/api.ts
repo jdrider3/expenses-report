@@ -1,3 +1,6 @@
+// A separate set of finances (for example "Casa" or "Personal").
+export type BoardIcon = 'personal' | 'home' | 'savings' | 'family' | 'car' | 'travel' | 'business' | 'education'
+export interface Board { id: number; name: string; icon: BoardIcon }
 export type FixedStatus = 'Pendiente' | 'Pagado' | 'N/A'
 export type IncomeStatus = 'Pendiente' | 'Recibido' | 'N/A'
 
@@ -122,6 +125,10 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T)
 }
 
+// Financial data belongs to a board, and the board on screen is the one in the address (/tableros/{id}/...), so a
+// request can never go to a board other than the one shown.
+const inBoard = (path: string) => `/api/boards/${window.location.pathname.match(/^\/tableros\/(\d+)/)?.[1] ?? 0}${path}`
+
 export const api = {
   // Calls back when any request finds the session gone or the password still to be changed. Returns the unsubscribe.
   onSessionEvent: (listener: (event: SessionEvent) => void) => {
@@ -134,6 +141,10 @@ export const api = {
   me: () => req<User>('GET', '/api/auth/me'),
   authConfig: () => req<AuthConfig>('GET', '/api/auth/config'),
   changePassword: (current: string, next: string) => req<User>('POST', '/api/auth/password', { current, new: next }),
+  listBoards: () => req<Board[]>('GET', '/api/boards'),
+  createBoard: (name: string, icon: BoardIcon) => req<Board>('POST', '/api/boards', { name, icon }),
+  updateBoard: (id: number, name: string, icon: BoardIcon) => req<Board>('PUT', `/api/boards/${id}`, { name, icon }),
+  deleteBoard: (id: number) => req<void>('DELETE', `/api/boards/${id}`),
   listUsers: () => req<User[]>('GET', '/api/admin/users'),
   createUser: (input: NewAccount) => req<CreatedAccount>('POST', '/api/admin/users', input),
   // Only the fields given are changed.
@@ -150,53 +161,52 @@ export const api = {
     return req<AuditEvent[]>('GET', `/api/admin/audit${q.size ? `?${q}` : ''}`)
   },
 
-  listMonths: () => req<Month[]>('GET', '/api/months'),
+  listMonths: () => req<Month[]>('GET', inBoard('/months')),
   // fund: the budget for Otros gastos, fixed for the month and set only at creation.
   // savingsBase: the month's starting Ahorro, also fixed at creation.
   createMonth: (year: number, month: number, copyPrevious: boolean, fund: FundSettings, savingsBase: number) =>
-    req<MonthDetail>('POST', '/api/months', { year, month, copyPrevious, ...fund, savingsBase }),
-  getMonth: (id: number) => req<MonthDetail>('GET', `/api/months/${id}`),
-  deleteMonth: (id: number) => req<void>('DELETE', `/api/months/${id}`),
+    req<MonthDetail>('POST', inBoard('/months'), { year, month, copyPrevious, ...fund, savingsBase }),
+  getMonth: (id: number) => req<MonthDetail>('GET', inBoard(`/months/${id}`)),
+  deleteMonth: (id: number) => req<void>('DELETE', inBoard(`/months/${id}`)),
   closeMonth: (id: number, destination: CloseDestination) =>
-    req<MonthDetail>('POST', `/api/months/${id}/close`, { destination }),
+    req<MonthDetail>('POST', inBoard(`/months/${id}/close`), { destination }),
   // The empty JSON body is needed: the API only accepts JSON writes.
-  reopenMonth: (id: number) => req<MonthDetail>('POST', `/api/months/${id}/reopen`, {}),
+  reopenMonth: (id: number) => req<MonthDetail>('POST', inBoard(`/months/${id}/reopen`), {}),
 
   saveFixed: (e: Omit<FixedExpense, 'id'> & { id?: number }) =>
-    e.id ? req('PUT', `/api/fixed-expenses/${e.id}`, e) : req('POST', '/api/fixed-expenses', e),
-  deleteFixed: (id: number) => req<void>('DELETE', `/api/fixed-expenses/${id}`),
+    e.id ? req('PUT', inBoard(`/fixed-expenses/${e.id}`), e) : req('POST', inBoard('/fixed-expenses'), e),
+  deleteFixed: (id: number) => req<void>('DELETE', inBoard(`/fixed-expenses/${id}`)),
 
   saveIncome: (e: Omit<Income, 'id' | 'carry'> & { id?: number; carry?: boolean }) =>
-    e.id ? req('PUT', `/api/incomes/${e.id}`, e) : req('POST', '/api/incomes', e),
-  deleteIncome: (id: number) => req<void>('DELETE', `/api/incomes/${id}`),
+    e.id ? req('PUT', inBoard(`/incomes/${e.id}`), e) : req('POST', inBoard('/incomes'), e),
+  deleteIncome: (id: number) => req<void>('DELETE', inBoard(`/incomes/${id}`)),
 
   saveVariable: (e: Omit<VariableExpense, 'id'> & { id?: number }) =>
-    e.id ? req('PUT', `/api/variable-expenses/${e.id}`, e) : req('POST', '/api/variable-expenses', e),
-  deleteVariable: (id: number) => req<void>('DELETE', `/api/variable-expenses/${id}`),
+    e.id ? req('PUT', inBoard(`/variable-expenses/${e.id}`), e) : req('POST', inBoard('/variable-expenses'), e),
+  deleteVariable: (id: number) => req<void>('DELETE', inBoard(`/variable-expenses/${id}`)),
 
-
-  listDebts: () => req<DebtList>('GET', '/api/debts'),
-  getDebt: (id: number) => req<DebtDetail>('GET', `/api/debts/${id}`),
-  createDebt: (d: DebtInput) => req<DebtDetail>('POST', '/api/debts', d),
-  updateDebt: (id: number, d: DebtInput) => req<DebtDetail>('PUT', `/api/debts/${id}`, d),
-  deleteDebt: (id: number) => req<void>('DELETE', `/api/debts/${id}`),
+  listDebts: () => req<DebtList>('GET', inBoard('/debts')),
+  getDebt: (id: number) => req<DebtDetail>('GET', inBoard(`/debts/${id}`)),
+  createDebt: (d: DebtInput) => req<DebtDetail>('POST', inBoard('/debts'), d),
+  updateDebt: (id: number, d: DebtInput) => req<DebtDetail>('PUT', inBoard(`/debts/${id}`), d),
+  deleteDebt: (id: number) => req<void>('DELETE', inBoard(`/debts/${id}`)),
   // number: the cuota shown as next, so a repeated click cannot register two.
-  payDebtInstallment: (id: number, number: number) => req<DebtDetail>('POST', `/api/debts/${id}/payments`, { number }),
+  payDebtInstallment: (id: number, number: number) => req<DebtDetail>('POST', inBoard(`/debts/${id}/payments`), { number }),
   addDebtAbono: (id: number, amount: number, date: string, strategy: AbonoStrategy) =>
-    req<DebtDetail>('POST', `/api/debts/${id}/abonos`, { amount, date, strategy }),
-  undoDebtEntry: (id: number) => req<DebtDetail>('DELETE', `/api/debts/${id}/entries/last`),
+    req<DebtDetail>('POST', inBoard(`/debts/${id}/abonos`), { amount, date, strategy }),
+  undoDebtEntry: (id: number) => req<DebtDetail>('DELETE', inBoard(`/debts/${id}/entries/last`)),
 
-  getSavingsSettings: () => req<SavingsSettings>('GET', '/api/templates/savings'),
-  saveSavingsSettings: (s: SavingsSettings) => req<SavingsSettings>('PUT', '/api/templates/savings', s),
-  getFundSettings: () => req<FundSettings>('GET', '/api/templates/fund'),
-  saveFundSettings: (f: FundSettings) => req<FundSettings>('PUT', '/api/templates/fund', f),
-  listFixedTemplates: () => req<FixedTemplate[]>('GET', '/api/templates/fixed'),
+  getSavingsSettings: () => req<SavingsSettings>('GET', inBoard('/templates/savings')),
+  saveSavingsSettings: (s: SavingsSettings) => req<SavingsSettings>('PUT', inBoard('/templates/savings'), s),
+  getFundSettings: () => req<FundSettings>('GET', inBoard('/templates/fund')),
+  saveFundSettings: (f: FundSettings) => req<FundSettings>('PUT', inBoard('/templates/fund'), f),
+  listFixedTemplates: () => req<FixedTemplate[]>('GET', inBoard('/templates/fixed')),
   saveFixedTemplate: (t: Omit<FixedTemplate, 'id'> & { id?: number }) =>
-    t.id ? req('PUT', `/api/templates/fixed/${t.id}`, t) : req('POST', '/api/templates/fixed', t),
-  deleteFixedTemplate: (id: number) => req<void>('DELETE', `/api/templates/fixed/${id}`),
+    t.id ? req('PUT', inBoard(`/templates/fixed/${t.id}`), t) : req('POST', inBoard('/templates/fixed'), t),
+  deleteFixedTemplate: (id: number) => req<void>('DELETE', inBoard(`/templates/fixed/${id}`)),
 
-  listIncomeTemplates: () => req<IncomeTemplate[]>('GET', '/api/templates/income'),
+  listIncomeTemplates: () => req<IncomeTemplate[]>('GET', inBoard('/templates/income')),
   saveIncomeTemplate: (t: Omit<IncomeTemplate, 'id'> & { id?: number }) =>
-    t.id ? req('PUT', `/api/templates/income/${t.id}`, t) : req('POST', '/api/templates/income', t),
-  deleteIncomeTemplate: (id: number) => req<void>('DELETE', `/api/templates/income/${id}`),
+    t.id ? req('PUT', inBoard(`/templates/income/${t.id}`), t) : req('POST', inBoard('/templates/income'), t),
+  deleteIncomeTemplate: (id: number) => req<void>('DELETE', inBoard(`/templates/income/${id}`)),
 }

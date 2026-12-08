@@ -33,7 +33,7 @@ func TestGuard(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			r := httptest.NewRequest(tc.method, "/api/months", strings.NewReader(body))
+			r := httptest.NewRequest(tc.method, "/api/boards/1/months", strings.NewReader(body))
 			r.Host = tc.host
 			if tc.origin != "" {
 				r.Header.Set("Origin", tc.origin)
@@ -63,7 +63,7 @@ func TestEveryAnswerIsMarkedUncacheable(t *testing.T) {
 		"unknown route":      {"GET", "127.0.0.1:8080", ""},
 		"refused media type": {"POST", "127.0.0.1:8080", ""},
 	} {
-		path := "/api/months"
+		path := "/api/boards/1/months"
 		if name == "unknown route" {
 			path = "/api/nope"
 		}

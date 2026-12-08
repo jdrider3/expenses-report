@@ -11,7 +11,9 @@ import { CloseMonthDialog } from '../components/CloseMonthDialog'
 import { CloseReportView } from '../components/CloseReportView'
 import { Section } from '../ui/Section'
 import { btn } from '../ui/styles'
+import { useBoardPath } from '../ui/useBoardPath'
 import { useBusy } from '../ui/useBusy'
+import { useCrumb } from '../ui/crumb'
 
 export default function MonthPage() {
   const id = Number(useParams().id)
@@ -20,6 +22,9 @@ export default function MonthPage() {
   const [closing, setClosing] = useState(false)
   const [actionError, setActionError] = useState('')
   const [busy, run] = useBusy()
+  const boardPath = useBoardPath()
+
+  useCrumb(d ? monthLabel(d.month.year, d.month.month) : '')
 
   const load = useCallback(
     () => api.getMonth(id).then(setD).catch((e) => setError(e.message)),
@@ -31,7 +36,7 @@ export default function MonthPage() {
     return (
       <main className="mx-auto max-w-3xl p-4 sm:p-6">
         <p role="alert" className="rounded-2xl bg-neg/10 px-4 py-3 text-neg">Error: {error}</p>
-        <Link to="/" className="mt-3 inline-block text-primary hover:underline">Volver</Link>
+        <Link to={boardPath('/')} className="mt-3 inline-block text-primary hover:underline">Volver</Link>
       </main>
     )
   }
@@ -51,8 +56,7 @@ export default function MonthPage() {
 
   return (
     <main className="mx-auto max-w-[1400px] p-4 sm:p-6">
-      <Link to="/" className="text-primary hover:underline">← Meses</Link>
-      <div className="mt-1 mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-medium">{monthLabel(d.month.year, d.month.month)}</h1>
         {!closed && <button type="button" className={btn.filled} onClick={() => setClosing(true)}>Cerrar mes</button>}
       </div>
@@ -71,7 +75,7 @@ export default function MonthPage() {
       )}
       {/* A closed month is read-only: the fieldset disables every control inside (the API refuses edits too). */}
       <fieldset disabled={closed} className="m-0 min-w-0 border-0 p-0">
-      <div className="grid gap-4 xl:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
         <FixedExpensesTable
           className="xl:col-span-7"
           monthId={id}

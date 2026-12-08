@@ -33,11 +33,11 @@ func TestCreateUserGivesARegularUserTheirOwnExamplePlantillas(t *testing.T) {
 	if u.ID == 0 || u.Username != "Ana" || u.Email != "ana@example.com" || u.Role != RoleUser || !u.Active || !u.MustChangePassword || !u.HasPassword {
 		t.Fatalf("user = %+v", u)
 	}
-	if fts, _ := s.As(u.ID).ListFixedTemplates(); len(fts) == 0 {
+	if fts, _ := dataOf(s, u.ID).ListFixedTemplates(); len(fts) == 0 {
 		t.Fatal("a new user starts with the example plantillas")
 	}
 	admin := mustCreate(t, s, NewUser{Username: "root", Role: RoleAdmin, PasswordHash: "h"})
-	if fts, _ := s.As(admin.ID).ListFixedTemplates(); len(fts) != 0 {
+	if fts, _ := dataOf(s, admin.ID).ListFixedTemplates(); len(fts) != 0 {
 		t.Fatal("the admin has no financial data")
 	}
 }
@@ -181,10 +181,10 @@ func TestDeleteUserRemovesTheirAccountSessionsAndData(t *testing.T) {
 	ana := mustCreate(t, s, NewUser{Username: "ana", Email: "ana@example.com", Role: RoleUser, PasswordHash: "h"})
 	bea := mustCreate(t, s, NewUser{Username: "bea", Email: "bea@example.com", Role: RoleUser, PasswordHash: "h"})
 	for _, u := range []*User{ana, bea} {
-		if _, err := s.As(u.ID).CreateMonth(2026, 1, false, FundSettings{}); err != nil {
+		if _, err := dataOf(s, u.ID).CreateMonth(2026, 1, false, FundSettings{}); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.As(u.ID).SaveFundSettings(ctx, FundSettings{Frequency: Mensual, Aporte1: 1}); err != nil {
+		if err := dataOf(s, u.ID).SaveFundSettings(ctx, FundSettings{Frequency: Mensual, Aporte1: 1}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -202,7 +202,7 @@ func TestDeleteUserRemovesTheirAccountSessionsAndData(t *testing.T) {
 	}
 	for _, table := range []string{"months", "fixed_templates", "income_templates", "fund_settings"} {
 		var n int
-		if err := s.DB.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE user_id = ?`, ana.ID).Scan(&n); err != nil {
+		if err := s.DB.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE `+ownedBy(table), ana.ID).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		if n != 0 {
@@ -213,7 +213,7 @@ func TestDeleteUserRemovesTheirAccountSessionsAndData(t *testing.T) {
 	if err := s.DB.QueryRow(`SELECT COUNT(*) FROM fixed_expenses WHERE month_id NOT IN (SELECT id FROM months)`).Scan(&orphans); err != nil || orphans != 0 {
 		t.Errorf("entries of the deleted months remain: %d, %v", orphans, err)
 	}
-	if ms, _ := s.As(bea.ID).ListMonths(); len(ms) != 1 {
+	if ms, _ := dataOf(s, bea.ID).ListMonths(); len(ms) != 1 {
 		t.Fatalf("bea lost her data: %+v", ms)
 	}
 	if err := s.DeleteUser(ctx, 999); !errors.Is(err, ErrNotFound) {

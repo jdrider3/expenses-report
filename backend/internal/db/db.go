@@ -34,5 +34,9 @@ func Open(path string) (*sql.DB, error) {
 		d.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	if err := migrateBoards(d); err != nil {
+		d.Close()
+		return nil, fmt.Errorf("migrate boards: %w", err)
+	}
 	return d, nil
 }

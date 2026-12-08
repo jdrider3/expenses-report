@@ -14,6 +14,7 @@ beforeEach(() => {
   fetchMock.mockReset()
   fetchMock.mockResolvedValue(reply({}))
   vi.stubGlobal('fetch', fetchMock)
+  window.history.replaceState(null, '', '/tableros/1')
 })
 afterEach(() => vi.unstubAllGlobals())
 
@@ -23,13 +24,13 @@ describe('request handling', () => {
   it('sends GET requests without a body or content type', async () => {
     fetchMock.mockResolvedValue(reply([{ id: 1, year: 2026, month: 1 }]))
     expect(await api.listMonths()).toEqual([{ id: 1, year: 2026, month: 1 }])
-    expect(lastCall()).toEqual(['/api/months', { method: 'GET', headers: undefined, body: undefined }])
+    expect(lastCall()).toEqual(['/api/boards/1/months', { method: 'GET', headers: undefined, body: undefined }])
   })
 
   it('sends JSON bodies with a content type', async () => {
     await api.createMonth(2026, 3, true, { frequency: 'Quincenal', aporte1: 1_650_000, aporte2: 1_500_000 }, 500_000)
     const [url, init] = lastCall()
-    expect(url).toBe('/api/months')
+    expect(url).toBe('/api/boards/1/months')
     expect(init.method).toBe('POST')
     expect(init.headers).toEqual({ 'Content-Type': 'application/json' })
     expect(JSON.parse(init.body as string)).toEqual({
@@ -42,7 +43,7 @@ describe('request handling', () => {
     fetchMock.mockResolvedValue({ ok: true, status: 204, statusText: 'No Content', json })
     expect(await api.deleteMonth(4)).toBeUndefined()
     expect(json).not.toHaveBeenCalled()
-    expect(lastCall()).toEqual(['/api/months/4', { method: 'DELETE', headers: undefined, body: undefined }])
+    expect(lastCall()).toEqual(['/api/boards/1/months/4', { method: 'DELETE', headers: undefined, body: undefined }])
   })
 
   it('throws the message sent by the server', async () => {
@@ -68,40 +69,40 @@ describe('endpoints', () => {
   it('closes a month with a destination and reopens it with a JSON body', async () => {
     await api.closeMonth(4, 'Ahorro')
     let [url, init] = lastCall()
-    expect([url, init.method, JSON.parse(init.body as string)]).toEqual(['/api/months/4/close', 'POST', { destination: 'Ahorro' }])
+    expect([url, init.method, JSON.parse(init.body as string)]).toEqual(['/api/boards/1/months/4/close', 'POST', { destination: 'Ahorro' }])
     await api.reopenMonth(4)
     ;[url, init] = lastCall()
-    expect([url, init.method, init.headers, init.body]).toEqual(['/api/months/4/reopen', 'POST', { 'Content-Type': 'application/json' }, '{}'])
+    expect([url, init.method, init.headers, init.body]).toEqual(['/api/boards/1/months/4/reopen', 'POST', { 'Content-Type': 'application/json' }, '{}'])
   })
 
   it('reads and saves the savings plantilla', async () => {
     await api.getSavingsSettings()
-    expect([lastCall()[0], lastCall()[1].method]).toEqual(['/api/templates/savings', 'GET'])
+    expect([lastCall()[0], lastCall()[1].method]).toEqual(['/api/boards/1/templates/savings', 'GET'])
     await api.saveSavingsSettings({ defaultBase: 500_000, goal: 5_000_000 })
     const [url, init] = lastCall()
     expect([url, init.method, JSON.parse(init.body as string)]).toEqual([
-      '/api/templates/savings', 'PUT', { defaultBase: 500_000, goal: 5_000_000 },
+      '/api/boards/1/templates/savings', 'PUT', { defaultBase: 500_000, goal: 5_000_000 },
     ])
   })
 
   it('reads and saves the fund plantilla', async () => {
     await api.getFundSettings()
-    expect([lastCall()[0], lastCall()[1].method]).toEqual(['/api/templates/fund', 'GET'])
+    expect([lastCall()[0], lastCall()[1].method]).toEqual(['/api/boards/1/templates/fund', 'GET'])
     await api.saveFundSettings({ frequency: 'Mensual', aporte1: 3_000_000, aporte2: 0 })
     const [url, init] = lastCall()
     expect([url, init.method, JSON.parse(init.body as string)]).toEqual([
-      '/api/templates/fund', 'PUT', { frequency: 'Mensual', aporte1: 3_000_000, aporte2: 0 },
+      '/api/boards/1/templates/fund', 'PUT', { frequency: 'Mensual', aporte1: 3_000_000, aporte2: 0 },
     ])
   })
 
   it('reads a single month', async () => {
     await api.getMonth(7)
-    expect(lastCall()[0]).toBe('/api/months/7')
+    expect(lastCall()[0]).toBe('/api/boards/1/months/7')
   })
 
   it.each([
-    ['listFixedTemplates', () => api.listFixedTemplates(), '/api/templates/fixed'],
-    ['listIncomeTemplates', () => api.listIncomeTemplates(), '/api/templates/income'],
+    ['listFixedTemplates', () => api.listFixedTemplates(), '/api/boards/1/templates/fixed'],
+    ['listIncomeTemplates', () => api.listIncomeTemplates(), '/api/boards/1/templates/income'],
   ])('%s calls GET %s', async (_name, call, url) => {
     await call()
     expect(lastCall()[0]).toBe(url)
@@ -109,11 +110,11 @@ describe('endpoints', () => {
   })
 
   it.each([
-    ['deleteFixed', () => api.deleteFixed(5), '/api/fixed-expenses/5'],
-    ['deleteIncome', () => api.deleteIncome(5), '/api/incomes/5'],
-    ['deleteVariable', () => api.deleteVariable(5), '/api/variable-expenses/5'],
-    ['deleteFixedTemplate', () => api.deleteFixedTemplate(5), '/api/templates/fixed/5'],
-    ['deleteIncomeTemplate', () => api.deleteIncomeTemplate(5), '/api/templates/income/5'],
+    ['deleteFixed', () => api.deleteFixed(5), '/api/boards/1/fixed-expenses/5'],
+    ['deleteIncome', () => api.deleteIncome(5), '/api/boards/1/incomes/5'],
+    ['deleteVariable', () => api.deleteVariable(5), '/api/boards/1/variable-expenses/5'],
+    ['deleteFixedTemplate', () => api.deleteFixedTemplate(5), '/api/boards/1/templates/fixed/5'],
+    ['deleteIncomeTemplate', () => api.deleteIncomeTemplate(5), '/api/boards/1/templates/income/5'],
   ])('%s calls DELETE %s', async (_name, call, url) => {
     fetchMock.mockResolvedValue({ ok: true, status: 204, statusText: 'No Content', json: vi.fn() })
     await call()
@@ -130,11 +131,11 @@ describe('save helpers choose create or update by id', () => {
   const incomeTpl = { source: 's', defaultAmount: 1, active: true }
 
   it.each([
-    ['saveFixed', (id?: number) => api.saveFixed({ ...fixed, id }), '/api/fixed-expenses'],
-    ['saveIncome', (id?: number) => api.saveIncome({ ...income, id }), '/api/incomes'],
-    ['saveVariable', (id?: number) => api.saveVariable({ ...variable, id }), '/api/variable-expenses'],
-    ['saveFixedTemplate', (id?: number) => api.saveFixedTemplate({ ...fixedTpl, id }), '/api/templates/fixed'],
-    ['saveIncomeTemplate', (id?: number) => api.saveIncomeTemplate({ ...incomeTpl, id }), '/api/templates/income'],
+    ['saveFixed', (id?: number) => api.saveFixed({ ...fixed, id }), '/api/boards/1/fixed-expenses'],
+    ['saveIncome', (id?: number) => api.saveIncome({ ...income, id }), '/api/boards/1/incomes'],
+    ['saveVariable', (id?: number) => api.saveVariable({ ...variable, id }), '/api/boards/1/variable-expenses'],
+    ['saveFixedTemplate', (id?: number) => api.saveFixedTemplate({ ...fixedTpl, id }), '/api/boards/1/templates/fixed'],
+    ['saveIncomeTemplate', (id?: number) => api.saveIncomeTemplate({ ...incomeTpl, id }), '/api/boards/1/templates/income'],
   ])('%s: POST to create, PUT to update', async (_name, save, base) => {
     await save()
     expect(lastCall()[0]).toBe(base)
@@ -278,5 +279,26 @@ describe('account management', () => {
     expect(lastCall()[0]).toBe('/api/admin/audit?limit=25')
     await api.listAudit({ limit: 25, before: 90 })
     expect(lastCall()[0]).toBe('/api/admin/audit?limit=25&before=90')
+  })
+})
+
+describe('boards', () => {
+  it('lists, creates, renames and deletes them', async () => {
+    const calls = [
+      [() => api.listBoards(), 'GET', '/api/boards'],
+      [() => api.createBoard('Casa', 'home'), 'POST', '/api/boards'],
+      [() => api.updateBoard(2, 'Hogar', 'home'), 'PUT', '/api/boards/2'],
+      [() => api.deleteBoard(2), 'DELETE', '/api/boards/2'],
+    ] as const
+    for (const [call, method, url] of calls) {
+      await call()
+      expect([lastCall()[1].method, lastCall()[0]]).toEqual([method, url])
+    }
+  })
+
+  it('asks for the data of the board in the address', async () => {
+    window.history.replaceState(null, '', '/tableros/7/deudas')
+    await api.listDebts()
+    expect(lastCall()[0]).toBe('/api/boards/7/debts')
   })
 })

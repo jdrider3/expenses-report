@@ -30,7 +30,7 @@ func newPair(t *testing.T) (alice, bob *Scope) {
 	}
 	t.Cleanup(func() { d.Close() })
 	s := New(d)
-	return s.As(newUser(t, s, "alice")), s.As(newUser(t, s, "bob"))
+	return dataOf(s, newUser(t, s, "alice")), dataOf(s, newUser(t, s, "bob"))
 }
 
 // Everything below checks that Bob can neither see nor change what belongs to Alice.
@@ -236,4 +236,25 @@ func TestDebtsArePrivate(t *testing.T) {
 	if d := getDebt(t, alice, id); d.Debt.Balance != 900 || len(d.History) != 1 {
 		t.Fatalf("alice's debt changed: %+v", d)
 	}
+}
+
+// dataOf is the data of the user's first board.
+func dataOf(s *Store, userID int64) *Scope {
+	boards, err := s.As(userID).ListBoards(context.Background())
+	if err != nil {
+		panic(err)
+	}
+	sc, err := s.As(userID).Board(context.Background(), boards[0].ID)
+	if err != nil {
+		panic(err)
+	}
+	return sc
+}
+
+// ownedBy filters a table of financial data by the user that owns its board.
+func ownedBy(table string) string {
+	if table == "sessions" || table == "boards" {
+		return "user_id = ?"
+	}
+	return "board_id IN (SELECT id FROM boards WHERE user_id = ?)"
 }

@@ -7,21 +7,14 @@ const link = ({ isActive }: { isActive: boolean }) =>
     isActive ? 'border-primary text-primary' : 'border-transparent text-primary/70 hover:text-primary'
   }`
 
+// The admin's header. A regular user's frame is AppShell.
 export default function AppBar() {
   const { user, logout } = useAuth()
   return (
     <header className="flex h-14 items-stretch gap-6 bg-primary-container px-4 text-primary sm:px-6">
       <span className="flex items-center"><Logo /></span>
       <nav className="flex gap-5">
-        {user?.role === 'admin' ? (
-          <NavLink to="/usuarios" className={link}>Usuarios</NavLink>
-        ) : (
-          <>
-            <NavLink to="/" end className={link}>Meses</NavLink>
-            <NavLink to="/plantillas" className={link}>Gastos e ingresos recurrentes</NavLink>
-            <NavLink to="/deudas" className={link}>Deudas</NavLink>
-          </>
-        )}
+        <NavLink to="/usuarios" className={link}>Usuarios</NavLink>
       </nav>
       <div className="ml-auto flex items-center gap-3">
         {user && <span className="hidden sm:inline">{user.username}</span>}

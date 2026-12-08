@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth'
 import AppBar from './components/AppBar'
+import BoardLayout from './components/BoardLayout'
 import ChangePasswordPage from './pages/ChangePasswordPage'
 import DebtPage from './pages/DebtPage'
 import DebtsPage from './pages/DebtsPage'
@@ -24,12 +25,16 @@ function Screens() {
   }
   return (
     <Routes>
-      <Route path="/" element={<MonthsPage />} />
-      <Route path="/meses/:id" element={<MonthPage />} />
-      <Route path="/plantillas" element={<TemplatesPage />} />
-      <Route path="/deudas" element={<DebtsPage />} />
-      <Route path="/deudas/:id" element={<DebtPage />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="/tableros/:boardId" element={<BoardLayout />}>
+        <Route index element={<MonthsPage />} />
+        <Route path="meses/:id" element={<MonthPage />} />
+        <Route path="plantillas" element={<TemplatesPage />} />
+        <Route path="deudas" element={<DebtsPage />} />
+        <Route path="deudas/:id" element={<DebtPage />} />
+        <Route path="*" element={<Navigate to=".." relative="path" replace />} />
+      </Route>
+      {/* Any other address (the start page, a bookmark from before boards) is opened in the board last used. */}
+      <Route path="*" element={<BoardLayout />} />
     </Routes>
   )
 }
@@ -49,7 +54,8 @@ function Shell() {
   if (user.mustChangePassword) return <ChangePasswordPage />
   return (
     <>
-      <AppBar />
+      {/* A regular user's header is the boards', drawn by BoardLayout as part of AppShell. */}
+      {user.role === 'admin' && <AppBar />}
       <Screens />
     </>
   )

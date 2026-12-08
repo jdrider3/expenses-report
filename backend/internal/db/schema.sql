@@ -1,6 +1,6 @@
 PRAGMA foreign_keys = ON;
 
--- Accounts. The admin only manages accounts; every financial row below belongs to a user.
+-- Accounts. The admin only manages accounts; every financial row below belongs to a board of a user.
 -- email is NULL for password-only accounts (the admin). password_hash '' means no password (Google only).
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -36,20 +36,30 @@ CREATE TABLE IF NOT EXISTS audit_log (
   ip TEXT NOT NULL DEFAULT ''
 );
 
-CREATE TABLE IF NOT EXISTS months (
+-- A board is a separate set of finances (for example "Casa" or "Personal"): months, plantillas and debts belong to
+-- one board, and the board belongs to a user.
+CREATE TABLE IF NOT EXISTS boards (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  icon TEXT NOT NULL DEFAULT 'personal', -- one of store.BoardIcons
+  UNIQUE (user_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS months (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  board_id INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
   year INTEGER NOT NULL,
   month INTEGER NOT NULL CHECK (month BETWEEN 1 AND 12),
   savings_base INTEGER NOT NULL DEFAULT 0,
   closed_at TEXT,
   close_destination TEXT,
   close_snapshot TEXT,
-  UNIQUE (user_id, year, month)
+  UNIQUE (board_id, year, month)
 );
 CREATE TABLE IF NOT EXISTS fixed_templates (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  board_id INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
   category TEXT NOT NULL,
   concept TEXT NOT NULL,
   due_day INTEGER NOT NULL CHECK (due_day BETWEEN 1 AND 31),
@@ -59,7 +69,7 @@ CREATE TABLE IF NOT EXISTS fixed_templates (
 );
 CREATE TABLE IF NOT EXISTS income_templates (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  board_id INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
   source TEXT NOT NULL,
   default_amount INTEGER NOT NULL DEFAULT 0,
   active INTEGER NOT NULL DEFAULT 1,
@@ -100,18 +110,18 @@ CREATE TABLE IF NOT EXISTS variable_expenses (
   amount INTEGER NOT NULL DEFAULT 0
 );
 
--- Each user's default budget for Otros gastos, copied into each new month (one row per user, created on first save).
+-- Each board's default budget for Otros gastos, copied into each new month (one row per board, created on first save).
 -- Quincenal: two contributions (aporte1, aporte2). Mensual: one contribution (aporte1).
 CREATE TABLE IF NOT EXISTS fund_settings (
-  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  board_id INTEGER PRIMARY KEY REFERENCES boards(id) ON DELETE CASCADE,
   frequency TEXT NOT NULL DEFAULT 'Quincenal' CHECK (frequency IN ('Quincenal','Mensual')),
   aporte1 INTEGER NOT NULL DEFAULT 0,
   aporte2 INTEGER NOT NULL DEFAULT 0
 );
 
--- Each user's Ahorro defaults: base amount for each new month and the savings goal (one row per user, created on first save).
+-- Each board's Ahorro defaults: base amount for each new month and the savings goal (one row per board, created on first save).
 CREATE TABLE IF NOT EXISTS savings_settings (
-  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  board_id INTEGER PRIMARY KEY REFERENCES boards(id) ON DELETE CASCADE,
   default_base INTEGER NOT NULL DEFAULT 0,
   goal INTEGER NOT NULL DEFAULT 0
 );
@@ -120,7 +130,7 @@ CREATE TABLE IF NOT EXISTS savings_settings (
 -- current state: they move with each registered cuota or abono. rate is a percent (EA or MV); money is integer.
 CREATE TABLE IF NOT EXISTS debts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  board_id INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   entity TEXT NOT NULL DEFAULT '',
   original_amount INTEGER NOT NULL,

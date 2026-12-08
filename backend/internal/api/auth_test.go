@@ -216,9 +216,9 @@ func TestLogoutEndsTheSession(t *testing.T) {
 func TestEverythingExceptLoginNeedsASession(t *testing.T) {
 	f := newAuthFixture(t)
 	for _, tc := range [][2]string{
-		{"GET", "/api/auth/me"}, {"GET", "/api/months"}, {"GET", "/api/months/1"}, {"GET", "/api/templates/fund"},
-		{"GET", "/api/templates/savings"}, {"GET", "/api/templates/fixed"}, {"GET", "/api/admin/users"},
-		{"DELETE", "/api/months/1"}, {"DELETE", "/api/fixed-expenses/1"},
+		{"GET", "/api/auth/me"}, {"GET", "/api/boards/1/months"}, {"GET", "/api/boards/1/months/1"}, {"GET", "/api/boards/1/templates/fund"},
+		{"GET", "/api/boards/1/templates/savings"}, {"GET", "/api/boards/1/templates/fixed"}, {"GET", "/api/admin/users"},
+		{"DELETE", "/api/boards/1/months/1"}, {"DELETE", "/api/boards/1/fixed-expenses/1"},
 	} {
 		if w := f.call(t, tc[0], tc[1], "", ""); w.Code != 401 {
 			t.Errorf("%s %s without a session: %d", tc[0], tc[1], w.Code)
@@ -227,7 +227,7 @@ func TestEverythingExceptLoginNeedsASession(t *testing.T) {
 			t.Errorf("%s %s with a forged token: %d", tc[0], tc[1], w.Code)
 		}
 	}
-	for _, tc := range [][2]string{{"POST", "/api/months"}, {"PUT", "/api/templates/fund"}, {"POST", "/api/incomes"}} {
+	for _, tc := range [][2]string{{"POST", "/api/boards/1/months"}, {"PUT", "/api/boards/1/templates/fund"}, {"POST", "/api/boards/1/incomes"}} {
 		if w := f.call(t, tc[0], tc[1], `{}`, ""); w.Code != 401 {
 			t.Errorf("%s %s without a session: %d", tc[0], tc[1], w.Code)
 		}
@@ -243,14 +243,14 @@ func TestRolesAreKeptApart(t *testing.T) {
 
 	// The admin never touches financial data.
 	for _, tc := range [][2]string{
-		{"GET", "/api/months"}, {"GET", "/api/months/1"}, {"GET", "/api/templates/fixed"}, {"GET", "/api/templates/income"},
-		{"GET", "/api/templates/fund"}, {"GET", "/api/templates/savings"}, {"DELETE", "/api/months/1"}, {"DELETE", "/api/incomes/1"},
+		{"GET", "/api/boards/1/months"}, {"GET", "/api/boards/1/months/1"}, {"GET", "/api/boards/1/templates/fixed"}, {"GET", "/api/boards/1/templates/income"},
+		{"GET", "/api/boards/1/templates/fund"}, {"GET", "/api/boards/1/templates/savings"}, {"DELETE", "/api/boards/1/months/1"}, {"DELETE", "/api/boards/1/incomes/1"},
 	} {
 		if w := f.call(t, tc[0], tc[1], "", admin); w.Code != http.StatusForbidden {
 			t.Errorf("admin %s %s: %d, want 403", tc[0], tc[1], w.Code)
 		}
 	}
-	for _, tc := range [][2]string{{"POST", "/api/months"}, {"PUT", "/api/templates/fund"}, {"POST", "/api/fixed-expenses"}, {"POST", "/api/months/1/close"}} {
+	for _, tc := range [][2]string{{"POST", "/api/boards/1/months"}, {"PUT", "/api/boards/1/templates/fund"}, {"POST", "/api/boards/1/fixed-expenses"}, {"POST", "/api/boards/1/months/1/close"}} {
 		if w := f.call(t, tc[0], tc[1], `{}`, admin); w.Code != http.StatusForbidden {
 			t.Errorf("admin %s %s: %d, want 403", tc[0], tc[1], w.Code)
 		}
@@ -260,8 +260,8 @@ func TestRolesAreKeptApart(t *testing.T) {
 		t.Errorf("user on /api/admin/users: %d, want 403", w.Code)
 	}
 	// Each reaches their own.
-	if w := f.call(t, "GET", "/api/months", "", ana); w.Code != 200 {
-		t.Errorf("user on /api/months: %d", w.Code)
+	if w := f.call(t, "GET", "/api/boards/1/months", "", ana); w.Code != 200 {
+		t.Errorf("user on /api/boards/1/months: %d", w.Code)
 	}
 	w := f.call(t, "GET", "/api/admin/users", "", admin)
 	if w.Code != 200 || strings.Contains(w.Body.String(), "argon2") {
@@ -279,7 +279,7 @@ func TestADeactivatedAccountLosesItsSessionAtOnce(t *testing.T) {
 	if err := f.s.UpdateUser(t.Context(), 2, store.UserUpdate{Active: &no}); err != nil {
 		t.Fatal(err)
 	}
-	if w := f.call(t, "GET", "/api/months", "", tok); w.Code != 401 {
+	if w := f.call(t, "GET", "/api/boards/1/months", "", tok); w.Code != 401 {
 		t.Fatalf("deactivated user: %d", w.Code)
 	}
 }
@@ -291,7 +291,7 @@ func TestAnAdminSetPasswordMustBeChangedBeforeAnythingElse(t *testing.T) {
 	}
 	tok := f.login(t, "ana", "temporary-pass-1")
 
-	w := f.call(t, "GET", "/api/months", "", tok)
+	w := f.call(t, "GET", "/api/boards/1/months", "", tok)
 	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), `"code":"must_change_password"`) {
 		t.Fatalf("data before changing the password: %d %s", w.Code, w.Body)
 	}
@@ -324,7 +324,7 @@ func TestAnAdminSetPasswordMustBeChangedBeforeAnythingElse(t *testing.T) {
 	if w := f.call(t, "GET", "/api/auth/me", "", tok); w.Code != 401 {
 		t.Fatalf("the old session must end: %d", w.Code)
 	}
-	if w := f.call(t, "GET", "/api/months", "", fresh); w.Code != 200 {
+	if w := f.call(t, "GET", "/api/boards/1/months", "", fresh); w.Code != 200 {
 		t.Fatalf("data after changing the password: %d %s", w.Code, w.Body)
 	}
 	f.login(t, "ana", "a-brand-new-password")
@@ -346,7 +346,7 @@ func TestUsersCannotReachEachOthersData(t *testing.T) {
 	f := newAuthFixture(t)
 	ana, bea := f.login(t, "ana", anaPW), f.login(t, "bea", anaPW)
 
-	w := f.call(t, "POST", "/api/months", `{"year":2026,"month":1}`, ana)
+	w := f.call(t, "POST", "/api/boards/1/months", `{"year":2026,"month":1}`, ana)
 	if w.Code != 201 {
 		t.Fatalf("create: %d %s", w.Code, w.Body)
 	}
@@ -355,22 +355,23 @@ func TestUsersCannotReachEachOthersData(t *testing.T) {
 	fid := itoa(int(m.Fixed[0].ID))
 
 	for name, w := range map[string]*httptest.ResponseRecorder{
-		"read":          f.call(t, "GET", "/api/months/"+id, "", bea),
-		"delete":        f.call(t, "DELETE", "/api/months/"+id, "", bea),
-		"close":         f.call(t, "POST", "/api/months/"+id+"/close", `{"destination":"Ahorro"}`, bea),
-		"edit entry":    f.call(t, "PUT", "/api/fixed-expenses/"+fid, `{"monthId":`+id+`,"concept":"x","dueDate":"2026-01-01","amount":1,"status":"Pagado"}`, bea),
-		"delete entry":  f.call(t, "DELETE", "/api/fixed-expenses/"+fid, "", bea),
-		"add to month":  f.call(t, "POST", "/api/variable-expenses", `{"monthId":`+id+`,"date":"2026-01-02","concept":"x","amount":1}`, bea),
-		"edit template": f.call(t, "PUT", "/api/templates/fixed/1", `{"concept":"x","dueDay":1,"active":true}`, bea),
+		"read":          f.call(t, "GET", "/api/boards/2/months/"+id, "", bea),
+		"delete":        f.call(t, "DELETE", "/api/boards/2/months/"+id, "", bea),
+		"close":         f.call(t, "POST", "/api/boards/2/months/"+id+"/close", `{"destination":"Ahorro"}`, bea),
+		"edit entry":    f.call(t, "PUT", "/api/boards/2/fixed-expenses/"+fid, `{"monthId":`+id+`,"concept":"x","dueDate":"2026-01-01","amount":1,"status":"Pagado"}`, bea),
+		"delete entry":  f.call(t, "DELETE", "/api/boards/2/fixed-expenses/"+fid, "", bea),
+		"add to month":  f.call(t, "POST", "/api/boards/2/variable-expenses", `{"monthId":`+id+`,"date":"2026-01-02","concept":"x","amount":1}`, bea),
+		"edit template": f.call(t, "PUT", "/api/boards/2/templates/fixed/1", `{"concept":"x","dueDay":1,"active":true}`, bea),
+		"ana's board":   f.call(t, "GET", "/api/boards/1/months", "", bea),
 	} {
 		if w.Code != http.StatusNotFound {
 			t.Errorf("bea %s ana's data: %d %s, want 404", name, w.Code, w.Body)
 		}
 	}
-	if list := decodeBody[[]store.Month](t, f.call(t, "GET", "/api/months", "", bea)); len(list) != 0 {
+	if list := decodeBody[[]store.Month](t, f.call(t, "GET", "/api/boards/2/months", "", bea)); len(list) != 0 {
 		t.Fatalf("bea sees %+v", list)
 	}
-	if w := f.call(t, "GET", "/api/months/"+id, "", ana); w.Code != 200 {
+	if w := f.call(t, "GET", "/api/boards/1/months/"+id, "", ana); w.Code != 200 {
 		t.Fatalf("ana's month must be untouched: %d", w.Code)
 	}
 }
@@ -486,10 +487,10 @@ func TestAuthEndpointsRejectMalformedBodies(t *testing.T) {
 		}
 	}
 	// Strictness is for the credential endpoints; an ordinary write still ignores extra fields it does not know.
-	if w := f.call(t, "POST", "/api/months", `{"year":2026,"month":1,"somethingNew":true}`, tok); w.Code != 201 {
+	if w := f.call(t, "POST", "/api/boards/1/months", `{"year":2026,"month":1,"somethingNew":true}`, tok); w.Code != 201 {
 		t.Errorf("a data endpoint must keep accepting extra fields: %d %s", w.Code, truncate(w.Body.String()))
 	}
-	if w := f.call(t, "POST", "/api/months", `{"year":2026,"month":2}{}`, tok); w.Code != 400 {
+	if w := f.call(t, "POST", "/api/boards/1/months", `{"year":2026,"month":2}{}`, tok); w.Code != 400 {
 		t.Errorf("trailing data on a data endpoint: %d", w.Code)
 	}
 }

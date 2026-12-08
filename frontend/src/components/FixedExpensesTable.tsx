@@ -24,10 +24,10 @@ function Row({ e, onChange }: { e: FixedExpense; onChange: () => void }) {
     <tr className={t.tr}>
       <td className={t.td}><ConceptCell concept={e.concept} category={e.category} /></td>
       <td className={t.td}>
-        <input aria-label="Fecha" type="date" className={`${cell} w-36`} value={d.dueDate} onChange={(ev) => setD({ ...d, dueDate: ev.target.value })} />
+        <input aria-label="Fecha" type="date" className={`${cell} w-36 max-xl:min-w-36`} value={d.dueDate} onChange={(ev) => setD({ ...d, dueDate: ev.target.value })} />
       </td>
       <td className={t.td}>
-        <MoneyInput aria-label="Monto" className={`${cell} w-32 text-right`} value={d.amount} onChange={(amount) => setD({ ...d, amount })} />
+        <MoneyInput aria-label="Monto" className={`${cell} w-32 max-xl:min-w-32 text-right`} value={d.amount} onChange={(amount) => setD({ ...d, amount })} />
       </td>
       <td className={t.td}>
         <StatusSelect value={e.status} options={STATUSES} onChange={(status) => save({ ...d, status })} />

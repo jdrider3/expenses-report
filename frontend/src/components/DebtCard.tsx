@@ -1,3 +1,4 @@
+import { useBoardPath } from '../ui/useBoardPath'
 import { Link } from 'react-router-dom'
 import type { Debt } from '../api'
 import { DebtBadge } from '../ui/category'
@@ -40,7 +41,9 @@ function Stat({ icon, label, value, note, tone = 'neutral' }:
 
 // One debt in the list: what it is, what is left, and when the next cuota is due. The whole card opens the debt.
 // showEntity is off inside an entity panel, whose header already names it.
+
 export function DebtCard({ debt, showEntity = true }: { debt: Debt; showEntity?: boolean }) {
+  const boardPath = useBoardPath()
   const left = debt.totalCuotas - debt.nextNumber + 1
   const due = dueNote(daysUntil(debt.nextDate))
   return (
@@ -49,7 +52,7 @@ export function DebtCard({ debt, showEntity = true }: { debt: Debt; showEntity?:
         <DebtBadge name={debt.name} />
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-base font-medium">
-            <Link className="text-primary after:absolute after:inset-0 after:rounded-3xl hover:underline" to={`/deudas/${debt.id}`}>
+            <Link className="text-primary after:absolute after:inset-0 after:rounded-3xl hover:underline" to={boardPath(`/deudas/${debt.id}`)}>
               {debt.name}
             </Link>
           </h3>
