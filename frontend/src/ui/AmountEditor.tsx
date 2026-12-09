@@ -33,7 +33,7 @@ export function AmountEditor({ label, value, onSave, warning }: Props) {
       if (await ask(warning, { title: `Cambiar ${label}`, confirmLabel: 'Desbloquear' })) setUnlocked(true)
     }
     return (
-      <span className="flex items-center gap-1">
+      <span className="flex items-center justify-end gap-1">
         {formatCOP(value)}
         <IconButton label={`Desbloquear ${label}`} d={PATHS.lock} tone="primary" onClick={unlock} />
         {dialog}
@@ -41,7 +41,7 @@ export function AmountEditor({ label, value, onSave, warning }: Props) {
     )
   }
   return (
-    <span className="flex items-center gap-2">
+    <span className="flex items-center justify-end gap-2">
       <MoneyInput aria-label={label} className={`${field} w-36 text-right text-sm text-zinc-900`} value={draft} onChange={setDraft} />
       {draft !== value && <button type="button" disabled={busy} className={btn.tonal} onClick={() => run(() => onSave(draft))}>Guardar</button>}
       {value > 0 && <IconButton label={`Bloquear ${label}`} d={PATHS.lockOpen} tone="primary" onClick={() => { setDraft(value); setUnlocked(false) }} />}

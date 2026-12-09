@@ -1,9 +1,8 @@
 import type { Summary } from '../api'
 import { FLOW, type Flow } from '../ui/Section'
-import { AmountEditor } from '../ui/AmountEditor'
 import { formatCOP } from '../util'
 
-const SIGN = { in: '+', out: '−', save: '' } as const
+const SIGN = { in: '+', out: '−' } as const
 
 function Pill({ flow, label, children }: { flow: Flow; label: string; children: React.ReactNode }) {
   return (
@@ -17,9 +16,8 @@ function Pill({ flow, label, children }: { flow: Flow; label: string; children: 
   )
 }
 
-// The month at a glance. Everything comes from the backend Summary; onSavingsChange, only given while the month is open,
-// makes the fixed Ahorro editable here.
-export default function SummaryBox({ s, onSavingsChange }: { s: Summary; onSavingsChange?: (amount: number) => Promise<void> }) {
+// The month at a glance. Everything comes from the backend Summary. The fixed Ahorro is in the savings panel, next to the goal.
+export default function SummaryBox({ s }: { s: Summary }) {
   return (
     <section
       aria-label="Resumen del mes"
@@ -34,10 +32,6 @@ export default function SummaryBox({ s, onSavingsChange }: { s: Summary; onSavin
         <Pill flow="in" label="Ingresos esperados">{SIGN.in} {formatCOP(s.ingresosEsperados)}</Pill>
         <Pill flow="out" label="Gastos fijos">{SIGN.out} {formatCOP(s.gastosFijos)}</Pill>
         <Pill flow="out" label="Otros gastos">{SIGN.out} {formatCOP(s.gastadoFondo)}</Pill>
-        {/* The key starts the draft over when the saved amount changes. */}
-        <Pill flow="save" label="Ahorro fijo">
-          {onSavingsChange ? <AmountEditor key={s.ahorroFijo} label="ahorro fijo" value={s.ahorroFijo} onSave={onSavingsChange} warning="El ahorro fijo se descuenta del saldo de este mes: cambiarlo cambia el saldo y el avance hacia la meta." /> : formatCOP(s.ahorroFijo)}
-        </Pill>
       </div>
     </section>
   )

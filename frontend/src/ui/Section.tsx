@@ -11,8 +11,9 @@ export const FLOW = {
 } as const
 
 // neutralTotal keeps the total in the usual blue when it is not an amount of the flow (like what is still available).
-export function Section({ title, total, flow, neutralTotal, className = '', children }:
-  { title: string; total?: string; flow?: Flow; neutralTotal?: boolean; className?: string; children: ReactNode }) {
+// totalColor paints the total with any CSS colour instead (for values that have their own scale).
+export function Section({ title, total, flow, neutralTotal, totalColor, className = '', children }:
+  { title: string; total?: string; flow?: Flow; neutralTotal?: boolean; totalColor?: string; className?: string; children: ReactNode }) {
   const titleId = useId()
   const tone = flow ? FLOW[flow] : null
   return (
@@ -22,7 +23,14 @@ export function Section({ title, total, flow, neutralTotal, className = '', chil
           {tone && <span aria-hidden="true" className="mr-1.5">{tone.glyph}</span>}
           {title}
         </h2>
-        {total && <span className={tone && !neutralTotal ? t.chip.replace('bg-primary', tone.fill) : t.chip}>{total}</span>}
+        {total && (
+          <span
+            className={tone && !neutralTotal && !totalColor ? t.chip.replace('bg-primary', tone.fill) : t.chip}
+            style={totalColor ? { backgroundColor: totalColor } : undefined}
+          >
+            {total}
+          </span>
+        )}
       </div>
       {children}
     </section>

@@ -13,7 +13,7 @@ describe('AhorroPanel', () => {
     render(<AhorroPanel s={summary({ ahorroFijo: 200_000, saldoMes: 300_000, ahorroPosible: 500_000, metaAhorro: 800_000, porcentajeMeta: 63 })} />)
     expect(panel()).toHaveTextContent('63% de la meta')
     expect(screen.getByRole('progressbar', { name: 'Avance hacia la meta' })).toHaveAttribute('aria-valuenow', '63')
-    expect(screen.getByText('Ahorro fijo (ya apartado)').nextElementSibling).toHaveTextContent(money(200_000))
+    expect(screen.getByText('Ahorro fijo').nextElementSibling).toHaveTextContent(money(200_000))
     expect(screen.getByText('Saldo del mes').nextElementSibling).toHaveTextContent(money(300_000))
     expect(screen.getByText('Ahorro posible').nextElementSibling).toHaveTextContent(money(500_000))
     expect(screen.getByText('Meta').nextElementSibling).toHaveTextContent(money(800_000))
@@ -74,5 +74,50 @@ describe('AhorroPanel', () => {
     expect(screen.queryByLabelText('meta de ahorro')).not.toBeInTheDocument()
     rerender(<ReadOnlyContext.Provider value><AhorroPanel s={summary({ metaAhorro: 0 })} onGoalChange={vi.fn()} /></ReadOnlyContext.Provider>)
     expect(screen.queryByLabelText('meta de ahorro')).not.toBeInTheDocument()
+  })
+
+  it('keeps the fixed Ahorro locked until the padlock is confirmed, then saves a change', async () => {
+    const onSavings = vi.fn().mockResolvedValue(undefined)
+    render(<AhorroPanel s={summary({ ahorroFijo: 500_000 })} onSavingsChange={onSavings} />)
+    expect(screen.queryByLabelText('ahorro fijo')).not.toBeInTheDocument()
+    expect(screen.getByText('Ahorro fijo').nextElementSibling).toHaveTextContent(money(500_000))
+    await userEvent.click(screen.getByRole('button', { name: 'Desbloquear ahorro fijo' }))
+    expect(screen.getByText(/cambiarlo cambia el saldo/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Desbloquear' }))
+    const input = screen.getByLabelText('ahorro fijo')
+    expect(input).toHaveValue(moneyValue(500_000))
+    await userEvent.clear(input)
+    await userEvent.type(input, '750000')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(onSavings).toHaveBeenCalledWith(750_000)
+  })
+
+  it('still lets the fixed Ahorro be changed while there is no goal', async () => {
+    const onSavings = vi.fn().mockResolvedValue(undefined)
+    render(<AhorroPanel s={summary({ metaAhorro: 0, porcentajeMeta: 0, ahorroFijo: 0 })} onSavingsChange={onSavings} />)
+    await userEvent.type(screen.getByLabelText('ahorro fijo'), '200000')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(onSavings).toHaveBeenCalledWith(200_000)
+  })
+
+  it('shows the fixed Ahorro as text when it cannot be changed', () => {
+    render(<AhorroPanel s={summary({ ahorroFijo: 500_000 })} />)
+    expect(screen.getByText('Ahorro fijo').nextElementSibling).toHaveTextContent(money(500_000))
+    expect(screen.queryByRole('button', { name: /Desbloquear/ })).not.toBeInTheDocument()
+  })
+
+  it('colours the percent along a scale: dark green at the goal and above, then yellow, then red', () => {
+    const colour = (porcentajeMeta: number) => {
+      const { unmount } = render(<AhorroPanel s={summary({ porcentajeMeta })} />)
+      const chip = screen.getByText(`${porcentajeMeta}% de la meta`).style.backgroundColor
+      const bar = (screen.getByRole('progressbar').firstElementChild as HTMLElement).style.backgroundColor
+      unmount()
+      expect(bar).toBe(chip)
+      return chip
+    }
+    const [full, over, high, mid, low, red, belowRed] = [100, 150, 85, 60, 40, 30, 10].map(colour)
+    expect(over).toBe(full)
+    expect(belowRed).toBe(red)
+    expect(new Set([full, high, mid, low, red]).size).toBe(5)
   })
 })

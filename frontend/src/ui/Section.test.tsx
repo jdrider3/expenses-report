@@ -3,6 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { Section, TableWrap, Th } from './Section'
 
 describe('Section', () => {
+  it('paints the total with the colour it is given', () => {
+    render(<Section title="Meta" total="80%" flow="save" totalColor="rgb(1, 2, 3)"><p>contenido</p></Section>)
+    expect(screen.getByText('80%')).toHaveStyle({ backgroundColor: 'rgb(1, 2, 3)' })
+    expect(screen.getByText('80%')).not.toHaveClass('bg-save')
+  })
+
   it('keeps the total blue when it is not an amount of the flow', () => {
     render(<Section title="Gastos" total="Disponible $ 5" flow="out" neutralTotal><p>contenido</p></Section>)
     expect(screen.getByText('Disponible $ 5')).toHaveClass('bg-primary')

@@ -36,12 +36,13 @@ describe('MonthPage', () => {
     expect(api.getMonth).toHaveBeenCalledWith(1)
   })
 
-  it('shows the fixed Ahorro in the banner and the progress toward the goal', async () => {
+  it('shows the fixed Ahorro and the progress toward the goal in the savings panel', async () => {
     vi.mocked(api.getMonth).mockResolvedValue(monthDetail({ summary: summary({ ahorroFijo: 800_000, metaAhorro: 6_000_000, porcentajeMeta: 40 }) }))
     setup()
-    const banner = await screen.findByRole('region', { name: 'Resumen del mes' })
-    expect(banner).toHaveTextContent(money(800_000))
-    expect(within(banner).getByRole('button', { name: 'Desbloquear ahorro fijo' })).toBeInTheDocument()
+    const panel = await screen.findByRole('region', { name: 'Meta de ahorro' })
+    expect(within(panel).getByText('Ahorro fijo').nextElementSibling).toHaveTextContent(money(800_000))
+    expect(within(panel).getByRole('button', { name: 'Desbloquear ahorro fijo' })).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Resumen del mes' })).queryByText('Ahorro fijo')).not.toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Meta de ahorro' })).toHaveTextContent('40% de la meta')
   })
 

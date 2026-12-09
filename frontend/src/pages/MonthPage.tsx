@@ -79,8 +79,12 @@ export default function MonthPage() {
         </div>
       )}
       {actionError && <p role="alert" className="mb-4 rounded-2xl bg-neg/10 px-4 py-3 text-neg">Error: {actionError}</p>}
-      <SummaryBox s={d.summary} onSavingsChange={closed ? undefined : (savingsBase) => saveSavings({ savingsBase })} />
-      <div className="mb-4"><AhorroPanel s={d.summary} onGoalChange={closed ? undefined : (savingsGoal) => saveSavings({ savingsGoal })} /></div>
+      <SummaryBox s={d.summary} />
+      <div className="mb-4"><AhorroPanel
+          s={d.summary}
+          onSavingsChange={closed ? undefined : (savingsBase) => saveSavings({ savingsBase })}
+          onGoalChange={closed ? undefined : (savingsGoal) => saveSavings({ savingsGoal })}
+        /></div>
       {d.report && (
         <div className="mb-4">
           <Section title="Reporte de cierre"><CloseReportView report={d.report} /></Section>
