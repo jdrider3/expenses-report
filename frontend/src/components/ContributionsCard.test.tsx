@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { contribution, summary } from '../test/fixtures'
-import { money as formatCOP } from '../test/format'
+import { money as formatCOP, signed } from '../test/format'
 import ContributionsCard from './ContributionsCard'
 
 const contributions = [contribution(), contribution({ id: 2, quincena: 2, amount: 1_500_000 })]
@@ -28,13 +28,13 @@ describe('ContributionsCard', () => {
   it.each([
     [400, 40, 'bg-warn', 'text-warn'],
     [50, 5, 'bg-neg', 'text-neg'],
-    [-200, 0, 'bg-neg', 'text-neg'],
+    [-200, 0, 'bg-neg', 'font-semibold'],
   ])('colors the bar by remaining budget: %i available', (disponible, percent, bar, text) => {
     render(<ContributionsCard contributions={contributions} summary={summary({ presupuestoFondo: 1000, disponibleFondo: disponible })} />)
     const progress = screen.getByRole('progressbar')
     expect(progress).toHaveAttribute('aria-valuenow', String(percent))
     expect(progress.firstElementChild).toHaveClass(bar)
-    expect(screen.getByText(formatCOP(disponible))).toHaveClass(text)
+    expect(screen.getByText(signed(disponible))).toHaveClass(text)
   })
 
   it('shows an empty bar and no color when there is no budget', () => {

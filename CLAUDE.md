@@ -45,7 +45,7 @@ Add dialogs: the "Agregar gasto/ingreso" buttons open `ui/EntryDialog` (native `
 
 Categories: a category is free text in storage. `ui/category.tsx` derives its icon and color from the name (keyword rules, accent and case insensitive; unknown names get a generic tag icon and a stable color), so nothing is stored. To support a new category, add a rule there with literal Tailwind class names. Category lives inside the Concepto cell of Gastos fijos (not its own column) to keep that table from scrolling horizontally.
 
-Money: the app targets Colombia. Read-only amounts use `formatCOP` (`$ 3.573.400`, dot thousands, no decimals) and editable amounts use `MoneyInput`, which shows that format when idle and plain digits while focused. Don't use `type="number"` for pesos. In tests, use `test/format.ts` (`money` for text queries, `moneyValue` for input values) because the formatted text contains a non-breaking space.
+Money: the app targets Colombia. Read-only amounts use `formatCOP` (`$ 3.573.400`, dot thousands, no decimals) and editable amounts use `MoneyInput`, which shows that format when idle and plain digits while focused. Don't use `type="number"` for pesos. A shortfall in Otros gastos (what is available once the budget is overspent) shows with `formatSigned` ("− $ 300.000") instead of a colour, and adding an expense that leaves the budget overspent shows `OverspendNotice` (the money now comes out of the savings). In tests, use `test/format.ts` (`money` for text queries, `moneyValue` for input values) because the formatted text contains a non-breaking space.
 
 ## Testing policy
 

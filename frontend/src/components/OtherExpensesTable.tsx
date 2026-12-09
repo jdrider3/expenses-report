@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { api, type Summary, type VariableExpense } from '../api'
-import { formatCOP, fundLevel, monthElapsed, spendPace, today, withRunningBalance } from '../util'
+import { formatCOP, formatSigned, fundLevel, monthElapsed, spendPace, today, withRunningBalance } from '../util'
 import { LEVEL_LABEL, LEVEL_TEXT } from '../ui/fundLevel'
 import { CategoryTag } from '../ui/category'
+import { OverspendNotice } from './OverspendNotice'
 import { EntryDialog, type EntryValues } from '../ui/EntryDialog'
 import { PATHS, IconButton } from '../ui/icons'
 import { useReadOnly } from '../ui/readOnly'
@@ -17,7 +18,7 @@ function ExpenseRow({ v, available, budget, onChange }: { v: VariableExpense; av
       <td className={t.td}>{v.concept}</td>
       <td className={t.td}><CategoryTag category={v.category} /></td>
       <td className={`${t.td} text-right`}>{formatCOP(v.amount)}</td>
-      <td className={`${t.td} text-right ${LEVEL_TEXT[fundLevel(available, budget)]}`}>{formatCOP(available)}</td>
+      <td className={`${t.td} text-right ${LEVEL_TEXT[fundLevel(available, budget)]}`}>{formatSigned(available)}</td>
       <td className={`${t.td} text-right`}>
         {!readOnly && <IconButton label="Eliminar" d={PATHS.trash} tone="danger" onClick={async () => { await api.deleteVariable(v.id); onChange() }} />}
       </td>
@@ -28,6 +29,8 @@ function ExpenseRow({ v, available, budget, onChange }: { v: VariableExpense; av
 export default function OtherExpensesTable({ monthId, year, month, rows, summary, className, onChange }:
   { monthId: number; year: number; month: number; rows: VariableExpense[]; summary: Summary; className?: string; onChange: () => void }) {
   const [adding, setAdding] = useState(false)
+  // Set once an expense is added: from then on the notice shows for as long as the budget is overspent.
+  const [added, setAdded] = useState(false)
   const readOnly = useReadOnly()
   const level = fundLevel(summary.disponibleFondo, summary.presupuestoFondo)
   const pace = spendPace(summary.gastadoFondo, summary.presupuestoFondo, monthElapsed(year, month))
@@ -35,11 +38,13 @@ export default function OtherExpensesTable({ monthId, year, month, rows, summary
 
   const add = async (v: EntryValues) => {
     await api.saveVariable({ monthId, date: v.date, concept: v.name, category: v.category, amount: v.amount })
+    setAdded(true)
     onChange()
   }
 
   return (
-    <Section title="Otros gastos" flow="out" neutralTotal total={`Disponible ${formatCOP(summary.disponibleFondo)}${level === 'over' ? ' · Excedido' : ''}`} className={className}>
+    <Section title="Otros gastos" flow="out" neutralTotal total={`Disponible ${formatSigned(summary.disponibleFondo)}${level === 'over' ? ' · Excedido' : ''}`} className={className}>
+      {added && summary.disponibleFondo < 0 && <OverspendNotice s={summary} onDismiss={() => setAdded(false)} />}
       {(LEVEL_LABEL[level] || pace?.ahead) && (
         <ul className="px-4 pb-1 text-xs">
           {LEVEL_LABEL[level] && <li className={`font-medium ${LEVEL_TEXT[level]}`}>{LEVEL_LABEL[level]}</li>}
@@ -70,7 +75,7 @@ export default function OtherExpensesTable({ monthId, year, month, rows, summary
             </tr>
             <tr className={t.foot}>
               <td className={t.td} colSpan={3}>Disponible</td>
-              <td className={`${t.td} text-right ${LEVEL_TEXT[level]}`}>{formatCOP(summary.disponibleFondo)}</td>
+              <td className={`${t.td} text-right ${LEVEL_TEXT[level]}`}>{formatSigned(summary.disponibleFondo)}</td>
               <td className={t.td} />
               <td className={t.td} />
             </tr>

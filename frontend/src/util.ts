@@ -2,6 +2,9 @@ const cop = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP',
 
 export const formatCOP = (n: number) => cop.format(n)
 
+// Money that may be missing: a shortfall reads "− $ 300.000", a minus that stands out, because it is money that is not there.
+export const formatSigned = (n: number) => (n < 0 ? `− ${formatCOP(-n)}` : formatCOP(n))
+
 export const MONTH_NAMES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',

@@ -1,5 +1,5 @@
 import type { Contribution, Summary } from '../api'
-import { formatCOP, fundLevel } from '../util'
+import { formatCOP, formatSigned, fundLevel } from '../util'
 import { LEVEL_BAR, LEVEL_TEXT } from '../ui/fundLevel'
 import { Section, TableWrap, Th } from '../ui/Section'
 import { t } from '../ui/styles'
@@ -24,7 +24,7 @@ export default function ContributionsCard({ contributions, summary }:
       <div className="px-4 pb-2">
         <div className="flex justify-between text-xs">
           <span>Disponible</span>
-          <span className={`font-medium ${LEVEL_TEXT[level]}`}>{formatCOP(summary.disponibleFondo)}</span>
+          <span className={`font-medium ${LEVEL_TEXT[level]}`}>{formatSigned(summary.disponibleFondo)}</span>
         </div>
         <div
           role="progressbar"

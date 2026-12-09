@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { MONTH_NAMES, daysUntil, errorMessage, formatCOP, formatDateTime, formatMonthYear, formatShortDate, fundLevel, localDate, monthElapsed, monthLabel, spendPace, today, toInt, withRunningBalance } from './util'
+import { MONTH_NAMES, daysUntil, errorMessage, formatCOP, formatSigned, formatDateTime, formatMonthYear, formatShortDate, fundLevel, localDate, monthElapsed, monthLabel, spendPace, today, toInt, withRunningBalance } from './util'
 
 const plain = (s: string) => s.replace(/\s/g, ' ')
+
+describe('formatSigned', () => {
+  it.each([
+    [0, '$ 0'],
+    [1_000, '$ 1.000'],
+    [-300_000, '− $ 300.000'],
+  ])('formats %i as %s', (n, want) => {
+    expect(plain(formatSigned(n))).toBe(want)
+  })
+})
 
 describe('formatCOP', () => {
   it.each([

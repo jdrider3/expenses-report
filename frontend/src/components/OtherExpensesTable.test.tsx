@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, type VariableExpense } from '../api'
 import { summary, variable } from '../test/fixtures'
-import { money as formatCOP } from '../test/format'
+import { money as formatCOP, signed } from '../test/format'
 import { today } from '../util'
 import OtherExpensesTable from './OtherExpensesTable'
 
@@ -65,9 +65,13 @@ describe('OtherExpensesTable', () => {
 
   it('marks the fund as Excedido when expenses exceed the budget', () => {
     setup(ROWS, summary({ presupuestoFondo: 100_000, gastadoFondo: 400_000, disponibleFondo: -300_000 }))
-    expect(screen.getByText('Excedido')).toHaveClass('text-neg')
-    expect(screen.getByRole('region', { name: 'Otros gastos' })).toHaveTextContent(/Excedido/)
-    expect(screen.getByText('Gasolina').closest('tr')).toHaveTextContent(formatCOP(-300_000))
+    // Told by the minus sign of the amount, not by a colour.
+    expect(screen.getByText('Excedido')).not.toHaveClass('text-neg')
+    expect(screen.getByRole('region', { name: 'Otros gastos' })).toHaveTextContent(`Disponible ${signed(-300_000)} · Excedido`)
+    expect(screen.getByText('Gasolina').closest('tr')).toHaveTextContent(signed(-300_000))
+    const available = screen.getByText('Disponible', { selector: 'td' }).nextElementSibling
+    expect(available).toHaveTextContent(signed(-300_000))
+    expect(available).not.toHaveClass('text-neg')
   })
 
   it('warns about a high spending pace when the fund is used faster than the month passes', () => {
@@ -119,6 +123,54 @@ describe('OtherExpensesTable', () => {
       expect(api.saveVariable).toHaveBeenCalledWith({ monthId: 1, date: '2026-12-09', concept: 'Cine', category: 'Compras', amount: 60_000 })
       await waitFor(() => expect(onChange).toHaveBeenCalled())
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+
+    describe('going over the budget', () => {
+      const OVER = summary({ presupuestoFondo: 100_000, gastadoFondo: 400_000, disponibleFondo: -300_000, saldoMes: 1_000_000, ahorroFijo: 500_000 })
+      const addExpense = async (s = OVER) => {
+        setup(ROWS, s)
+        await userEvent.click(screen.getByRole('button', { name: 'Agregar gasto' }))
+        const dlg = within(screen.getByRole('dialog', { name: 'Nuevo gasto' }))
+        fireEvent.change(dlg.getByLabelText('Concepto'), { target: { value: 'Cine' } })
+        fireEvent.change(dlg.getByLabelText('Monto'), { target: { value: '60000' } })
+        await userEvent.click(dlg.getByRole('button', { name: 'Guardar' }))
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      }
+
+      it('says the money now comes out of the savings once an expense leaves the budget overspent', async () => {
+        await addExpense()
+        const notice = screen.getByRole('alert')
+        expect(notice).toHaveTextContent(`Superaste el presupuesto de Otros gastos por ${formatCOP(300_000)}`)
+        expect(notice).toHaveTextContent('Ese dinero se toma de tu ahorro')
+      })
+
+      it('says the fixed Ahorro is going down when there is no saldo left', async () => {
+        await addExpense(summary({ ...OVER, saldoMes: -200_000, ahorroPosible: 300_000 }))
+        expect(screen.getByRole('alert')).toHaveTextContent(
+          `Ya no queda saldo disponible, así que el ahorro fijo está bajando: este mes ahorrarías ${formatCOP(300_000)} de los ${formatCOP(500_000)} que apartaste.`,
+        )
+      })
+
+      it('only says there is no saldo left when there was no fixed Ahorro', async () => {
+        await addExpense(summary({ ...OVER, saldoMes: -200_000, ahorroFijo: 0, ahorroPosible: 0 }))
+        expect(screen.getByRole('alert')).toHaveTextContent('Ya no queda saldo disponible, así que el ahorro fijo está bajando.')
+      })
+
+      it('stays quiet before anything is added, even when the budget is already overspent', () => {
+        setup(ROWS, OVER)
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      })
+
+      it('does not warn when the new expense still fits the budget', async () => {
+        await addExpense(summary())
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      })
+
+      it('goes away with Entendido', async () => {
+        await addExpense()
+        await userEvent.click(screen.getByRole('button', { name: 'Entendido' }))
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      })
     })
 
     it('closes without saving on Cancelar', async () => {
