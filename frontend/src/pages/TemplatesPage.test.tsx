@@ -170,9 +170,9 @@ describe('TemplatesPage', () => {
     it('shows the default frequency and aportes, and says what the budget is for', async () => {
       render(<TemplatesPage />)
       const sec = await section()
-      await waitFor(() => expect(sec.getByLabelText('Aporte quincena 1')).toHaveValue(moneyValue(1_650_000)))
+      await waitFor(() => expect(sec.getByLabelText('Presupuesto quincena 1')).toHaveValue(moneyValue(1_650_000)))
       expect(sec.getByLabelText('Frecuencia')).toHaveValue('Quincenal')
-      expect(sec.getByLabelText('Aporte quincena 2')).toHaveValue(moneyValue(1_500_000))
+      expect(sec.getByLabelText('Presupuesto quincena 2')).toHaveValue(moneyValue(1_500_000))
       expect(sec.getByText(/presupuesto disponible para Otros gastos/i)).toBeInTheDocument()
     })
 
@@ -180,15 +180,15 @@ describe('TemplatesPage', () => {
       render(<TemplatesPage />)
       const sec = await section()
       await userEvent.selectOptions(await sec.findByLabelText('Frecuencia'), 'Mensual')
-      expect(sec.getByLabelText('Aporte mensual')).toBeInTheDocument()
-      expect(sec.queryByLabelText('Aporte quincena 2')).not.toBeInTheDocument()
+      expect(sec.getByLabelText('Presupuesto')).toBeInTheDocument()
+      expect(sec.queryByLabelText('Presupuesto quincena 2')).not.toBeInTheDocument()
     })
 
     it('saves the edited plantilla', async () => {
       render(<TemplatesPage />)
       const sec = await section()
       await userEvent.selectOptions(await sec.findByLabelText('Frecuencia'), 'Mensual')
-      fireEvent.change(sec.getByLabelText('Aporte mensual'), { target: { value: '3000000' } })
+      fireEvent.change(sec.getByLabelText('Presupuesto'), { target: { value: '3000000' } })
       await userEvent.click(sec.getByRole('button', { name: 'Guardar presupuesto' }))
       expect(api.saveFundSettings).toHaveBeenCalledWith({ frequency: 'Mensual', aporte1: 3_000_000, aporte2: 1_500_000 })
     })

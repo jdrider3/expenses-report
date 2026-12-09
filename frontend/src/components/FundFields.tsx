@@ -37,11 +37,11 @@ export function FundFields({ value, onChange }: { value: FundSettings; onChange:
         </select>
       </div>
       {value.frequency === 'Mensual' ? (
-        amount(1, 'Aporte mensual')
+        amount(1, 'Presupuesto')
       ) : (
         <>
-          {amount(1, 'Aporte quincena 1')}
-          {amount(2, 'Aporte quincena 2')}
+          {amount(1, 'Presupuesto quincena 1')}
+          {amount(2, 'Presupuesto quincena 2')}
         </>
       )}
     </>

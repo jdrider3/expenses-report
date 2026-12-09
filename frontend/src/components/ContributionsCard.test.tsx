@@ -11,8 +11,8 @@ describe('ContributionsCard', () => {
   it('shows both quincenas and the fund budget from the summary', () => {
     setup()
     const card = screen.getByRole('region', { name: 'Presupuesto para Otros gastos' })
-    expect(within(card).getByText('Aporte Quincena 1').closest('tr')).toHaveTextContent(formatCOP(1_650_000))
-    expect(within(card).getByText('Aporte Quincena 2').closest('tr')).toHaveTextContent(formatCOP(1_500_000))
+    expect(within(card).getByText('Presupuesto quincena 1').closest('tr')).toHaveTextContent(formatCOP(1_650_000))
+    expect(within(card).getByText('Presupuesto quincena 2').closest('tr')).toHaveTextContent(formatCOP(1_500_000))
     expect(card).toHaveTextContent(formatCOP(3_300_000))
   })
 
@@ -55,7 +55,7 @@ describe('ContributionsCard', () => {
 
   it('shows a single monthly aporte when the month has one contribution', () => {
     render(<ContributionsCard contributions={[contribution({ amount: 3_000_000 })]} summary={summary({ presupuestoFondo: 3_000_000 })} />)
-    expect(screen.getByText('Aporte mensual').closest('tr')).toHaveTextContent(formatCOP(3_000_000))
-    expect(screen.queryByText('Aporte Quincena 1')).not.toBeInTheDocument()
+    expect(screen.getByText('Presupuesto').closest('tr')).toHaveTextContent(formatCOP(3_000_000))
+    expect(screen.queryByText('Presupuesto quincena 1')).not.toBeInTheDocument()
   })
 })

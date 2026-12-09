@@ -7,6 +7,9 @@ import { btn, field } from './styles'
 import { useBusy } from './useBusy'
 import { useConfirm } from './useConfirm'
 
+// The padlock sits left of the amount, faded, so the amounts keep lining up with the sums and subtractions around them.
+const PADLOCK = 'inline-flex opacity-50 transition-opacity hover:opacity-100 focus-within:opacity-100'
+
 interface Props {
   /** What the amount is, in lower case where it reads well: names the field and the questions. */
   label: string
@@ -36,17 +39,17 @@ export function AmountEditor({ label, value, display = value, onSave, warning }:
     }
     return (
       <span className="flex items-center justify-end gap-1">
+        <span className={PADLOCK}><IconButton label={`Desbloquear ${label}`} d={PATHS.lock} tone="primary" onClick={unlock} /></span>
         {formatCOP(display)}
-        <IconButton label={`Desbloquear ${label}`} d={PATHS.lock} tone="primary" onClick={unlock} />
         {dialog}
       </span>
     )
   }
   return (
     <span className="flex items-center justify-end gap-2">
+      {value > 0 && <span className={PADLOCK}><IconButton label={`Bloquear ${label}`} d={PATHS.lockOpen} tone="primary" onClick={() => { setDraft(value); setUnlocked(false) }} /></span>}
       <MoneyInput aria-label={label} className={`${field} w-36 text-right text-sm text-zinc-900`} value={draft} onChange={setDraft} />
       {draft !== value && <button type="button" disabled={busy} className={btn.tonal} onClick={() => run(() => onSave(draft))}>Guardar</button>}
-      {value > 0 && <IconButton label={`Bloquear ${label}`} d={PATHS.lockOpen} tone="primary" onClick={() => { setDraft(value); setUnlocked(false) }} />}
     </span>
   )
 }

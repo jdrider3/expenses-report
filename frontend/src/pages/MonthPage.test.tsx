@@ -122,7 +122,7 @@ describe('MonthPage', () => {
     expect(await screen.findByText('Arriendo')).toBeInTheDocument()
     expect(screen.getByText('Salario 1')).toBeInTheDocument()
     expect(screen.getByText('Mercado')).toBeInTheDocument()
-    expect(screen.getByText('Aporte Quincena 2')).toBeInTheDocument()
+    expect(screen.getByText('Presupuesto quincena 2')).toBeInTheDocument()
   })
 
   describe('closing the month', () => {

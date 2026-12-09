@@ -43,7 +43,7 @@ export default function ContributionsCard({ contributions, summary }:
           <tbody>
             {contributions.map((c) => (
               <tr key={c.id} className={ROW}>
-                <td className={t.td}>{contributions.length === 1 ? 'Aporte mensual' : `Aporte Quincena ${c.quincena}`}</td>
+                <td className={t.td}>{contributions.length === 1 ? 'Presupuesto' : `Presupuesto quincena ${c.quincena}`}</td>
                 <td className={`${t.td} text-right font-medium`}>{formatCOP(c.amount)}</td>
               </tr>
             ))}
