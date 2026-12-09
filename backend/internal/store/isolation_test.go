@@ -258,3 +258,15 @@ func ownedBy(table string) string {
 	}
 	return "board_id IN (SELECT id FROM boards WHERE user_id = ?)"
 }
+
+func TestAUserCannotChangeTheSavingsOfAnotherUsersMonth(t *testing.T) {
+	alice, bob := newPair(t)
+	id := newMonth(t, alice, 2026, 1)
+	nine := 999
+	if err := bob.SetSavings(context.Background(), id, &nine, &nine); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("SetSavings of alice's month: %v", err)
+	}
+	if d, err := alice.GetMonth(id); err != nil || d.Month.SavingsBase == 999 || d.SavingsGoal == 999 {
+		t.Fatalf("alice's month changed: %+v, %v", d, err)
+	}
+}

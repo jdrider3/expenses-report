@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { contribution, summary } from '../test/fixtures'
-import { money as formatCOP } from '../test/format'
+import { money as formatCOP, signed } from '../test/format'
 import ContributionsCard from './ContributionsCard'
 
 const contributions = [contribution(), contribution({ id: 2, quincena: 2, amount: 1_500_000 })]
@@ -11,8 +11,8 @@ describe('ContributionsCard', () => {
   it('shows both quincenas and the fund budget from the summary', () => {
     setup()
     const card = screen.getByRole('region', { name: 'Presupuesto para Otros gastos' })
-    expect(within(card).getByText('Aporte Quincena 1').closest('tr')).toHaveTextContent(formatCOP(1_650_000))
-    expect(within(card).getByText('Aporte Quincena 2').closest('tr')).toHaveTextContent(formatCOP(1_500_000))
+    expect(within(card).getByText('Presupuesto quincena 1').closest('tr')).toHaveTextContent(formatCOP(1_650_000))
+    expect(within(card).getByText('Presupuesto quincena 2').closest('tr')).toHaveTextContent(formatCOP(1_500_000))
     expect(card).toHaveTextContent(formatCOP(3_300_000))
   })
 
@@ -28,13 +28,13 @@ describe('ContributionsCard', () => {
   it.each([
     [400, 40, 'bg-warn', 'text-warn'],
     [50, 5, 'bg-neg', 'text-neg'],
-    [-200, 0, 'bg-neg', 'text-neg'],
+    [-200, 0, 'bg-neg', 'font-semibold'],
   ])('colors the bar by remaining budget: %i available', (disponible, percent, bar, text) => {
     render(<ContributionsCard contributions={contributions} summary={summary({ presupuestoFondo: 1000, disponibleFondo: disponible })} />)
     const progress = screen.getByRole('progressbar')
     expect(progress).toHaveAttribute('aria-valuenow', String(percent))
     expect(progress.firstElementChild).toHaveClass(bar)
-    expect(screen.getByText(formatCOP(disponible))).toHaveClass(text)
+    expect(screen.getByText(signed(disponible))).toHaveClass(text)
   })
 
   it('shows an empty bar and no color when there is no budget', () => {
@@ -55,7 +55,7 @@ describe('ContributionsCard', () => {
 
   it('shows a single monthly aporte when the month has one contribution', () => {
     render(<ContributionsCard contributions={[contribution({ amount: 3_000_000 })]} summary={summary({ presupuestoFondo: 3_000_000 })} />)
-    expect(screen.getByText('Aporte mensual').closest('tr')).toHaveTextContent(formatCOP(3_000_000))
-    expect(screen.queryByText('Aporte Quincena 1')).not.toBeInTheDocument()
+    expect(screen.getByText('Presupuesto').closest('tr')).toHaveTextContent(formatCOP(3_000_000))
+    expect(screen.queryByText('Presupuesto quincena 1')).not.toBeInTheDocument()
   })
 })

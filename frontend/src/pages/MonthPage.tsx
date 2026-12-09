@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { api, type MonthDetail } from '../api'
 import { localDate, monthLabel } from '../util'
 import SummaryBox from '../components/SummaryBox'
+import { AhorroPanel } from '../components/AhorroPanel'
 import FixedExpensesTable from '../components/FixedExpensesTable'
 import IncomesTable from '../components/IncomesTable'
 import ContributionsCard from '../components/ContributionsCard'
@@ -45,6 +46,15 @@ export default function MonthPage() {
   if (!d) return <main className="p-6 text-zinc-500">Cargando…</main>
 
   const closed = Boolean(d.month.closedAt)
+  // The fixed Ahorro and the goal are the month's own and can be changed until it is closed.
+  const saveSavings = async (changes: { savingsBase?: number; savingsGoal?: number }) => {
+    setActionError('')
+    try {
+      setD(await api.setSavings(id, changes))
+    } catch (err) {
+      setActionError((err as Error).message)
+    }
+  }
   const reopen = () => {
     setActionError('')
     return run(async () => {
@@ -69,7 +79,12 @@ export default function MonthPage() {
         </div>
       )}
       {actionError && <p role="alert" className="mb-4 rounded-2xl bg-neg/10 px-4 py-3 text-neg">Error: {actionError}</p>}
-      <SummaryBox s={d.summary} ahorro={d.report?.ahorroCierre ?? d.month.savingsBase} meta={d.savingsGoal} />
+      <SummaryBox s={d.summary} />
+      <div className="mb-4"><AhorroPanel
+          s={d.summary}
+          onSavingsChange={closed ? undefined : (savingsBase) => saveSavings({ savingsBase })}
+          onGoalChange={closed ? undefined : (savingsGoal) => saveSavings({ savingsGoal })}
+        /></div>
       {d.report && (
         <div className="mb-4">
           <Section title="Reporte de cierre"><CloseReportView report={d.report} /></Section>

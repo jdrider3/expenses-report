@@ -123,7 +123,7 @@ func (a *API) Handler() http.Handler {
 			Year         int  `json:"year"`
 			Month        int  `json:"month"`
 			CopyPrevious bool `json:"copyPrevious"`
-			// Starting Ahorro of the month; omitted means the plantilla default. Never edited afterwards.
+			// Fixed Ahorro of the month; omitted means the plantilla default.
 			SavingsBase *int `json:"savingsBase"`
 			// Budget for Otros gastos: fixed for the month, set only here.
 			store.FundSettings
@@ -145,6 +145,27 @@ func (a *API) Handler() http.Handler {
 	})
 	data("GET /api/months/{id}", func(w http.ResponseWriter, r *http.Request, sc *store.Scope) {
 		d, err := sc.GetMonth(pathID(r))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, 200, d)
+	})
+	data("PUT /api/months/{id}/savings", func(w http.ResponseWriter, r *http.Request, sc *store.Scope) {
+		// Each field is optional: the one that is missing stays as it is.
+		var in struct {
+			SavingsBase *int `json:"savingsBase"`
+			SavingsGoal *int `json:"savingsGoal"`
+		}
+		if !decodeStrict(w, r, &in) {
+			return
+		}
+		id := pathID(r)
+		if err := sc.SetSavings(r.Context(), id, in.SavingsBase, in.SavingsGoal); err != nil {
+			fail(w, err)
+			return
+		}
+		d, err := sc.GetMonth(id)
 		if err != nil {
 			fail(w, err)
 			return

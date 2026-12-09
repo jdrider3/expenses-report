@@ -3,6 +3,32 @@ import { describe, expect, it } from 'vitest'
 import { Section, TableWrap, Th } from './Section'
 
 describe('Section', () => {
+  it('paints the total with the colour it is given', () => {
+    render(<Section title="Meta" total="80%" flow="save" totalColor="rgb(1, 2, 3)"><p>contenido</p></Section>)
+    expect(screen.getByText('80%')).toHaveStyle({ backgroundColor: 'rgb(1, 2, 3)' })
+    expect(screen.getByText('80%')).not.toHaveClass('bg-save')
+  })
+
+  it('keeps the total blue when it is not an amount of the flow', () => {
+    render(<Section title="Gastos" total="Disponible $ 5" flow="out" neutralTotal><p>contenido</p></Section>)
+    expect(screen.getByText('Disponible $ 5')).toHaveClass('bg-primary')
+    expect(screen.getByText('Disponible $ 5')).not.toHaveClass('bg-neg')
+    expect(screen.getByRole('heading', { name: 'Gastos' })).toHaveClass('text-neg')
+  })
+
+  it.each([
+    ['in', '▲', 'text-ok', 'bg-ok'],
+    ['out', '▼', 'text-neg', 'bg-neg'],
+    ['save', '→', 'text-save', 'bg-save'],
+  ] as const)('marks money that goes %s with a sign and a colour', (flow, glyph, text, fill) => {
+    render(<Section title="Gastos" total="$ 5" flow={flow}><p>contenido</p></Section>)
+    const section = screen.getByRole('region', { name: 'Gastos' })
+    expect(screen.getByRole('heading', { name: 'Gastos' })).toHaveClass(text)
+    expect(screen.getByRole('heading')).toHaveTextContent(glyph)
+    expect(screen.getByText('$ 5')).toHaveClass(fill)
+    expect(section).toBeInTheDocument()
+  })
+
   it('renders the title, total chip and children', () => {
     render(<Section title="Ingresos" total="$ 100"><p>contenido</p></Section>)
     expect(screen.getByRole('heading', { name: 'Ingresos' })).toBeInTheDocument()

@@ -29,7 +29,8 @@ const view = (page: ReactNode) =>
 // Nothing to type in, choose or press.
 const noControls = () => {
   for (const role of ['button', 'textbox', 'combobox', 'checkbox', 'spinbutton']) {
-    expect(screen.queryAllByRole(role)).toEqual([])
+    // The saldo only opens its calculation: it changes nothing.
+    expect(screen.queryAllByRole(role).filter((el) => !/^Saldo del mes/.test(el.getAttribute('aria-label') ?? ''))).toEqual([])
   }
   expect(document.querySelector('input')).toBeNull()
 }

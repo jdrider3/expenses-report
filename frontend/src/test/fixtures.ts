@@ -10,6 +10,12 @@ export const summary = (over: Partial<Summary> = {}): Summary => ({
   gastadoFondo: 500_000,
   disponibleFondo: 2_800_000,
   saldoMes: 3_900_000,
+  ahorroFijo: 500_000,
+  ahorroPlaneado: 500_000,
+  ahorroMaximo: 3_000_000,
+  metaAhorro: 5_000_000,
+  ahorroPosible: 4_400_000,
+  porcentajeMeta: 88,
   ...over,
 })
 

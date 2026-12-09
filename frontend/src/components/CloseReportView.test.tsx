@@ -17,7 +17,7 @@ describe('CloseReportView', () => {
   it('shows the month numbers, the final saldo and the Ahorro against the goal', () => {
     render(<CloseReportView report={report()} />)
     expect(screen.getByText('Saldo final').closest('div')).toHaveTextContent(money(1_200_000))
-    expect(screen.getByText('Ahorro inicial').nextElementSibling).toHaveTextContent(money(500_000))
+    expect(screen.getByText('Ahorro fijo').nextElementSibling).toHaveTextContent(money(500_000))
     expect(screen.getByText('Ahorro al cierre').nextElementSibling).toHaveTextContent(money(1_700_000))
     expect(screen.getByText('Meta de ahorro').nextElementSibling).toHaveTextContent(money(5_000_000))
   })

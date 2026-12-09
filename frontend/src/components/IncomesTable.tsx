@@ -46,7 +46,7 @@ export default function IncomesTable({ monthId, rows, summary, onChange }:
   }
 
   return (
-    <Section title="Ingresos" total={formatCOP(summary.ingresosEsperados)}>
+    <Section title="Ingresos" flow="in" total={formatCOP(summary.ingresosEsperados)}>
       <TableWrap>
         <table className={t.table}>
           <thead><tr><Th>Fuente</Th><Th right>Monto</Th><Th>Estado</Th><Th /></tr></thead>

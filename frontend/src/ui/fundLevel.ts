@@ -6,7 +6,8 @@ export const LEVEL_TEXT: Record<FundLevel, string> = {
   ok: 'text-ok',
   warn: 'text-warn',
   neg: 'text-neg',
-  over: 'text-neg',
+  // Exceeded is told by the minus sign of the amount (util formatSigned), not by a colour.
+  over: 'font-semibold',
 }
 
 export const LEVEL_BAR: Record<FundLevel, string> = {

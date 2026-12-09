@@ -161,7 +161,7 @@ func (s *Scope) CloseMonth(ctx context.Context, id int64, destination string) er
 	}
 	report := CloseReport{
 		Summary: d.Summary, Destination: destination,
-		AhorroBase: d.Month.SavingsBase, AhorroCierre: d.Month.SavingsBase, AhorroMeta: d.SavingsGoal,
+		AhorroBase: d.Summary.AhorroFijo, AhorroCierre: d.Summary.AhorroFijo, AhorroMeta: d.SavingsGoal,
 		PendingIncomes: []string{},
 	}
 	if destination == DestAhorro {

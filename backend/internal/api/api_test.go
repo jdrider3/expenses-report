@@ -345,3 +345,58 @@ func TestCreateMonthSavingsBase(t *testing.T) {
 		t.Fatalf("negative base: %d", w.Code)
 	}
 }
+
+func TestChangeTheFixedAhorroOfAMonth(t *testing.T) {
+	h, _ := newServer(t)
+	do(t, h, "PUT", "/api/boards/1/templates/savings", `{"defaultBase":100000,"goal":5000000}`)
+	m := createMonth(t, h, 2026, 1)
+	before := m.Summary.SaldoMes
+	path := "/api/boards/1/months/" + itoa(int(m.Month.ID)) + "/savings"
+
+	w := do(t, h, "PUT", path, `{"savingsBase":300000}`)
+	if w.Code != 200 {
+		t.Fatalf("change: %d %s", w.Code, w.Body)
+	}
+	d := decodeBody[store.MonthDetail](t, w)
+	if d.Month.SavingsBase != 300_000 || d.Summary.AhorroFijo != 300_000 || d.Summary.SaldoMes != before+100_000-300_000 {
+		t.Fatalf("after: %+v", d.Summary)
+	}
+	// The goal is the month's own, and a field that is left out stays as it was.
+	w = do(t, h, "PUT", path, `{"savingsGoal":7000000}`)
+	d = decodeBody[store.MonthDetail](t, w)
+	if w.Code != 200 || d.SavingsGoal != 7_000_000 || d.Month.SavingsBase != 300_000 || d.Summary.MetaAhorro != 7_000_000 {
+		t.Fatalf("goal: %d %+v", w.Code, d)
+	}
+	if got := decodeBody[store.SavingsSettings](t, do(t, h, "GET", "/api/boards/1/templates/savings", "")); got.Goal != 5_000_000 {
+		t.Fatalf("the plantilla goal must not change: %+v", got)
+	}
+	for name, c := range map[string]struct {
+		path, body string
+		want       int
+	}{
+		"negative":      {path, `{"savingsBase":-1}`, 400},
+		"negative goal": {path, `{"savingsGoal":-1}`, 400},
+		"unknown field": {path, `{"savingsBase":1,"x":2}`, 400},
+		"missing month": {"/api/boards/1/months/999/savings", `{"savingsBase":1}`, 404},
+	} {
+		if w := do(t, h, "PUT", c.path, c.body); w.Code != c.want {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body)
+		}
+	}
+}
+
+func TestTheFixedAhorroCannotExceedWhatTheIncomeCovers(t *testing.T) {
+	h, _ := newServer(t)
+	m := createMonth(t, h, 2026, 1)
+	path := "/api/boards/1/months/" + itoa(int(m.Month.ID)) + "/savings"
+	w := do(t, h, "PUT", path, `{"savingsBase":900000000}`)
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "el ahorro fijo no puede superar") {
+		t.Fatalf("change: %d %s", w.Code, w.Body)
+	}
+	if w = do(t, h, "POST", "/api/boards/1/months", `{"year":2026,"month":2,"savingsBase":900000000}`); w.Code != 400 {
+		t.Fatalf("create: %d %s", w.Code, w.Body)
+	}
+	if w = do(t, h, "PUT", path, `{"savingsBase":`+itoa(m.Summary.AhorroMaximo)+`}`); w.Code != 200 {
+		t.Fatalf("at the ceiling: %d %s", w.Code, w.Body)
+	}
+}

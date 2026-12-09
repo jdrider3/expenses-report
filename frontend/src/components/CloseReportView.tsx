@@ -14,7 +14,7 @@ export function CloseReportView({ report }: { report: CloseReport }) {
       <ReportLines summary={report.summary} />
       <p className="font-medium">{DESTINATION[report.destination]}</p>
       <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-sm">
-        <dt className="text-zinc-600">Ahorro inicial</dt>
+        <dt className="text-zinc-600">Ahorro fijo</dt>
         <dd className="text-right">{formatCOP(report.ahorroBase)}</dd>
         <dt className="text-zinc-600">Ahorro al cierre</dt>
         <dd className="text-right font-medium">{formatCOP(report.ahorroCierre)}</dd>

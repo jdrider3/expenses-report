@@ -54,7 +54,7 @@ export default function FixedExpensesTable({ monthId, year, month, rows, summary
   }
 
   return (
-    <Section title="Gastos fijos y personales" total={formatCOP(summary.gastosFijos)} className={className}>
+    <Section title="Gastos fijos y personales" flow="out" total={formatCOP(summary.gastosFijos)} className={className}>
       <TableWrap>
         <table className={t.table}>
           <thead>

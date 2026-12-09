@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"finanzas/internal/summary"
@@ -104,14 +105,31 @@ func (s *Scope) CreateMonth(year, month int, copyPrevious bool, fund FundSetting
 	return s.CreateMonthWithSavings(context.Background(), year, month, copyPrevious, fund, nil)
 }
 
-// CreateMonthWithSavings is CreateMonth with the month's starting Ahorro. A nil savingsBase uses the
-// default from the savings plantilla. The base is set here and never edited afterwards.
+// SetSavings changes the fixed Ahorro and the savings goal of an open month; a nil amount is left as it is.
+func (s *Scope) SetSavings(ctx context.Context, month int64, base, goal *int) error {
+	if (base != nil && *base < 0) || (goal != nil && *goal < 0) {
+		return fmt.Errorf("%w: el ahorro fijo y la meta no pueden ser negativos", ErrInvalid)
+	}
+	return s.inOpenMonth("", 0, month, func(tx *sql.Tx) error {
+		if err := checkRows(tx.ExecContext(ctx, `UPDATE months SET savings_base=COALESCE(?,savings_base), savings_goal=COALESCE(?,savings_goal) WHERE id=? AND board_id=?`,
+			base, goal, month, s.board)); err != nil {
+			return err
+		}
+		if base == nil {
+			return nil
+		}
+		return savingsFit(tx, s.board, month)
+	})
+}
+
+// CreateMonthWithSavings is CreateMonth with the month's fixed Ahorro. A nil savingsBase uses the default from the
+// savings plantilla. The month's savings goal always starts as the plantilla's; both can be changed while it is open.
 func (s *Scope) CreateMonthWithSavings(ctx context.Context, year, month int, copyPrevious bool, fund FundSettings, savingsBase *int) (int64, error) {
 	if month < 1 || month > 12 || year < 2000 || year > 2100 {
 		return 0, ErrInvalid
 	}
 	if savingsBase != nil && *savingsBase < 0 {
-		return 0, fmt.Errorf("%w: el ahorro inicial no puede ser negativo", ErrInvalid)
+		return 0, fmt.Errorf("%w: el ahorro fijo no puede ser negativo", ErrInvalid)
 	}
 	fund, err := fund.normalized()
 	if err != nil {
@@ -123,13 +141,14 @@ func (s *Scope) CreateMonthWithSavings(ctx context.Context, year, month int, cop
 	}
 	defer tx.Rollback()
 
-	base := 0
-	if savingsBase != nil {
-		base = *savingsBase
-	} else if err := tx.QueryRowContext(ctx, `SELECT default_base FROM savings_settings WHERE board_id=?`, s.board).Scan(&base); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	var base, goal int
+	if err := tx.QueryRowContext(ctx, `SELECT default_base,goal FROM savings_settings WHERE board_id=?`, s.board).Scan(&base, &goal); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return 0, fmt.Errorf("read savings default: %w", err)
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO months(board_id,year,month,savings_base) VALUES(?,?,?,?)`, s.board, year, month, base)
+	if savingsBase != nil {
+		base = *savingsBase
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO months(board_id,year,month,savings_base,savings_goal) VALUES(?,?,?,?,?)`, s.board, year, month, base, goal)
 	if err != nil {
 		return 0, fmt.Errorf("%w: el mes ya existe", ErrInvalid)
 	}
@@ -228,7 +247,36 @@ func (s *Scope) CreateMonthWithSavings(ctx context.Context, year, month int, cop
 			return 0, err
 		}
 	}
+	if err := savingsFit(tx, s.board, id); err != nil {
+		return 0, err
+	}
 	return id, tx.Commit()
+}
+
+// savingsFit refuses a fixed Ahorro that the month's income could never cover together with its fixed expenses and the
+// budget for Otros gastos: there is a ceiling, and the message gives the numbers behind it.
+func savingsFit(q queryer, board, month int64) error {
+	d, err := getMonth(q, board, month)
+	if err != nil {
+		return err
+	}
+	if s := d.Summary; s.AhorroPlaneado > s.AhorroMaximo {
+		return fmt.Errorf("%w: el ahorro fijo no puede superar %s, lo que queda de los ingresos (%s) después de los gastos fijos (%s) y del presupuesto para Otros gastos (%s). Baja el ahorro fijo (también el de Plantillas) o agrega ingresos",
+			ErrInvalid, pesos(s.AhorroMaximo), pesos(s.IngresosEsperados), pesos(s.GastosFijos), pesos(s.PresupuestoFondo))
+	}
+	return nil
+}
+
+// pesos writes an amount the way the app shows it: $ 3.573.400.
+func pesos(n int) string {
+	digits, sign := strconv.Itoa(n), ""
+	if n < 0 {
+		sign, digits = "-", digits[1:]
+	}
+	for i := len(digits) - 3; i > 0; i -= 3 {
+		digits = digits[:i] + "." + digits[i:]
+	}
+	return sign + "$ " + digits
 }
 
 func (s *Scope) GetMonth(id int64) (*MonthDetail, error) { return getMonth(s.DB, s.board, id) }
@@ -242,8 +290,8 @@ type queryer interface {
 func getMonth(q queryer, board, id int64) (*MonthDetail, error) {
 	d := &MonthDetail{Fixed: []FixedExpense{}, Incomes: []Income{}, Contributions: []Contribution{}, Variable: []VariableExpense{}}
 	var snapshot string
-	if err := q.QueryRow(`SELECT id,year,month,savings_base,COALESCE(closed_at,''),COALESCE(close_snapshot,'') FROM months WHERE id=? AND board_id=?`, id, board).
-		Scan(&d.Month.ID, &d.Month.Year, &d.Month.Month, &d.Month.SavingsBase, &d.Month.ClosedAt, &snapshot); err != nil {
+	if err := q.QueryRow(`SELECT id,year,month,savings_base,savings_goal,COALESCE(closed_at,''),COALESCE(close_snapshot,'') FROM months WHERE id=? AND board_id=?`, id, board).
+		Scan(&d.Month.ID, &d.Month.Year, &d.Month.Month, &d.Month.SavingsBase, &d.SavingsGoal, &d.Month.ClosedAt, &snapshot); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -318,11 +366,28 @@ func getMonth(q queryer, board, id int64) (*MonthDetail, error) {
 	}
 	rows.Close()
 
-	d.Summary = summary.Calculate(sumInc, sumFixed, sumContrib, sumVar)
-	if err := q.QueryRow(`SELECT goal FROM savings_settings WHERE board_id=?`, board).Scan(&d.SavingsGoal); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("read savings goal: %w", err)
+	d.Summary = summary.Calculate(sumInc, sumFixed, sumContrib, sumVar, d.Month.SavingsBase, d.SavingsGoal)
+	// A closed month keeps the numbers it was closed with, also when the way of calculating them has changed since.
+	if d.Report != nil {
+		d.Summary = d.Report.withSavings()
 	}
 	return d, nil
+}
+
+// withSavings is the report's summary. A report written before the fixed Ahorro came off the Saldo has none of the savings
+// fields: its Saldo never had the Ahorro taken off, so the fixed Ahorro and the goal it was closed with (kept beside the
+// summary) plus that Saldo give the same progress the panel shows for any month.
+func (r *CloseReport) withSavings() summary.Summary {
+	s := r.Summary
+	if s.AhorroPlaneado != 0 || s.AhorroFijo != 0 || s.MetaAhorro != 0 || (r.AhorroBase == 0 && r.AhorroMeta == 0) {
+		return s
+	}
+	s.AhorroFijo, s.AhorroPlaneado, s.MetaAhorro = r.AhorroBase, r.AhorroBase, r.AhorroMeta
+	s.AhorroPosible = max(0, s.AhorroFijo+s.SaldoMes)
+	if s.MetaAhorro > 0 {
+		s.PorcentajeMeta = (100*s.AhorroPosible + s.MetaAhorro/2) / s.MetaAhorro
+	}
+	return s
 }
 
 // ---------- Fixed expenses ----------
