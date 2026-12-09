@@ -3,7 +3,7 @@ import { btn } from '../ui/styles'
 import { formatCOP } from '../util'
 
 function consequence(s: Summary): string {
-  if (s.saldoMes > 0) return 'Ese dinero se toma de tu ahorro: baja el saldo con el que llegas a la meta.'
+  if (s.saldoMes > 0) return 'Ese dinero sale de tu saldo, así que baja lo que llegas a destinar a la meta. Si el saldo se acaba, empieza a bajar el ahorro fijo.'
   if (s.saldoMes < 0) return 'Ya no queda saldo ni ahorro fijo: el mes quedó en negativo.'
   if (s.ahorroPlaneado > s.ahorroFijo) {
     return `Ya no queda saldo disponible, así que el ahorro fijo bajó a ${formatCOP(s.ahorroFijo)} de los ${formatCOP(s.ahorroPlaneado)} que apartaste.`

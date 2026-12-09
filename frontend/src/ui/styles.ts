@@ -1,10 +1,14 @@
 // Shared Tailwind class sets for the Material "tonal rows" design.
 
+const CHIP = 'rounded-full px-3 py-1 text-xs font-medium text-white'
+
 export const t = {
   card: 'rounded-3xl bg-white/80 p-2',
   head: 'flex items-center justify-between px-4 pt-3 pb-2',
   title: 'text-base font-medium text-primary',
-  chip: 'rounded-full bg-primary px-3 py-1 text-xs font-medium text-white',
+  chip: `${CHIP} bg-primary`,
+  // The same chip in another fill (a literal class, e.g. FLOW's).
+  chipOf: (fill: string) => `${CHIP} ${fill}`,
   table: 'w-full border-separate border-spacing-y-1',
   th: 'px-3 h-8 text-xs font-medium text-zinc-500',
   tr: '[&>td]:bg-primary-container/40 hover:[&>td]:bg-primary-container [&>td:first-child]:rounded-l-full [&>td:last-child]:rounded-r-full',

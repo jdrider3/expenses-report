@@ -261,7 +261,7 @@ func savingsFit(q queryer, board, month int64) error {
 		return err
 	}
 	if s := d.Summary; s.AhorroPlaneado > s.AhorroMaximo {
-		return fmt.Errorf("%w: el ahorro fijo no puede superar %s, lo que queda de los ingresos (%s) después de los gastos fijos (%s) y del presupuesto para Otros gastos (%s)",
+		return fmt.Errorf("%w: el ahorro fijo no puede superar %s, lo que queda de los ingresos (%s) después de los gastos fijos (%s) y del presupuesto para Otros gastos (%s). Baja el ahorro fijo (también el de Plantillas) o agrega ingresos",
 			ErrInvalid, pesos(s.AhorroMaximo), pesos(s.IngresosEsperados), pesos(s.GastosFijos), pesos(s.PresupuestoFondo))
 	}
 	return nil
@@ -369,9 +369,25 @@ func getMonth(q queryer, board, id int64) (*MonthDetail, error) {
 	d.Summary = summary.Calculate(sumInc, sumFixed, sumContrib, sumVar, d.Month.SavingsBase, d.SavingsGoal)
 	// A closed month keeps the numbers it was closed with, also when the way of calculating them has changed since.
 	if d.Report != nil {
-		d.Summary = d.Report.Summary
+		d.Summary = d.Report.withSavings()
 	}
 	return d, nil
+}
+
+// withSavings is the report's summary. A report written before the fixed Ahorro came off the Saldo has none of the savings
+// fields: its Saldo never had the Ahorro taken off, so the fixed Ahorro and the goal it was closed with (kept beside the
+// summary) plus that Saldo give the same progress the panel shows for any month.
+func (r *CloseReport) withSavings() summary.Summary {
+	s := r.Summary
+	if s.AhorroPlaneado != 0 || s.AhorroFijo != 0 || s.MetaAhorro != 0 || (r.AhorroBase == 0 && r.AhorroMeta == 0) {
+		return s
+	}
+	s.AhorroFijo, s.AhorroPlaneado, s.MetaAhorro = r.AhorroBase, r.AhorroBase, r.AhorroMeta
+	s.AhorroPosible = max(0, s.AhorroFijo+s.SaldoMes)
+	if s.MetaAhorro > 0 {
+		s.PorcentajeMeta = (100*s.AhorroPosible + s.MetaAhorro/2) / s.MetaAhorro
+	}
+	return s
 }
 
 // ---------- Fixed expenses ----------

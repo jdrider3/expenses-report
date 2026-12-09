@@ -141,7 +141,7 @@ describe('OtherExpensesTable', () => {
         await addExpense()
         const notice = screen.getByRole('alert')
         expect(notice).toHaveTextContent(`Superaste el presupuesto de Otros gastos por ${formatCOP(300_000)}`)
-        expect(notice).toHaveTextContent('Ese dinero se toma de tu ahorro')
+        expect(notice).toHaveTextContent('Ese dinero sale de tu saldo')
       })
 
       it('says the fixed Ahorro went down once the saldo is used up', async () => {

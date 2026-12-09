@@ -25,7 +25,7 @@ export function Section({ title, total, flow, neutralTotal, totalColor, classNam
         </h2>
         {total && (
           <span
-            className={tone && !neutralTotal && !totalColor ? t.chip.replace('bg-primary', tone.fill) : t.chip}
+            className={tone && !neutralTotal && !totalColor ? t.chipOf(tone.fill) : t.chip}
             style={totalColor ? { backgroundColor: totalColor } : undefined}
           >
             {total}

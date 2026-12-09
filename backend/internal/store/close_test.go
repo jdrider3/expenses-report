@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -761,5 +762,33 @@ func TestPesosWritesAmountsLikeTheApp(t *testing.T) {
 		if got := pesos(n); got != want {
 			t.Errorf("%d: got %q want %q", n, got, want)
 		}
+	}
+}
+
+func TestAnOldReportWithoutSavingsFieldsKeepsItsAhorroAndGoal(t *testing.T) {
+	s := newStore(t)
+	id := settledMonth(t, s, 2026, 1, 1000, 300, 100)
+	if err := s.CloseMonth(ctx, id, DestAhorro); err != nil {
+		t.Fatal(err)
+	}
+	// Rewrite the stored report the way it was before the savings fields existed.
+	var snap string
+	if err := s.DB.QueryRow(`SELECT close_snapshot FROM months WHERE id=?`, id).Scan(&snap); err != nil {
+		t.Fatal(err)
+	}
+	var r CloseReport
+	if err := json.Unmarshal([]byte(snap), &r); err != nil {
+		t.Fatal(err)
+	}
+	r.AhorroBase, r.AhorroMeta = 200, 1000
+	r.Summary.AhorroFijo, r.Summary.AhorroPlaneado, r.Summary.MetaAhorro, r.Summary.AhorroPosible, r.Summary.PorcentajeMeta = 0, 0, 0, 0, 0
+	r.Summary.SaldoMes = 600
+	b, _ := json.Marshal(r)
+	if _, err := s.DB.Exec(`UPDATE months SET close_snapshot=? WHERE id=?`, string(b), id); err != nil {
+		t.Fatal(err)
+	}
+	got := mustGet(t, s, id).Summary
+	if got.AhorroFijo != 200 || got.AhorroPlaneado != 200 || got.MetaAhorro != 1000 || got.AhorroPosible != 800 || got.PorcentajeMeta != 80 || got.SaldoMes != 600 {
+		t.Fatalf("legacy report: %+v", got)
 	}
 }
