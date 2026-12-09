@@ -50,15 +50,20 @@ describe('SummaryBox', () => {
 
   it('shows the fixed Ahorro as text when it cannot be changed', () => {
     render(<SummaryBox s={summary()} />)
-    expect(screen.queryByLabelText('Ahorro fijo')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('ahorro fijo')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Desbloquear ahorro fijo' })).not.toBeInTheDocument()
   })
 
-  it('changes the fixed Ahorro, offering to save only once it differs', async () => {
+  it('keeps the fixed Ahorro locked until the padlock is confirmed, then saves a change', async () => {
     const onSave = vi.fn().mockResolvedValue(undefined)
     render(<SummaryBox s={summary({ ahorroFijo: 500_000 })} onSavingsChange={onSave} />)
-    const input = screen.getByLabelText('Ahorro fijo')
+    expect(screen.queryByLabelText('ahorro fijo')).not.toBeInTheDocument()
+    expect(screen.getByText('Ahorro fijo').parentElement).toHaveTextContent(formatCOP(500_000))
+    await userEvent.click(screen.getByRole('button', { name: 'Desbloquear ahorro fijo' }))
+    expect(screen.getByText(/cambiarlo cambia el saldo/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Desbloquear' }))
+    const input = screen.getByLabelText('ahorro fijo')
     expect(input).toHaveValue(moneyValue(500_000))
-    expect(screen.queryByRole('button', { name: 'Guardar' })).not.toBeInTheDocument()
     await userEvent.clear(input)
     await userEvent.type(input, '750000')
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))

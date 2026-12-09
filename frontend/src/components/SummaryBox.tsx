@@ -36,7 +36,7 @@ export default function SummaryBox({ s, onSavingsChange }: { s: Summary; onSavin
         <Pill flow="out" label="Otros gastos">{SIGN.out} {formatCOP(s.gastadoFondo)}</Pill>
         {/* The key starts the draft over when the saved amount changes. */}
         <Pill flow="save" label="Ahorro fijo">
-          {onSavingsChange ? <AmountEditor key={s.ahorroFijo} label="Ahorro fijo" value={s.ahorroFijo} onSave={onSavingsChange} /> : formatCOP(s.ahorroFijo)}
+          {onSavingsChange ? <AmountEditor key={s.ahorroFijo} label="ahorro fijo" value={s.ahorroFijo} onSave={onSavingsChange} warning="El ahorro fijo se descuenta del saldo de este mes: cambiarlo cambia el saldo y el avance hacia la meta." /> : formatCOP(s.ahorroFijo)}
         </Pill>
       </div>
     </section>

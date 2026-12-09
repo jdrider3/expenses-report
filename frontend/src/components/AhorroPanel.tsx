@@ -4,6 +4,8 @@ import { useReadOnly } from '../ui/readOnly'
 import { Section } from '../ui/Section'
 import { formatCOP } from '../util'
 
+const GOAL_WARNING = 'La meta es de todo el tablero: cambiarla cambia el avance de todos los meses abiertos.'
+
 // How far the month gets toward the savings goal. The fixed Ahorro is already set aside; what is left of the Saldo
 // can go to the goal too, so every peso spent in Otros gastos lowers the percent. All numbers come from the backend.
 // onGoalChange, only given while the month is open, makes the goal editable here (it is the board's goal, as in Plantillas).
@@ -15,7 +17,7 @@ export function AhorroPanel({ s, onGoalChange }: { s: Summary; onGoalChange?: (g
       <Section title="Meta de ahorro" flow="save">
         <div className="flex flex-col gap-2 px-4 pb-4">
           <p className="text-zinc-600">Aún no defines una meta de ahorro.</p>
-          {editable && onGoalChange && <AmountEditor key={s.metaAhorro} label="Meta de ahorro" value={0} onSave={onGoalChange} />}
+          {editable && onGoalChange && <AmountEditor key={s.metaAhorro} label="meta de ahorro" value={0} onSave={onGoalChange} warning={GOAL_WARNING} />}
         </div>
       </Section>
     )
@@ -43,7 +45,7 @@ export function AhorroPanel({ s, onGoalChange }: { s: Summary; onGoalChange?: (g
           <dd className="border-t border-save/30 pt-1 text-right font-medium">{formatCOP(s.ahorroPosible)}</dd>
           <dt className="text-zinc-600">Meta</dt>
           <dd className="text-right">
-            {editable && onGoalChange ? <AmountEditor key={s.metaAhorro} label="Meta de ahorro" value={s.metaAhorro} onSave={onGoalChange} /> : formatCOP(s.metaAhorro)}
+            {editable && onGoalChange ? <AmountEditor key={s.metaAhorro} label="meta de ahorro" value={s.metaAhorro} onSave={onGoalChange} warning={GOAL_WARNING} /> : formatCOP(s.metaAhorro)}
           </dd>
         </dl>
         <p className={reached ? 'text-ok' : 'text-zinc-600'}>
