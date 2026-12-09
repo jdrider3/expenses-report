@@ -92,7 +92,9 @@ describe('BoardLayout: which board is shown', () => {
 
 describe('BoardLayout: managing boards', () => {
   it('creates a board and opens it', async () => {
-    vi.mocked(api.createBoard).mockResolvedValue({ id: 3, name: 'Viajes', icon: 'travel', access: 'owner' })
+    // Like the server, which lists the new board when the boards are read again on arriving at its address.
+    const created: Board = { id: 3, name: 'Viajes', icon: 'travel', access: 'owner' }
+    vi.mocked(api.createBoard).mockImplementation(async () => { vi.mocked(api.listBoards).mockResolvedValue([...BOARDS, created]); return created })
     setup()
     await manage()
     await userEvent.type(screen.getByLabelText('Nuevo tablero'), ' Viajes ')
