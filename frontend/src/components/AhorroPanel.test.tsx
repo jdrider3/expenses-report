@@ -94,7 +94,7 @@ describe('AhorroPanel', () => {
 
   it('still lets the fixed Ahorro be changed while there is no goal', async () => {
     const onSavings = vi.fn().mockResolvedValue(undefined)
-    render(<AhorroPanel s={summary({ metaAhorro: 0, porcentajeMeta: 0, ahorroFijo: 0 })} onSavingsChange={onSavings} />)
+    render(<AhorroPanel s={summary({ metaAhorro: 0, porcentajeMeta: 0, ahorroFijo: 0, ahorroPlaneado: 0 })} onSavingsChange={onSavings} />)
     await userEvent.type(screen.getByLabelText('ahorro fijo'), '200000')
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
     expect(onSavings).toHaveBeenCalledWith(200_000)
@@ -119,5 +119,29 @@ describe('AhorroPanel', () => {
     expect(over).toBe(full)
     expect(belowRed).toBe(red)
     expect(new Set([full, high, mid, low, red]).size).toBe(5)
+  })
+
+  it('shows the Ahorro actually set aside, and says it went down when the saldo ran out', () => {
+    render(<AhorroPanel s={summary({ ahorroPlaneado: 500_000, ahorroFijo: 300_000, saldoMes: 0, ahorroPosible: 300_000 })} />)
+    expect(screen.getByText('Ahorro fijo').nextElementSibling).toHaveTextContent(money(300_000))
+    expect(screen.getByText(`El ahorro fijo bajó de ${money(500_000)} a ${money(300_000)} para cubrir los gastos.`)).toBeInTheDocument()
+  })
+
+  it('does not say it went down when the planned Ahorro is covered', () => {
+    render(<AhorroPanel s={summary()} />)
+    expect(screen.queryByText(/El ahorro fijo bajó/)).not.toBeInTheDocument()
+  })
+
+  it('edits the planned fixed Ahorro, not the lowered one, and says so when there is no goal either', async () => {
+    const onSavings = vi.fn().mockResolvedValue(undefined)
+    const lowered = { ahorroPlaneado: 500_000, ahorroFijo: 300_000, saldoMes: 0 }
+    const { unmount } = render(<AhorroPanel s={summary(lowered)} onSavingsChange={onSavings} />)
+    expect(screen.getByText('Ahorro fijo').nextElementSibling).toHaveTextContent(money(300_000))
+    await userEvent.click(screen.getByRole('button', { name: 'Desbloquear ahorro fijo' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Desbloquear' }))
+    expect(screen.getByLabelText('ahorro fijo')).toHaveValue(moneyValue(500_000))
+    unmount()
+    render(<AhorroPanel s={summary({ ...lowered, metaAhorro: 0, porcentajeMeta: 0 })} />)
+    expect(screen.getByText(/El ahorro fijo bajó de/)).toBeInTheDocument()
   })
 })

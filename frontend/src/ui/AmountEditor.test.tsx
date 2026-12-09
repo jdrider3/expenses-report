@@ -23,6 +23,14 @@ describe('AmountEditor', () => {
     expect(screen.queryByLabelText('meta')).not.toBeInTheDocument()
   })
 
+  it('can show another amount than the one it edits while locked', async () => {
+    render(<AmountEditor label="meta" value={1_000} display={400} onSave={vi.fn()} warning={WARNING} />)
+    expect(screen.getByText(money(400))).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Desbloquear meta' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Desbloquear' }))
+    expect(screen.getByLabelText('meta')).toHaveValue(moneyValue(1_000))
+  })
+
   it('asks before unlocking, saying what changing it affects, and stays locked if you cancel', async () => {
     setup(1_000)
     await userEvent.click(screen.getByRole('button', { name: 'Desbloquear meta' }))

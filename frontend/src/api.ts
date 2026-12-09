@@ -50,7 +50,8 @@ export interface Summary {
   presupuestoFondo: number; gastadoFondo: number; disponibleFondo: number
   saldoMes: number
   // The month's fixed Ahorro (already taken off saldoMes), the goal and how much of it the month reaches.
-  ahorroFijo: number; metaAhorro: number; ahorroPosible: number; porcentajeMeta: number
+  // ahorroFijo is what is actually set aside: the planned amount, or less when the month's money does not cover it.
+  ahorroFijo: number; ahorroPlaneado: number; metaAhorro: number; ahorroPosible: number; porcentajeMeta: number
 }
 // Where the final Saldo of a month goes when it is closed.
 export type CloseDestination = 'Ahorro' | 'Siguiente'

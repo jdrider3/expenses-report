@@ -18,9 +18,14 @@ export function AhorroPanel({ s, onSavingsChange, onGoalChange }: {
   onGoalChange?: (amount: number) => Promise<void>
 }) {
   const readOnly = useReadOnly()
+  // The amount planned is what is edited; what shows is what is actually set aside, which is less when the Saldo ran out.
   const fixed = onSavingsChange
-    ? <AmountEditor key={s.ahorroFijo} label="ahorro fijo" value={s.ahorroFijo} onSave={onSavingsChange} warning={SAVINGS_WARNING} />
+    ? <AmountEditor key={s.ahorroPlaneado} label="ahorro fijo" value={s.ahorroPlaneado} display={s.ahorroFijo} onSave={onSavingsChange} warning={SAVINGS_WARNING} />
     : formatCOP(s.ahorroFijo)
+  const lowered = s.ahorroPlaneado > s.ahorroFijo
+  const loweredNote = lowered && (
+    <p className="text-warn">El ahorro fijo bajó de {formatCOP(s.ahorroPlaneado)} a {formatCOP(s.ahorroFijo)} para cubrir los gastos.</p>
+  )
 
   if (s.metaAhorro <= 0) {
     return (
@@ -39,6 +44,7 @@ export function AhorroPanel({ s, onSavingsChange, onGoalChange }: {
               </>
             )}
           </dl>
+          {loweredNote}
         </div>
       </Section>
     )
@@ -72,6 +78,7 @@ export function AhorroPanel({ s, onSavingsChange, onGoalChange }: {
               : formatCOP(s.metaAhorro)}
           </dd>
         </dl>
+        {loweredNote}
         <p className={reached ? 'font-medium' : 'text-zinc-600'} style={reached ? { color } : undefined}>
           {reached
             ? `Con lo que llevas alcanzas la meta${s.ahorroPosible > s.metaAhorro ? ` y te sobran ${formatCOP(s.ahorroPosible - s.metaAhorro)}` : ''}.`

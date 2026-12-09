@@ -144,16 +144,21 @@ describe('OtherExpensesTable', () => {
         expect(notice).toHaveTextContent('Ese dinero se toma de tu ahorro')
       })
 
-      it('says the fixed Ahorro is going down when there is no saldo left', async () => {
-        await addExpense(summary({ ...OVER, saldoMes: -200_000, ahorroPosible: 300_000 }))
+      it('says the fixed Ahorro went down once the saldo is used up', async () => {
+        await addExpense(summary({ ...OVER, saldoMes: 0, ahorroFijo: 300_000, ahorroPlaneado: 500_000, ahorroPosible: 300_000 }))
         expect(screen.getByRole('alert')).toHaveTextContent(
-          `Ya no queda saldo disponible, así que el ahorro fijo está bajando: este mes ahorrarías ${formatCOP(300_000)} de los ${formatCOP(500_000)} que apartaste.`,
+          `Ya no queda saldo disponible, así que el ahorro fijo bajó a ${formatCOP(300_000)} de los ${formatCOP(500_000)} que apartaste.`,
         )
       })
 
-      it('only says there is no saldo left when there was no fixed Ahorro', async () => {
-        await addExpense(summary({ ...OVER, saldoMes: -200_000, ahorroFijo: 0, ahorroPosible: 0 }))
-        expect(screen.getByRole('alert')).toHaveTextContent('Ya no queda saldo disponible, así que el ahorro fijo está bajando.')
+      it('says what spending more will do when the saldo is exactly used up', async () => {
+        await addExpense(summary({ ...OVER, saldoMes: 0, ahorroFijo: 500_000, ahorroPlaneado: 500_000 }))
+        expect(screen.getByRole('alert')).toHaveTextContent('lo que gastes desde ahora baja el ahorro fijo')
+      })
+
+      it('says the month is negative once there is no fixed Ahorro left either', async () => {
+        await addExpense(summary({ ...OVER, saldoMes: -200_000, ahorroFijo: 0, ahorroPlaneado: 500_000, ahorroPosible: 0 }))
+        expect(screen.getByRole('alert')).toHaveTextContent('Ya no queda saldo ni ahorro fijo: el mes quedó en negativo.')
       })
 
       it('stays quiet before anything is added, even when the budget is already overspent', () => {

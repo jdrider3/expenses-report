@@ -686,3 +686,31 @@ func TestAClosedMonthKeepsTheNumbersItWasClosedWith(t *testing.T) {
 		t.Fatalf("saldo %d, want the closed report's 600", d.Summary.SaldoMes)
 	}
 }
+
+func TestAShortfallLowersTheFixedAhorroAndClosesWithIt(t *testing.T) {
+	s := newStore(t)
+	id := settledMonth(t, s, 2026, 1, 1000, 300, 600) // 100 left before the fixed Ahorro
+	if err := s.SetSavings(ctx, id, i(250), nil); err != nil {
+		t.Fatal(err)
+	}
+	d := mustGet(t, s, id)
+	if d.Month.SavingsBase != 250 || d.Summary.AhorroPlaneado != 250 || d.Summary.AhorroFijo != 100 || d.Summary.SaldoMes != 0 {
+		t.Fatalf("planned 250, only 100 covered: %+v", d.Summary)
+	}
+	// The plan is kept: with room again the whole fixed Ahorro comes back.
+	if err := s.DeleteVariable(d.Variable[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if d = mustGet(t, s, id); d.Summary.AhorroFijo != 250 || d.Summary.SaldoMes != 450 {
+		t.Fatalf("with room again: %+v", d.Summary)
+	}
+	if err := s.SaveVariable(&VariableExpense{MonthID: id, Date: "2026-01-07", Concept: "Mercado", Amount: 600}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CloseMonth(ctx, id, DestSiguiente); err != nil {
+		t.Fatal(err)
+	}
+	if r := mustGet(t, s, id).Report; r.AhorroBase != r.Summary.AhorroFijo || r.AhorroCierre != r.Summary.AhorroFijo {
+		t.Fatalf("the report holds the Ahorro actually set aside: %+v", r)
+	}
+}
