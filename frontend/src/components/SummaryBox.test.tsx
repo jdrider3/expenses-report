@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { summary } from '../test/fixtures'
 import { money as formatCOP } from '../test/format'
@@ -12,7 +13,8 @@ describe('SummaryBox', () => {
     render(<SummaryBox s={s} />)
     expect(box()).toHaveTextContent('Saldo del mes')
     expect(box()).toHaveTextContent(formatCOP(s.saldoMes))
-    expect(box()).toHaveTextContent('ingresos − gastos fijos − otros gastos − ahorro fijo')
+    expect(screen.getByRole('button', { name: /Saldo del mes/ })).toHaveAttribute('title', 'ingresos − gastos fijos − otros gastos − ahorro fijo')
+    expect(box()).not.toHaveTextContent('ingresos − gastos fijos − otros gastos − ahorro fijo')
     expect(screen.getByText('Ingresos esperados').parentElement).toHaveTextContent(`+ ${formatCOP(s.ingresosEsperados)}`)
     expect(screen.getByText('Gastos fijos').parentElement).toHaveTextContent(`− ${formatCOP(s.gastosFijos)}`)
     expect(screen.getByText('Otros gastos').parentElement).toHaveTextContent(`− ${formatCOP(s.gastadoFondo)}`)
@@ -38,11 +40,36 @@ describe('SummaryBox', () => {
 
   it('highlights a negative saldo', () => {
     render(<SummaryBox s={summary({ saldoMes: -500_000 })} />)
-    expect(screen.getByText(formatCOP(-500_000))).toHaveClass('text-red-200')
+    expect(screen.getByRole('button', { name: /Saldo del mes/ })).toHaveClass('text-red-200')
   })
 
   it('does not highlight a positive saldo', () => {
     render(<SummaryBox s={summary({ saldoMes: 700_000 })} />)
-    expect(screen.getByText(formatCOP(700_000))).not.toHaveClass('text-red-200')
+    expect(screen.getByRole('button', { name: /Saldo del mes/ })).not.toHaveClass('text-red-200')
+  })
+
+  it('shows the calculation with the numbers only when the saldo is clicked, and hides it again', async () => {
+    const s = summary()
+    render(<SummaryBox s={s} />)
+    const button = screen.getByRole('button', { name: /Saldo del mes/ })
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('region', { name: 'Cálculo del saldo' })).not.toBeInTheDocument()
+    await userEvent.click(button)
+    const calc = within(screen.getByRole('region', { name: 'Cálculo del saldo' }))
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    expect(calc.getByText('Ingresos esperados').nextElementSibling).toHaveTextContent(formatCOP(s.ingresosEsperados))
+    expect(calc.getByText('− Gastos fijos').nextElementSibling).toHaveTextContent(formatCOP(s.gastosFijos))
+    expect(calc.getByText('− Otros gastos').nextElementSibling).toHaveTextContent(formatCOP(s.gastadoFondo))
+    expect(calc.getByText('− Ahorro fijo').nextElementSibling).toHaveTextContent(formatCOP(s.ahorroFijo))
+    expect(calc.getByText('Saldo del mes').nextElementSibling).toHaveTextContent(formatCOP(s.saldoMes))
+    await userEvent.click(button)
+    expect(screen.queryByRole('region', { name: 'Cálculo del saldo' })).not.toBeInTheDocument()
+  })
+
+  it('closes the calculation with Escape', async () => {
+    render(<SummaryBox s={summary()} />)
+    await userEvent.click(screen.getByRole('button', { name: /Saldo del mes/ }))
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('region', { name: 'Cálculo del saldo' })).not.toBeInTheDocument()
   })
 })
