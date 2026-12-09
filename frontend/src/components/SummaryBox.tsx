@@ -1,9 +1,6 @@
-import { useState } from 'react'
 import type { Summary } from '../api'
 import { FLOW, type Flow } from '../ui/Section'
-import { MoneyInput } from '../ui/MoneyInput'
-import { btn, field } from '../ui/styles'
-import { useBusy } from '../ui/useBusy'
+import { AmountEditor } from '../ui/AmountEditor'
 import { formatCOP } from '../util'
 
 const SIGN = { in: '+', out: '−', save: '' } as const
@@ -20,20 +17,8 @@ function Pill({ flow, label, children }: { flow: Flow; label: string; children: 
   )
 }
 
-// The fixed Ahorro is edited right here while the month is open (onSave given); otherwise it is just shown.
-function AhorroFijo({ value, onSave }: { value: number; onSave?: (amount: number) => Promise<void> }) {
-  const [draft, setDraft] = useState(value)
-  const [busy, run] = useBusy()
-  if (!onSave) return <>{formatCOP(value)}</>
-  return (
-    <span className="flex items-center gap-2">
-      <MoneyInput aria-label="Ahorro fijo" className={`${field} w-32 text-right text-sm`} value={draft} onChange={setDraft} />
-      {draft !== value && <button type="button" disabled={busy} className={btn.tonal} onClick={() => run(() => onSave(draft))}>Guardar</button>}
-    </span>
-  )
-}
-
-// The month at a glance. Everything comes from the backend Summary; onSavingsChange is only given while the month is open.
+// The month at a glance. Everything comes from the backend Summary; onSavingsChange, only given while the month is open,
+// makes the fixed Ahorro editable here.
 export default function SummaryBox({ s, onSavingsChange }: { s: Summary; onSavingsChange?: (amount: number) => Promise<void> }) {
   return (
     <section
@@ -50,7 +35,9 @@ export default function SummaryBox({ s, onSavingsChange }: { s: Summary; onSavin
         <Pill flow="out" label="Gastos fijos">{SIGN.out} {formatCOP(s.gastosFijos)}</Pill>
         <Pill flow="out" label="Otros gastos">{SIGN.out} {formatCOP(s.gastadoFondo)}</Pill>
         {/* The key starts the draft over when the saved amount changes. */}
-        <Pill flow="save" label="Ahorro fijo"><AhorroFijo key={s.ahorroFijo} value={s.ahorroFijo} onSave={onSavingsChange} /></Pill>
+        <Pill flow="save" label="Ahorro fijo">
+          {onSavingsChange ? <AmountEditor key={s.ahorroFijo} label="Ahorro fijo" value={s.ahorroFijo} onSave={onSavingsChange} /> : formatCOP(s.ahorroFijo)}
+        </Pill>
       </div>
     </section>
   )

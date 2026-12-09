@@ -1,7 +1,9 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
 import { summary } from '../test/fixtures'
-import { money } from '../test/format'
+import { money, moneyValue } from '../test/format'
+import { ReadOnlyContext } from '../ui/readOnly'
 import { AhorroPanel } from './AhorroPanel'
 
 const panel = () => screen.getByRole('region', { name: 'Meta de ahorro' })
@@ -40,5 +42,33 @@ describe('AhorroPanel', () => {
     render(<AhorroPanel s={summary({ metaAhorro: 0, porcentajeMeta: 0 })} />)
     expect(panel()).toHaveTextContent('Aún no defines una meta de ahorro')
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+  })
+
+  it('changes the goal in place when it can be edited', async () => {
+    const onGoal = vi.fn().mockResolvedValue(undefined)
+    render(<AhorroPanel s={summary({ metaAhorro: 800_000 })} onGoalChange={onGoal} />)
+    const input = screen.getByLabelText('Meta de ahorro')
+    expect(input).toHaveValue(moneyValue(800_000))
+    await userEvent.clear(input)
+    await userEvent.type(input, '1200000')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(onGoal).toHaveBeenCalledWith(1_200_000)
+  })
+
+  it('sets a first goal when there is none', async () => {
+    const onGoal = vi.fn().mockResolvedValue(undefined)
+    render(<AhorroPanel s={summary({ metaAhorro: 0, porcentajeMeta: 0 })} onGoalChange={onGoal} />)
+    await userEvent.type(screen.getByLabelText('Meta de ahorro'), '500000')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(onGoal).toHaveBeenCalledWith(500_000)
+  })
+
+  it('shows the goal as text when it cannot be edited, in a month or in a board shared for viewing', () => {
+    const { rerender } = render(<AhorroPanel s={summary({ metaAhorro: 800_000 })} />)
+    expect(screen.queryByLabelText('Meta de ahorro')).not.toBeInTheDocument()
+    rerender(<ReadOnlyContext.Provider value><AhorroPanel s={summary({ metaAhorro: 800_000 })} onGoalChange={vi.fn()} /></ReadOnlyContext.Provider>)
+    expect(screen.queryByLabelText('Meta de ahorro')).not.toBeInTheDocument()
+    rerender(<ReadOnlyContext.Provider value><AhorroPanel s={summary({ metaAhorro: 0 })} onGoalChange={vi.fn()} /></ReadOnlyContext.Provider>)
+    expect(screen.queryByLabelText('Meta de ahorro')).not.toBeInTheDocument()
   })
 })
