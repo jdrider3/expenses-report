@@ -8,7 +8,8 @@ import { formatCOP } from '../util'
 // can go to the goal too, so every peso spent in Otros gastos lowers the percent. All numbers come from the backend.
 // onGoalChange, only given while the month is open, makes the goal editable here (it is the board's goal, as in Plantillas).
 export function AhorroPanel({ s, onGoalChange }: { s: Summary; onGoalChange?: (goal: number) => Promise<void> }) {
-  const editable = Boolean(onGoalChange) && !useReadOnly()
+  const readOnly = useReadOnly()
+  const editable = Boolean(onGoalChange) && !readOnly
   if (s.metaAhorro <= 0) {
     return (
       <Section title="Meta de ahorro" flow="save">
