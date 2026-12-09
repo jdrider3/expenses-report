@@ -1,6 +1,12 @@
 // A separate set of finances (for example "Casa" or "Personal").
 export type BoardIcon = 'personal' | 'home' | 'savings' | 'family' | 'car' | 'travel' | 'business' | 'education'
-export interface Board { id: number; name: string; icon: BoardIcon }
+// What the signed-in user can do with a board. Editors change everything inside it but not the board itself.
+export type ShareMode = 'view' | 'edit'
+export type BoardAccess = 'owner' | ShareMode
+// owner: who shared it (only on boards of someone else).
+export interface Board { id: number; name: string; icon: BoardIcon; access: BoardAccess; owner?: string }
+// Someone a board is shared with: what the owner typed, whether or not such an account exists.
+export interface Share { id: number; email: string; mode: ShareMode }
 export type FixedStatus = 'Pendiente' | 'Pagado' | 'N/A'
 export type IncomeStatus = 'Pendiente' | 'Recibido' | 'N/A'
 
@@ -97,6 +103,9 @@ export class ApiError extends Error {
 export type SessionEvent = 'unauthorized' | 'must-change-password'
 const sessionListeners = new Set<(event: SessionEvent) => void>()
 
+// Called when a board request is refused: the access to the board may have been removed or reduced.
+const boardListeners = new Set<() => void>()
+
 const LOGIN_URL = '/api/auth/login'
 
 function notifySession(event: SessionEvent) {
@@ -120,6 +129,9 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
     // A 401 on the login form just means wrong credentials; anywhere else it means the session is gone.
     if (res.status === 401 && url !== LOGIN_URL) notifySession('unauthorized')
     if (res.status === 403 && code === 'must_change_password') notifySession('must-change-password')
+    if (url.startsWith('/api/boards/') && (res.status === 404 || code === 'read_only')) {
+      for (const listener of [...boardListeners]) listener()
+    }
     throw new ApiError(msg, res.status, code)
   }
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T)
@@ -135,6 +147,11 @@ export const api = {
     sessionListeners.add(listener)
     return () => { sessionListeners.delete(listener) }
   },
+  // Calls back when a request on a board is refused as not found or read only. Returns the unsubscribe.
+  onBoardDenied: (listener: () => void) => {
+    boardListeners.add(listener)
+    return () => { boardListeners.delete(listener) }
+  },
   login: (username: string, password: string) => req<User>('POST', LOGIN_URL, { username, password }),
   // The empty JSON body is needed: the API only accepts JSON writes.
   logout: () => req<void>('POST', '/api/auth/logout', {}),
@@ -145,6 +162,11 @@ export const api = {
   createBoard: (name: string, icon: BoardIcon) => req<Board>('POST', '/api/boards', { name, icon }),
   updateBoard: (id: number, name: string, icon: BoardIcon) => req<Board>('PUT', `/api/boards/${id}`, { name, icon }),
   deleteBoard: (id: number) => req<void>('DELETE', `/api/boards/${id}`),
+  listShares: (board: number) => req<Share[]>('GET', `/api/boards/${board}/shares`),
+  // Adds a share or changes its mode. email is a username when the server has no Google or Microsoft login.
+  saveShare: (board: number, email: string, mode: ShareMode) => req<Share>('PUT', `/api/boards/${board}/shares`, { email, mode }),
+  removeShare: (board: number, id: number) => req<void>('DELETE', `/api/boards/${board}/shares/${id}`),
+  leaveBoard: (board: number) => req<void>('DELETE', `/api/boards/${board}/membership`),
   listUsers: () => req<User[]>('GET', '/api/admin/users'),
   createUser: (input: NewAccount) => req<CreatedAccount>('POST', '/api/admin/users', input),
   // Only the fields given are changed.

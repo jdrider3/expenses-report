@@ -35,7 +35,7 @@ export function DeleteUserDialog({ username, onConfirm, onClose }: Props) {
     <Modal title="Eliminar usuario" onClose={onClose}>
       <form onSubmit={submit} className="mt-4 flex flex-col gap-3">
         <p className="text-zinc-600">
-          Se eliminará la cuenta de {username} y todos sus datos (meses, gastos, ingresos y plantillas). No se puede deshacer.
+          Se eliminará la cuenta de {username} y todos sus datos (meses, gastos, ingresos y plantillas). Sus tableros también desaparecerán para las personas con quienes los comparte. No se puede deshacer.
         </p>
         <label htmlFor={inputId} className="text-sm font-medium text-zinc-600">Escribe {username} para confirmar</label>
         <input id={inputId} className={field} autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />

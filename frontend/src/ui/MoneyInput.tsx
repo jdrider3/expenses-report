@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { formatCOP, toInt } from '../util'
+import { useReadOnly } from './readOnly'
 
 interface Props {
   value: number
@@ -14,6 +15,7 @@ interface Props {
 // digits while focused, so the caret never jumps while typing.
 export function MoneyInput({ value, onChange, className, 'aria-label': label, placeholder, id }: Props) {
   const [focused, setFocused] = useState(false)
+  if (useReadOnly()) return <span>{formatCOP(value)}</span>
   return (
     <input
       id={id}

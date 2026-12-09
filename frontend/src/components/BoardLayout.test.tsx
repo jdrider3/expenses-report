@@ -6,9 +6,9 @@ import { api, type Board } from '../api'
 import BoardLayout from './BoardLayout'
 
 vi.mock('../auth', () => ({ useAuth: () => ({ user: { username: 'ana' }, logout: vi.fn() }) }))
-vi.mock('../api', () => ({ api: { listBoards: vi.fn(), createBoard: vi.fn(), updateBoard: vi.fn(), deleteBoard: vi.fn() } }))
+vi.mock('../api', () => ({ api: { listBoards: vi.fn(), createBoard: vi.fn(), updateBoard: vi.fn(), deleteBoard: vi.fn(), onBoardDenied: vi.fn(() => () => {}) } }))
 
-const BOARDS: Board[] = [{ id: 1, name: 'Personal', icon: 'personal' }, { id: 2, name: 'Casa', icon: 'home' }]
+const BOARDS: Board[] = [{ id: 1, name: 'Personal', icon: 'personal', access: 'owner' }, { id: 2, name: 'Casa', icon: 'home', access: 'owner' }]
 const selector = () => screen.getByRole('button', { name: /^Tablero:/ })
 const isOpen = (name: string) => expect(selector()).toHaveAccessibleName(`Tablero: ${name}`)
 const choose = async (name: string) => {
@@ -92,7 +92,9 @@ describe('BoardLayout: which board is shown', () => {
 
 describe('BoardLayout: managing boards', () => {
   it('creates a board and opens it', async () => {
-    vi.mocked(api.createBoard).mockResolvedValue({ id: 3, name: 'Viajes', icon: 'travel' })
+    // Like the server, which lists the new board when the boards are read again on arriving at its address.
+    const created: Board = { id: 3, name: 'Viajes', icon: 'travel', access: 'owner' }
+    vi.mocked(api.createBoard).mockImplementation(async () => { vi.mocked(api.listBoards).mockResolvedValue([...BOARDS, created]); return created })
     setup()
     await manage()
     await userEvent.type(screen.getByLabelText('Nuevo tablero'), ' Viajes ')
@@ -113,7 +115,7 @@ describe('BoardLayout: managing boards', () => {
   })
 
   it('changes the name and icon of a board', async () => {
-    vi.mocked(api.updateBoard).mockResolvedValue({ id: 2, name: 'Hogar', icon: 'savings' })
+    vi.mocked(api.updateBoard).mockResolvedValue({ id: 2, name: 'Hogar', icon: 'savings', access: 'owner' })
     setup()
     await manage()
     await click('Editar Casa')
@@ -128,7 +130,8 @@ describe('BoardLayout: managing boards', () => {
   })
 
   it('deletes the board on screen only after its name is typed, and opens another', async () => {
-    vi.mocked(api.deleteBoard).mockResolvedValue(undefined)
+    // Like the server, which no longer lists a deleted board when the boards are read again.
+    vi.mocked(api.deleteBoard).mockImplementation(async () => { vi.mocked(api.listBoards).mockResolvedValue([BOARDS[0]]) })
     setup('/tableros/2')
     await manage()
     await click('Eliminar Casa')
