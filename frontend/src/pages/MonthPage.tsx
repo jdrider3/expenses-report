@@ -10,6 +10,7 @@ import ContributionsCard from '../components/ContributionsCard'
 import OtherExpensesTable from '../components/OtherExpensesTable'
 import { CloseMonthDialog } from '../components/CloseMonthDialog'
 import { CloseReportView } from '../components/CloseReportView'
+import { useReadOnly } from '../ui/readOnly'
 import { Section } from '../ui/Section'
 import { btn } from '../ui/styles'
 import { useBoardPath } from '../ui/useBoardPath'
@@ -24,6 +25,7 @@ export default function MonthPage() {
   const [actionError, setActionError] = useState('')
   const [busy, run] = useBusy()
   const boardPath = useBoardPath()
+  const readOnly = useReadOnly()
 
   useCrumb(d ? monthLabel(d.month.year, d.month.month) : '')
 
@@ -67,12 +69,12 @@ export default function MonthPage() {
     <main className="mx-auto max-w-[1400px] p-4 sm:p-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-medium">{monthLabel(d.month.year, d.month.month)}</h1>
-        {!closed && <button type="button" className={btn.filled} onClick={() => setClosing(true)}>Cerrar mes</button>}
+        {!closed && !readOnly && <button type="button" className={btn.filled} onClick={() => setClosing(true)}>Cerrar mes</button>}
       </div>
       {closed && (
         <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-muted-container px-4 py-3">
           <span>Mes cerrado el {localDate(d.month.closedAt ?? '')}. Está en modo lectura.</span>
-          <button type="button" disabled={busy} className={btn.tonal} onClick={reopen}>Reabrir mes</button>
+          {!readOnly && <button type="button" disabled={busy} className={btn.tonal} onClick={reopen}>Reabrir mes</button>}
         </div>
       )}
       {actionError && <p role="alert" className="mb-4 rounded-2xl bg-neg/10 px-4 py-3 text-neg">Error: {actionError}</p>}

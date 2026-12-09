@@ -20,6 +20,24 @@ afterEach(() => vi.unstubAllGlobals())
 
 const lastCall = () => fetchMock.mock.calls.at(-1) as [string, RequestInit]
 
+describe('refused board requests', () => {
+  it.each([
+    ['a board that is not found', '/tableros/1', { status: 404 }, undefined, 1],
+    ['a write on a view-only board', '/tableros/1', { status: 403 }, 'read_only', 1],
+    ['another error', '/tableros/1', { status: 500 }, undefined, 0],
+  ])('reports %s', async (_, path, init, code, calls) => {
+    window.history.replaceState(null, '', path)
+    fetchMock.mockResolvedValue(reply({ error: 'no', code }, { ok: false, ...init }))
+    const listener = vi.fn()
+    const off = api.onBoardDenied(listener)
+    await expect(api.listMonths()).rejects.toThrow('no')
+    expect(listener).toHaveBeenCalledTimes(calls)
+    off()
+    await expect(api.listMonths()).rejects.toThrow('no')
+    expect(listener).toHaveBeenCalledTimes(calls)
+  })
+})
+
 describe('request handling', () => {
   it('sends GET requests without a body or content type', async () => {
     fetchMock.mockResolvedValue(reply([{ id: 1, year: 2026, month: 1 }]))
@@ -292,6 +310,10 @@ describe('boards', () => {
   it('lists, creates, renames and deletes them', async () => {
     const calls = [
       [() => api.listBoards(), 'GET', '/api/boards'],
+      [() => api.listShares(1), 'GET', '/api/boards/1/shares'],
+      [() => api.saveShare(1, 'a@b.co', 'view'), 'PUT', '/api/boards/1/shares'],
+      [() => api.removeShare(1, 2), 'DELETE', '/api/boards/1/shares/2'],
+      [() => api.leaveBoard(1), 'DELETE', '/api/boards/1/membership'],
       [() => api.createBoard('Casa', 'home'), 'POST', '/api/boards'],
       [() => api.updateBoard(2, 'Hogar', 'home'), 'PUT', '/api/boards/2'],
       [() => api.deleteBoard(2), 'DELETE', '/api/boards/2'],

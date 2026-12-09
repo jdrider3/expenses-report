@@ -21,5 +21,5 @@ The month's shared spending budget, funded by the two quincenal contributions; O
 _Avoid_: Fondo (alone), common fund
 
 **Tablero**:
-A separate set of finances (Casa, Personal) with its own months, Plantillas and Deudas, shown with a name and an icon. It belongs to one user.
+A separate set of finances (Casa, Personal) with its own months, Plantillas and Deudas, shown with a name and an icon. It belongs to one user, who may share it with others to view or to edit.
 _Avoid_: Grupo, board (in the UI)

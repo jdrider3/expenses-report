@@ -30,10 +30,12 @@ func (s *Store) Ping(ctx context.Context) error { return s.DB.PingContext(ctx) }
 
 // Scope is one board's financial data (months, entries, plantillas, settings, debts). Every query it runs is filtered
 // by the board, and a row of another board behaves as if it did not exist (ErrNotFound). The only way to get one is
-// Account.Board, which checks that the board belongs to the signed-in user.
+// Account.Board, which checks that the signed-in user owns the board or it is shared with them.
 type Scope struct {
-	DB    *sql.DB
-	board int64
+	// ReadOnly marks a board shared for viewing only.
+	ReadOnly bool
+	DB       *sql.DB
+	board    int64
 }
 
 func inList(v string, allowed ...string) bool {

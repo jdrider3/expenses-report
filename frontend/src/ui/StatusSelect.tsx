@@ -1,3 +1,5 @@
+import { useReadOnly } from './readOnly'
+
 const COLOR: Record<string, string> = {
   Pagado: 'bg-ok-container text-ok',
   Recibido: 'bg-ok-container text-ok',
@@ -8,6 +10,7 @@ const COLOR: Record<string, string> = {
 // A <select> styled as a Material status chip.
 export function StatusSelect<T extends string>({ value, options, onChange }:
   { value: T; options: readonly T[]; onChange: (v: T) => void }) {
+  if (useReadOnly()) return <span className={`rounded-full px-3 py-0.5 text-xs font-medium ${COLOR[value]}`}>{value}</span>
   return (
     <select
       aria-label="Estado"

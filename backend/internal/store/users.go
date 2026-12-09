@@ -249,6 +249,13 @@ func updateUser(ctx context.Context, tx *sql.Tx, id int64, in UserUpdate) (befor
 	if err != nil {
 		return nil, nil, fmt.Errorf("update user: %w", err)
 	}
+	// An admin never sees financial data, so what was shared with this person is gone for good, also what was added
+	// while they were one: it must not start working when the role changes back.
+	if cur.Role != next.Role {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM board_shares WHERE grantee=? OR grantee=?`, cur.Email, cur.Username); err != nil {
+			return nil, nil, fmt.Errorf("remove shares: %w", err)
+		}
+	}
 	if cur.Active && !next.Active {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id=?`, id); err != nil {
 			return nil, nil, err

@@ -4,6 +4,7 @@ import { formatCOP } from '../util'
 import { EntryDialog, type EntryValues } from '../ui/EntryDialog'
 import { PATHS, IconButton } from '../ui/icons'
 import { MoneyInput } from '../ui/MoneyInput'
+import { useReadOnly } from '../ui/readOnly'
 import { Section, TableWrap, Th } from '../ui/Section'
 import { StatusSelect } from '../ui/StatusSelect'
 import { btn, cell, t } from '../ui/styles'
@@ -12,6 +13,7 @@ const STATUSES: readonly IncomeStatus[] = ['Pendiente', 'Recibido', 'N/A']
 
 function Row({ e, onChange }: { e: Income; onChange: () => void }) {
   const [amount, setAmount] = useState(e.amount)
+  const readOnly = useReadOnly()
   const save = async (next: Income) => {
     await api.saveIncome(next)
     onChange()
@@ -27,7 +29,7 @@ function Row({ e, onChange }: { e: Income; onChange: () => void }) {
       </td>
       <td className={`${t.td} whitespace-nowrap text-right`}>
         {amount !== e.amount && <IconButton label="Guardar" d={PATHS.check} tone="primary" onClick={() => save({ ...e, amount })} />}
-        <IconButton label="Eliminar" d={PATHS.trash} tone="danger" onClick={async () => { await api.deleteIncome(e.id); onChange() }} />
+        {!readOnly && <IconButton label="Eliminar" d={PATHS.trash} tone="danger" onClick={async () => { await api.deleteIncome(e.id); onChange() }} />}
       </td>
     </tr>
   )
@@ -36,6 +38,7 @@ function Row({ e, onChange }: { e: Income; onChange: () => void }) {
 export default function IncomesTable({ monthId, rows, summary, onChange }:
   { monthId: number; rows: Income[]; summary: Summary; onChange: () => void }) {
   const [adding, setAdding] = useState(false)
+  const readOnly = useReadOnly()
 
   const add = async (v: EntryValues) => {
     await api.saveIncome({ monthId, source: v.name, amount: v.amount, status: 'Pendiente' })
@@ -59,9 +62,11 @@ export default function IncomesTable({ monthId, rows, summary, onChange }:
           </tfoot>
         </table>
       </TableWrap>
-      <div className="px-4 py-3">
-        <button type="button" className={btn.filled} onClick={() => setAdding(true)}>Agregar ingreso</button>
-      </div>
+      {!readOnly && (
+        <div className="px-4 py-3">
+          <button type="button" className={btn.filled} onClick={() => setAdding(true)}>Agregar ingreso</button>
+        </div>
+      )}
       {adding && <EntryDialog title="Nuevo ingreso" nameLabel="Fuente" onSubmit={add} onClose={() => setAdding(false)} />}
     </Section>
   )

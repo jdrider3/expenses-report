@@ -28,34 +28,54 @@ func checkIcon(icon string) error {
 
 // Account is one user's set of boards. Financial data is reached through Board.
 type Account struct {
-	DB  *sql.DB
-	uid int64
+	DB *sql.DB
+	// ByUsername says shares name people by username (no Google or Microsoft login) rather than by email.
+	ByUsername bool
+	uid        int64
 }
 
 // As returns the boards of the user with that id.
 func (s *Store) As(userID int64) *Account { return &Account{DB: s.DB, uid: userID} }
 
-// Board returns the data of one of the user's boards. A board of someone else is ErrNotFound.
+// sharedWithMe joins the shares (s) that name the user (u, bound to the first parameter). Only the column of the
+// current sign-in mode is matched: a share by username left from local use must not reach whoever later signs up and is
+// given that username.
+func (a *Account) sharedWithMe() string {
+	column := "u.email"
+	if a.ByUsername {
+		column = "u.username"
+	}
+	return `FROM board_shares s JOIN users u ON u.id=?1 AND s.grantee=` + column
+}
+
+// Board returns the data of a board the user owns or has been given. Any other board is ErrNotFound. The caller must
+// refuse writes when the Scope is ReadOnly.
 func (a *Account) Board(ctx context.Context, id int64) (*Scope, error) {
-	var found int64
-	err := a.DB.QueryRowContext(ctx, `SELECT id FROM boards WHERE id=? AND user_id=?`, id, a.uid).Scan(&found)
-	if errors.Is(err, sql.ErrNoRows) {
+	var access sql.NullString
+	// MIN prefers edit over view if two shares name the same person.
+	err := a.DB.QueryRowContext(ctx, `SELECT CASE WHEN b.user_id=?1 THEN 'owner' ELSE (SELECT MIN(s.mode) `+a.sharedWithMe()+` WHERE s.board_id=b.id) END
+		FROM boards b WHERE b.id=?2`, a.uid, id).Scan(&access)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !access.Valid) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("open board: %w", err)
 	}
-	return &Scope{DB: a.DB, board: found}, nil
+	return &Scope{DB: a.DB, board: id, ReadOnly: access.String == AccessView}, nil
 }
 
-// ListBoards returns the user's boards, oldest first. A user without any (an admin turned into a regular user) gets
-// the default one, so there is always at least one.
+// ListBoards returns the user's own boards and then the ones shared with them, each group oldest first. A user without
+// any of their own (an admin turned into a regular user) gets the default one, so there is always at least one.
 func (a *Account) ListBoards(ctx context.Context) ([]Board, error) {
 	if _, err := a.DB.ExecContext(ctx, `INSERT INTO boards(user_id,name) SELECT ?1,?2 WHERE NOT EXISTS (SELECT 1 FROM boards WHERE user_id=?1)`,
 		a.uid, db.DefaultBoard); err != nil {
 		return nil, fmt.Errorf("default board: %w", err)
 	}
-	rows, err := a.DB.QueryContext(ctx, `SELECT id,name,icon FROM boards WHERE user_id=? ORDER BY id`, a.uid)
+	rows, err := a.DB.QueryContext(ctx, `SELECT * FROM (SELECT id,name,icon,'owner' AS access,'' AS owner FROM boards WHERE user_id=?1
+		UNION ALL
+		SELECT b.id,b.name,b.icon,MIN(s.mode),COALESCE(o.email,o.username) `+a.sharedWithMe()+`
+		JOIN boards b ON b.id=s.board_id AND b.user_id<>?1 JOIN users o ON o.id=b.user_id GROUP BY b.id
+		) ORDER BY access<>'owner', id`, a.uid)
 	if err != nil {
 		return nil, fmt.Errorf("list boards: %w", err)
 	}
@@ -63,7 +83,7 @@ func (a *Account) ListBoards(ctx context.Context) ([]Board, error) {
 	out := []Board{}
 	for rows.Next() {
 		var b Board
-		if err := rows.Scan(&b.ID, &b.Name, &b.Icon); err != nil {
+		if err := rows.Scan(&b.ID, &b.Name, &b.Icon, &b.Access, &b.Owner); err != nil {
 			return nil, fmt.Errorf("list boards: %w", err)
 		}
 		out = append(out, b)
@@ -115,7 +135,7 @@ func (a *Account) CreateBoard(ctx context.Context, name, icon string) (Board, er
 	if err := checkIcon(icon); err != nil {
 		return Board{}, err
 	}
-	b := Board{Icon: icon}
+	b := Board{Icon: icon, Access: AccessOwner}
 	err := a.inTx(ctx, func(tx *sql.Tx) error {
 		var n int
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM boards WHERE user_id=?`, a.uid).Scan(&n); err != nil {
@@ -145,7 +165,7 @@ func (a *Account) UpdateBoard(ctx context.Context, id int64, name, icon string) 
 			return Board{}, err
 		}
 	}
-	b := Board{ID: id}
+	b := Board{ID: id, Access: AccessOwner}
 	err := a.inTx(ctx, func(tx *sql.Tx) error {
 		var err error
 		if b.Name, err = checkName(ctx, tx, a.uid, id, name); err != nil {

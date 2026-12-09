@@ -46,6 +46,17 @@ CREATE TABLE IF NOT EXISTS boards (
   UNIQUE (user_id, name)
 );
 
+-- Who else can open a board. grantee is the email the owner typed (a username when there is no Google or Microsoft
+-- login), deliberately not a user id: a share is stored the same whether or not such an account exists, so nothing
+-- reveals who has one, and it applies once one does.
+CREATE TABLE IF NOT EXISTS board_shares (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  board_id INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+  grantee TEXT NOT NULL COLLATE NOCASE,
+  mode TEXT NOT NULL CHECK (mode IN ('view','edit')),
+  UNIQUE (board_id, grantee)
+);
+
 CREATE TABLE IF NOT EXISTS months (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   board_id INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,

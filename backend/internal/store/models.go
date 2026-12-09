@@ -2,12 +2,31 @@ package store
 
 import "finanzas/internal/summary"
 
+// What a user can do with a board.
+const (
+	AccessOwner = "owner"
+	AccessEdit  = "edit" // everything inside the board, nothing about the board itself
+	AccessView  = "view" // read only
+)
+
+// Share lets one more person open a board. Email is what the owner typed; it says nothing about whether an account
+// with it exists.
+type Share struct {
+	ID    int64  `json:"id"`
+	Email string `json:"email"`
+	Mode  string `json:"mode"`
+}
+
 // Board is a separate set of finances of a user.
 type Board struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
 	// Icon is one of BoardIcons.
 	Icon string `json:"icon"`
+	// Access is what the user asking can do: owner, edit or view.
+	Access string `json:"access"`
+	// Owner names who shared the board (email, or username without one); empty on the user's own.
+	Owner string `json:"owner,omitempty"`
 }
 
 type Month struct {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Board } from '../api'
+import { ACCESS_LABEL } from '../ui/access'
 import { BoardGlyph } from '../ui/boardIcons'
 import { Icon, PATHS } from '../ui/icons'
 
@@ -19,6 +20,10 @@ export function BoardSelector({ boards, current, hrefOf, onManage }: Props) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
+  const groups = [
+    { title: 'Tableros', items: boards.filter((b) => b.access === 'owner') },
+    { title: 'Compartidos conmigo', items: boards.filter((b) => b.access !== 'owner') },
+  ].filter((g) => g.items.length > 0)
 
   // While open, a click elsewhere or Esc closes it.
   useEffect(() => {
@@ -55,23 +60,32 @@ export function BoardSelector({ boards, current, hrefOf, onManage }: Props) {
       </button>
       {open && (
         <div className="absolute left-0 z-20 mt-2 w-64 rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-lg">
-          <p className="px-2 pt-1 pb-1.5 text-xs font-medium text-zinc-500">Tableros</p>
-          <nav aria-label="Tableros">
-            <ul className="max-h-72 space-y-0.5 overflow-y-auto">
-              {boards.map((b) => {
-                const isCurrent = b.id === current.id
-                return (
-                  <li key={b.id}>
-                    <Link to={hrefOf(b.id)} aria-current={isCurrent ? 'true' : undefined} onClick={() => setOpen(false)}
-                      className={`${row} ${isCurrent ? 'bg-primary-container font-medium' : ''}`}>
-                      <BoardGlyph icon={b.icon} className="size-7" />
-                      <span className="min-w-0 flex-1 truncate">{b.name}</span>
-                      {isCurrent && <Icon d={PATHS.check} className="size-4 text-primary" />}
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
+          <nav aria-label="Tableros" className="max-h-72 overflow-y-auto">
+            {groups.map(({ title, items }) => (
+              <div key={title}>
+                <p className="px-2 pt-1 pb-1.5 text-xs font-medium text-zinc-500">{title}</p>
+                <ul aria-label={title} className="space-y-0.5">
+                  {items.map((b) => {
+                    const isCurrent = b.id === current.id
+                    return (
+                      <li key={b.id}>
+                        <Link to={hrefOf(b.id)} aria-current={isCurrent ? 'true' : undefined} onClick={() => setOpen(false)}
+                          className={`${row} ${isCurrent ? 'bg-primary-container font-medium' : ''}`}>
+                          <BoardGlyph icon={b.icon} className="size-7" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate">{b.name}</span>
+                            {b.access !== 'owner' && (
+                              <span className="block truncate text-xs font-normal text-zinc-500">{b.owner} · {ACCESS_LABEL[b.access]}</span>
+                            )}
+                          </span>
+                          {isCurrent && <Icon d={PATHS.check} className="size-4 text-primary" />}
+                        </Link>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            ))}
           </nav>
           <div className="mt-1.5 border-t border-zinc-200 pt-1.5">
             <button type="button" className={`${row} font-medium text-primary`} onClick={() => { setOpen(false); onManage() }}>
