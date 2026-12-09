@@ -144,4 +144,10 @@ describe('AhorroPanel', () => {
     render(<AhorroPanel s={summary({ ...lowered, metaAhorro: 0, porcentajeMeta: 0 })} />)
     expect(screen.getByText(/El ahorro fijo bajó de/)).toBeInTheDocument()
   })
+
+  it('tells the ceiling of the fixed Ahorro when asking to unlock it', async () => {
+    render(<AhorroPanel s={summary({ ahorroMaximo: 3_000_000 })} onSavingsChange={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Desbloquear ahorro fijo' }))
+    expect(screen.getByText(new RegExp(`No puede superar ${money(3_000_000).replace('$', '\\$')}`))).toBeInTheDocument()
+  })
 })

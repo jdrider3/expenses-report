@@ -25,6 +25,9 @@ type Summary struct {
 	MetaAhorro int `json:"metaAhorro"`
 	// AhorroPosible is what could go to the goal: the fixed Ahorro plus what is left of the Saldo, never below 0.
 	AhorroPosible int `json:"ahorroPosible"`
+	// AhorroMaximo is the most the fixed Ahorro can be for the month to add up: what is left of the expected income
+	// after the fixed expenses and the budget for Otros gastos, never below 0.
+	AhorroMaximo int `json:"ahorroMaximo"`
 	// PorcentajeMeta is AhorroPosible as a rounded percent of the goal. It may exceed 100; 0 without a goal.
 	PorcentajeMeta int `json:"porcentajeMeta"`
 }
@@ -61,6 +64,7 @@ func Calculate(incomes, fixed []Item, contributions, variable []int, ahorroFijo,
 	}
 	s.DisponibleFondo = s.PresupuestoFondo - s.GastadoFondo
 	// The fund budget is informational: only what was actually spent affects the balance.
+	s.AhorroMaximo = max(0, s.IngresosEsperados-s.GastosFijos-s.PresupuestoFondo)
 	// What is left after the expenses. The fixed Ahorro comes out of it first; when it does not cover it, the Ahorro goes
 	// down to make up the difference, and the Saldo only turns negative once there is no Ahorro left.
 	left := s.IngresosEsperados - s.GastosFijos - s.GastadoFondo

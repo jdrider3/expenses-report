@@ -11,7 +11,7 @@ func TestCalculate(t *testing.T) {
 		0, 0,
 	)
 	want := Summary{IngresosEsperados: 150, IngresosRecibidos: 100, GastosFijos: 50, GastosPagados: 30,
-		GastosPendientes: 20, PresupuestoFondo: 15, GastadoFondo: 7, DisponibleFondo: 8, SaldoMes: 93, AhorroPosible: 93}
+		GastosPendientes: 20, PresupuestoFondo: 15, GastadoFondo: 7, DisponibleFondo: 8, SaldoMes: 93, AhorroPosible: 93, AhorroMaximo: 85}
 	if got != want {
 		t.Fatalf("got %+v want %+v", got, want)
 	}
@@ -97,6 +97,27 @@ func TestTheFixedAhorroGoesDownInsteadOfTheSaldoGoingNegative(t *testing.T) {
 			if got.AhorroFijo != tt.ahorro || got.SaldoMes != tt.saldo || got.AhorroPlaneado != tt.planned || got.AhorroPosible != tt.posible {
 				t.Fatalf("got ahorro %d saldo %d planned %d posible %d; want %d %d %d %d",
 					got.AhorroFijo, got.SaldoMes, got.AhorroPlaneado, got.AhorroPosible, tt.ahorro, tt.saldo, tt.planned, tt.posible)
+			}
+		})
+	}
+}
+
+func TestAhorroMaximoIsWhatIsLeftAfterFixedExpensesAndTheFundBudget(t *testing.T) {
+	tests := []struct {
+		name    string
+		incomes []Item
+		fixed   []Item
+		fund    []int
+		want    int
+	}{
+		{"income minus fixed minus budget", []Item{{1000, "Recibido"}}, []Item{{300, "Pagado"}}, []int{100, 100}, 500},
+		{"N/A items do not count", []Item{{1000, "Recibido"}, {900, "N/A"}}, []Item{{300, "Pagado"}, {400, "N/A"}}, nil, 700},
+		{"never below zero", []Item{{100, "Recibido"}}, []Item{{300, "Pagado"}}, []int{50}, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Calculate(tt.incomes, tt.fixed, tt.fund, nil, 0, 0).AhorroMaximo; got != tt.want {
+				t.Fatalf("got %d want %d", got, tt.want)
 			}
 		})
 	}

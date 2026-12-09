@@ -714,3 +714,52 @@ func TestAShortfallLowersTheFixedAhorroAndClosesWithIt(t *testing.T) {
 		t.Fatalf("the report holds the Ahorro actually set aside: %+v", r)
 	}
 }
+
+func TestTheFixedAhorroHasACeiling(t *testing.T) {
+	s := newStore(t)
+	id := settledMonth(t, s, 2026, 1, 1000, 300, 0) // 700 can be saved at most (no budget for Otros gastos)
+	for _, c := range []struct {
+		name  string
+		value int
+		ok    bool
+	}{{"at the ceiling", 700, true}, {"above it", 701, false}, {"zero", 0, true}} {
+		t.Run(c.name, func(t *testing.T) {
+			err := s.SetSavings(ctx, id, i(c.value), nil)
+			if c.ok != (err == nil) || (!c.ok && !errors.Is(err, ErrInvalid)) {
+				t.Fatalf("savings %d: %v", c.value, err)
+			}
+			if !c.ok && !strings.Contains(err.Error(), "$ 700") {
+				t.Fatalf("the message gives the ceiling: %v", err)
+			}
+		})
+	}
+	// A refused change leaves the month as it was.
+	if err := s.SetSavings(ctx, id, i(900), nil); err == nil {
+		t.Fatal("refused")
+	}
+	if d := mustGet(t, s, id); d.Month.SavingsBase != 0 {
+		t.Fatalf("kept %d", d.Month.SavingsBase)
+	}
+	// The goal is not limited.
+	if err := s.SetSavings(ctx, id, nil, i(99_000_000)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAMonthIsNotCreatedWithAFixedAhorroTheIncomeCannotCover(t *testing.T) {
+	s := newStore(t)
+	if _, err := s.CreateMonthWithSavings(ctx, 2026, 3, false, FundSettings{}, i(900_000_000)); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("want ErrInvalid, got %v", err)
+	}
+	if ms, err := s.ListMonths(); err != nil || len(ms) != 0 {
+		t.Fatalf("no month is left behind: %v %v", ms, err)
+	}
+}
+
+func TestPesosWritesAmountsLikeTheApp(t *testing.T) {
+	for n, want := range map[int]string{0: "$ 0", 999: "$ 999", 1000: "$ 1.000", 3_573_400: "$ 3.573.400", -2500: "-$ 2.500"} {
+		if got := pesos(n); got != want {
+			t.Errorf("%d: got %q want %q", n, got, want)
+		}
+	}
+}

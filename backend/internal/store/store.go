@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"finanzas/internal/summary"
@@ -110,8 +111,14 @@ func (s *Scope) SetSavings(ctx context.Context, month int64, base, goal *int) er
 		return fmt.Errorf("%w: el ahorro fijo y la meta no pueden ser negativos", ErrInvalid)
 	}
 	return s.inOpenMonth("", 0, month, func(tx *sql.Tx) error {
-		return checkRows(tx.ExecContext(ctx, `UPDATE months SET savings_base=COALESCE(?,savings_base), savings_goal=COALESCE(?,savings_goal) WHERE id=? AND board_id=?`,
-			base, goal, month, s.board))
+		if err := checkRows(tx.ExecContext(ctx, `UPDATE months SET savings_base=COALESCE(?,savings_base), savings_goal=COALESCE(?,savings_goal) WHERE id=? AND board_id=?`,
+			base, goal, month, s.board)); err != nil {
+			return err
+		}
+		if base == nil {
+			return nil
+		}
+		return savingsFit(tx, s.board, month)
 	})
 }
 
@@ -240,7 +247,36 @@ func (s *Scope) CreateMonthWithSavings(ctx context.Context, year, month int, cop
 			return 0, err
 		}
 	}
+	if err := savingsFit(tx, s.board, id); err != nil {
+		return 0, err
+	}
 	return id, tx.Commit()
+}
+
+// savingsFit refuses a fixed Ahorro that the month's income could never cover together with its fixed expenses and the
+// budget for Otros gastos: there is a ceiling, and the message gives the numbers behind it.
+func savingsFit(q queryer, board, month int64) error {
+	d, err := getMonth(q, board, month)
+	if err != nil {
+		return err
+	}
+	if s := d.Summary; s.AhorroPlaneado > s.AhorroMaximo {
+		return fmt.Errorf("%w: el ahorro fijo no puede superar %s, lo que queda de los ingresos (%s) después de los gastos fijos (%s) y del presupuesto para Otros gastos (%s)",
+			ErrInvalid, pesos(s.AhorroMaximo), pesos(s.IngresosEsperados), pesos(s.GastosFijos), pesos(s.PresupuestoFondo))
+	}
+	return nil
+}
+
+// pesos writes an amount the way the app shows it: $ 3.573.400.
+func pesos(n int) string {
+	digits, sign := strconv.Itoa(n), ""
+	if n < 0 {
+		sign, digits = "-", digits[1:]
+	}
+	for i := len(digits) - 3; i > 0; i -= 3 {
+		digits = digits[:i] + "." + digits[i:]
+	}
+	return sign + "$ " + digits
 }
 
 func (s *Scope) GetMonth(id int64) (*MonthDetail, error) { return getMonth(s.DB, s.board, id) }

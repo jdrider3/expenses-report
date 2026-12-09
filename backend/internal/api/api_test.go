@@ -384,3 +384,19 @@ func TestChangeTheFixedAhorroOfAMonth(t *testing.T) {
 		}
 	}
 }
+
+func TestTheFixedAhorroCannotExceedWhatTheIncomeCovers(t *testing.T) {
+	h, _ := newServer(t)
+	m := createMonth(t, h, 2026, 1)
+	path := "/api/boards/1/months/" + itoa(int(m.Month.ID)) + "/savings"
+	w := do(t, h, "PUT", path, `{"savingsBase":900000000}`)
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "el ahorro fijo no puede superar") {
+		t.Fatalf("change: %d %s", w.Code, w.Body)
+	}
+	if w = do(t, h, "POST", "/api/boards/1/months", `{"year":2026,"month":2,"savingsBase":900000000}`); w.Code != 400 {
+		t.Fatalf("create: %d %s", w.Code, w.Body)
+	}
+	if w = do(t, h, "PUT", path, `{"savingsBase":`+itoa(m.Summary.AhorroMaximo)+`}`); w.Code != 200 {
+		t.Fatalf("at the ceiling: %d %s", w.Code, w.Body)
+	}
+}
