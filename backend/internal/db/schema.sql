@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS months (
   year INTEGER NOT NULL,
   month INTEGER NOT NULL CHECK (month BETWEEN 1 AND 12),
   savings_base INTEGER NOT NULL DEFAULT 0,
+  savings_goal INTEGER NOT NULL DEFAULT 0,
   closed_at TEXT,
   close_destination TEXT,
   close_snapshot TEXT,

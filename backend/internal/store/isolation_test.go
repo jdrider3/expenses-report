@@ -262,10 +262,11 @@ func ownedBy(table string) string {
 func TestAUserCannotChangeTheSavingsOfAnotherUsersMonth(t *testing.T) {
 	alice, bob := newPair(t)
 	id := newMonth(t, alice, 2026, 1)
-	if err := bob.SetSavingsBase(context.Background(), id, 999); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("SetSavingsBase of alice's month: %v", err)
+	nine := 999
+	if err := bob.SetSavings(context.Background(), id, &nine, &nine); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("SetSavings of alice's month: %v", err)
 	}
-	if d, err := alice.GetMonth(id); err != nil || d.Month.SavingsBase == 999 {
+	if d, err := alice.GetMonth(id); err != nil || d.Month.SavingsBase == 999 || d.SavingsGoal == 999 {
 		t.Fatalf("alice's month changed: %+v, %v", d, err)
 	}
 }

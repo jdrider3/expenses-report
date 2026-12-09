@@ -3,6 +3,13 @@ import { describe, expect, it } from 'vitest'
 import { Section, TableWrap, Th } from './Section'
 
 describe('Section', () => {
+  it('keeps the total blue when it is not an amount of the flow', () => {
+    render(<Section title="Gastos" total="Disponible $ 5" flow="out" neutralTotal><p>contenido</p></Section>)
+    expect(screen.getByText('Disponible $ 5')).toHaveClass('bg-primary')
+    expect(screen.getByText('Disponible $ 5')).not.toHaveClass('bg-neg')
+    expect(screen.getByRole('heading', { name: 'Gastos' })).toHaveClass('text-neg')
+  })
+
   it.each([
     ['in', '▲', 'text-ok', 'bg-ok'],
     ['out', '▼', 'text-neg', 'bg-neg'],

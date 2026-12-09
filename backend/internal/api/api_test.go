@@ -361,11 +361,21 @@ func TestChangeTheFixedAhorroOfAMonth(t *testing.T) {
 	if d.Month.SavingsBase != 300_000 || d.Summary.AhorroFijo != 300_000 || d.Summary.SaldoMes != before+100_000-300_000 {
 		t.Fatalf("after: %+v", d.Summary)
 	}
+	// The goal is the month's own, and a field that is left out stays as it was.
+	w = do(t, h, "PUT", path, `{"savingsGoal":7000000}`)
+	d = decodeBody[store.MonthDetail](t, w)
+	if w.Code != 200 || d.SavingsGoal != 7_000_000 || d.Month.SavingsBase != 300_000 || d.Summary.MetaAhorro != 7_000_000 {
+		t.Fatalf("goal: %d %+v", w.Code, d)
+	}
+	if got := decodeBody[store.SavingsSettings](t, do(t, h, "GET", "/api/boards/1/templates/savings", "")); got.Goal != 5_000_000 {
+		t.Fatalf("the plantilla goal must not change: %+v", got)
+	}
 	for name, c := range map[string]struct {
 		path, body string
 		want       int
 	}{
 		"negative":      {path, `{"savingsBase":-1}`, 400},
+		"negative goal": {path, `{"savingsGoal":-1}`, 400},
 		"unknown field": {path, `{"savingsBase":1,"x":2}`, 400},
 		"missing month": {"/api/boards/1/months/999/savings", `{"savingsBase":1}`, 404},
 	} {

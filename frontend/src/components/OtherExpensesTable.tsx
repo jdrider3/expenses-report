@@ -39,7 +39,7 @@ export default function OtherExpensesTable({ monthId, year, month, rows, summary
   }
 
   return (
-    <Section title="Otros gastos" flow="out" total={`Disponible ${formatCOP(summary.disponibleFondo)}${level === 'over' ? ' · Excedido' : ''}`} className={className}>
+    <Section title="Otros gastos" flow="out" neutralTotal total={`Disponible ${formatCOP(summary.disponibleFondo)}${level === 'over' ? ' · Excedido' : ''}`} className={className}>
       {(LEVEL_LABEL[level] || pace?.ahead) && (
         <ul className="px-4 pb-1 text-xs">
           {LEVEL_LABEL[level] && <li className={`font-medium ${LEVEL_TEXT[level]}`}>{LEVEL_LABEL[level]}</li>}

@@ -139,6 +139,7 @@ type MonthDetail struct {
 	Contributions []Contribution    `json:"contributions"`
 	Variable      []VariableExpense `json:"variable"`
 	Summary       summary.Summary   `json:"summary"`
-	SavingsGoal   int               `json:"savingsGoal"`
-	Report        *CloseReport      `json:"report,omitempty"`
+	// SavingsGoal is the month's own savings goal (set from the plantilla when it is created).
+	SavingsGoal int          `json:"savingsGoal"`
+	Report      *CloseReport `json:"report,omitempty"`
 }

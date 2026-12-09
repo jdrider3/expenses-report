@@ -108,7 +108,7 @@ export default function TemplatesPage() {
 
       <Section title="Ahorro">
         <p className="px-4 pb-1 text-xs text-zinc-500">
-          Ahorro fijo que se propone al crear cada mes (se puede cambiar mientras el mes esté abierto) y la meta de ahorro. El ahorro fijo se descuenta del saldo del mes; la meta se alcanza con ese ahorro y lo que quede del saldo.
+          Ahorro fijo que se propone al crear cada mes (se puede cambiar mientras el mes esté abierto) y la meta de ahorro con la que arranca cada mes (también se puede cambiar mes a mes). El ahorro fijo se descuenta del saldo del mes; la meta se alcanza con ese ahorro y lo que quede del saldo.
         </p>
         {savings && (
           <form

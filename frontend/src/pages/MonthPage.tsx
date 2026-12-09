@@ -46,21 +46,11 @@ export default function MonthPage() {
   if (!d) return <main className="p-6 text-zinc-500">Cargando…</main>
 
   const closed = Boolean(d.month.closedAt)
-  // The goal belongs to the board (it is the one in Plantillas), so the fixed Ahorro proposed for new months stays.
-  const changeGoal = async (goal: number) => {
+  // The fixed Ahorro and the goal are the month's own and can be changed until it is closed.
+  const saveSavings = async (changes: { savingsBase?: number; savingsGoal?: number }) => {
     setActionError('')
     try {
-      const current = await api.getSavingsSettings()
-      await api.saveSavingsSettings({ ...current, goal })
-      setD(await api.getMonth(id))
-    } catch (err) {
-      setActionError((err as Error).message)
-    }
-  }
-  const changeSavings = async (amount: number) => {
-    setActionError('')
-    try {
-      setD(await api.setSavingsBase(id, amount))
+      setD(await api.setSavings(id, changes))
     } catch (err) {
       setActionError((err as Error).message)
     }
@@ -89,8 +79,8 @@ export default function MonthPage() {
         </div>
       )}
       {actionError && <p role="alert" className="mb-4 rounded-2xl bg-neg/10 px-4 py-3 text-neg">Error: {actionError}</p>}
-      <SummaryBox s={d.summary} onSavingsChange={closed ? undefined : changeSavings} />
-      <div className="mb-4"><AhorroPanel s={d.summary} onGoalChange={closed ? undefined : changeGoal} /></div>
+      <SummaryBox s={d.summary} onSavingsChange={closed ? undefined : (savingsBase) => saveSavings({ savingsBase })} />
+      <div className="mb-4"><AhorroPanel s={d.summary} onGoalChange={closed ? undefined : (savingsGoal) => saveSavings({ savingsGoal })} /></div>
       {d.report && (
         <div className="mb-4">
           <Section title="Reporte de cierre"><CloseReportView report={d.report} /></Section>

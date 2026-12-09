@@ -152,14 +152,16 @@ func (a *API) Handler() http.Handler {
 		writeJSON(w, 200, d)
 	})
 	data("PUT /api/months/{id}/savings", func(w http.ResponseWriter, r *http.Request, sc *store.Scope) {
+		// Each field is optional: the one that is missing stays as it is.
 		var in struct {
-			SavingsBase int `json:"savingsBase"`
+			SavingsBase *int `json:"savingsBase"`
+			SavingsGoal *int `json:"savingsGoal"`
 		}
 		if !decodeStrict(w, r, &in) {
 			return
 		}
 		id := pathID(r)
-		if err := sc.SetSavingsBase(r.Context(), id, in.SavingsBase); err != nil {
+		if err := sc.SetSavings(r.Context(), id, in.SavingsBase, in.SavingsGoal); err != nil {
 			fail(w, err)
 			return
 		}

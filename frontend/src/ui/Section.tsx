@@ -10,8 +10,9 @@ export const FLOW = {
   save: { glyph: '→', text: 'text-save', fill: 'bg-save' },
 } as const
 
-export function Section({ title, total, flow, className = '', children }:
-  { title: string; total?: string; flow?: Flow; className?: string; children: ReactNode }) {
+// neutralTotal keeps the total in the usual blue when it is not an amount of the flow (like what is still available).
+export function Section({ title, total, flow, neutralTotal, className = '', children }:
+  { title: string; total?: string; flow?: Flow; neutralTotal?: boolean; className?: string; children: ReactNode }) {
   const titleId = useId()
   const tone = flow ? FLOW[flow] : null
   return (
@@ -21,7 +22,7 @@ export function Section({ title, total, flow, className = '', children }:
           {tone && <span aria-hidden="true" className="mr-1.5">{tone.glyph}</span>}
           {title}
         </h2>
-        {total && <span className={tone ? t.chip.replace('bg-primary', tone.fill) : t.chip}>{total}</span>}
+        {total && <span className={tone && !neutralTotal ? t.chip.replace('bg-primary', tone.fill) : t.chip}>{total}</span>}
       </div>
       {children}
     </section>

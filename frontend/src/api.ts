@@ -68,6 +68,7 @@ export interface MonthDetail {
   contributions: Contribution[]
   variable: VariableExpense[]
   summary: Summary
+  // The month's own savings goal.
   savingsGoal: number
   report?: CloseReport
 }
@@ -195,8 +196,9 @@ export const api = {
   closeMonth: (id: number, destination: CloseDestination) =>
     req<MonthDetail>('POST', inBoard(`/months/${id}/close`), { destination }),
   // The empty JSON body is needed: the API only accepts JSON writes.
-  // Changes the fixed Ahorro of an open month.
-  setSavingsBase: (id: number, savingsBase: number) => req<MonthDetail>('PUT', inBoard(`/months/${id}/savings`), { savingsBase }),
+  // Changes the fixed Ahorro and/or the savings goal of an open month; what is left out stays as it is.
+  setSavings: (id: number, changes: { savingsBase?: number; savingsGoal?: number }) =>
+    req<MonthDetail>('PUT', inBoard(`/months/${id}/savings`), changes),
   reopenMonth: (id: number) => req<MonthDetail>('POST', inBoard(`/months/${id}/reopen`), {}),
 
   saveFixed: (e: Omit<FixedExpense, 'id'> & { id?: number }) =>

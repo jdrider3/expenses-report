@@ -4,11 +4,11 @@ import { useReadOnly } from '../ui/readOnly'
 import { Section } from '../ui/Section'
 import { formatCOP } from '../util'
 
-const GOAL_WARNING = 'La meta es de todo el tablero: cambiarla cambia el avance de todos los meses abiertos.'
+const GOAL_WARNING = 'La meta es de este mes: cambiarla cambia su avance. Los demás meses y la meta de Plantillas no cambian.'
 
 // How far the month gets toward the savings goal. The fixed Ahorro is already set aside; what is left of the Saldo
 // can go to the goal too, so every peso spent in Otros gastos lowers the percent. All numbers come from the backend.
-// onGoalChange, only given while the month is open, makes the goal editable here (it is the board's goal, as in Plantillas).
+// onGoalChange, only given while the month is open, makes the goal editable here (it is the month's own goal).
 export function AhorroPanel({ s, onGoalChange }: { s: Summary; onGoalChange?: (goal: number) => Promise<void> }) {
   const readOnly = useReadOnly()
   const editable = Boolean(onGoalChange) && !readOnly

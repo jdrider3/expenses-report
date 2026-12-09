@@ -587,16 +587,18 @@ func TestNextMonth(t *testing.T) {
 	}
 }
 
+func i(n int) *int { return &n }
+
 func TestFixedAhorroComesOffTheSaldoAndCanBeChangedWhileOpen(t *testing.T) {
 	s := newStore(t)
-	id := settledMonth(t, s, 2026, 1, 1000, 300, 100) // 600 before the fixed Ahorro
-	if d := mustGet(t, s, id); d.Summary.SaldoMes != 600 || d.Summary.AhorroFijo != 0 {
-		t.Fatalf("no fixed Ahorro: %+v", d.Summary)
-	}
 	if err := s.SaveSavingsSettings(ctx, SavingsSettings{Goal: 800}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetSavingsBase(ctx, id, 250); err != nil {
+	id := settledMonth(t, s, 2026, 1, 1000, 300, 100) // 600 before the fixed Ahorro
+	if d := mustGet(t, s, id); d.Summary.SaldoMes != 600 || d.Summary.AhorroFijo != 0 || d.SavingsGoal != 800 {
+		t.Fatalf("no fixed Ahorro: %+v", d)
+	}
+	if err := s.SetSavings(ctx, id, i(250), nil); err != nil {
 		t.Fatal(err)
 	}
 	d := mustGet(t, s, id)
@@ -605,29 +607,71 @@ func TestFixedAhorroComesOffTheSaldoAndCanBeChangedWhileOpen(t *testing.T) {
 		t.Fatalf("with fixed Ahorro: %+v", d)
 	}
 	for name, c := range map[string]struct {
-		month  int64
-		amount int
-		want   error
+		month      int64
+		base, goal *int
+		want       error
 	}{
-		"negative":      {id, -1, ErrInvalid},
-		"missing month": {999, 10, ErrNotFound},
+		"negative base": {id, i(-1), nil, ErrInvalid},
+		"negative goal": {id, nil, i(-1), ErrInvalid},
+		"missing month": {999, i(10), nil, ErrNotFound},
 	} {
-		if err := s.SetSavingsBase(ctx, c.month, c.amount); !errors.Is(err, c.want) {
+		if err := s.SetSavings(ctx, c.month, c.base, c.goal); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	if err := s.CloseMonth(ctx, id, DestSiguiente); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetSavingsBase(ctx, id, 10); !errors.Is(err, ErrConflict) {
+	if err := s.SetSavings(ctx, id, i(10), nil); !errors.Is(err, ErrConflict) {
 		t.Fatalf("closed month: %v", err)
+	}
+}
+
+func TestTheSavingsGoalBelongsToEachMonth(t *testing.T) {
+	s := newStore(t)
+	if err := s.SaveSavingsSettings(ctx, SavingsSettings{DefaultBase: 100, Goal: 800}); err != nil {
+		t.Fatal(err)
+	}
+	jan := settledMonth(t, s, 2026, 1, 1000, 300, 100)
+	if err := s.SetSavings(ctx, jan, nil, i(2000)); err != nil {
+		t.Fatal(err)
+	}
+	feb := settledMonth(t, s, 2026, 2, 1000, 300, 100)
+	if d := mustGet(t, s, feb); d.SavingsGoal != 800 || d.Month.SavingsBase != 100 {
+		t.Fatalf("a new month starts from the plantilla: %+v", d)
+	}
+	if d := mustGet(t, s, jan); d.SavingsGoal != 2000 || d.Month.SavingsBase != 100 || d.Summary.MetaAhorro != 2000 {
+		t.Fatalf("january's own goal, fixed Ahorro untouched: %+v", d)
+	}
+	if err := s.SetSavings(ctx, feb, nil, i(500)); err != nil {
+		t.Fatal(err)
+	}
+	if d := mustGet(t, s, jan); d.SavingsGoal != 2000 {
+		t.Fatalf("changing february changed january: %d", d.SavingsGoal)
+	}
+	if v, err := s.GetSavingsSettings(ctx); err != nil || v.Goal != 800 {
+		t.Fatalf("the plantilla must not change: %+v, %v", v, err)
+	}
+	// Changing the plantilla afterwards does not reach months that already exist.
+	if err := s.SaveSavingsSettings(ctx, SavingsSettings{DefaultBase: 100, Goal: 9999}); err != nil {
+		t.Fatal(err)
+	}
+	if d := mustGet(t, s, feb); d.SavingsGoal != 500 {
+		t.Fatalf("february after the plantilla changed: %d", d.SavingsGoal)
+	}
+	// The closing report keeps the goal the month had.
+	if err := s.CloseMonth(ctx, feb, DestSiguiente); err != nil {
+		t.Fatal(err)
+	}
+	if r := mustGet(t, s, feb).Report; r.AhorroMeta != 500 {
+		t.Fatalf("report goal %d", r.AhorroMeta)
 	}
 }
 
 func TestAClosedMonthKeepsTheNumbersItWasClosedWith(t *testing.T) {
 	s := newStore(t)
 	id := settledMonth(t, s, 2026, 1, 1000, 300, 100)
-	if err := s.SetSavingsBase(ctx, id, 200); err != nil {
+	if err := s.SetSavings(ctx, id, i(200), nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.CloseMonth(ctx, id, DestSiguiente); err != nil {

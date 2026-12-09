@@ -9,6 +9,8 @@ import (
 // (CREATE TABLE IF NOT EXISTS does not alter them). Each entry is applied once.
 var columnMigrations = []struct{ table, column, def string }{
 	{"months", "savings_base", "INTEGER NOT NULL DEFAULT 0"},
+	// The month's savings goal, which used to be one for the whole board (savings_settings.goal).
+	{"months", "savings_goal", "INTEGER NOT NULL DEFAULT 0"},
 	// Closing a month: when, where the Saldo went (Ahorro or Siguiente) and the stored report (JSON).
 	{"months", "closed_at", "TEXT"},
 	{"months", "close_destination", "TEXT"},
@@ -20,6 +22,9 @@ var columnMigrations = []struct{ table, column, def string }{
 	// For databases moved to boards before boards had an icon.
 	{"boards", "icon", "TEXT NOT NULL DEFAULT 'personal'"},
 }
+
+// fillMonthGoals gives every month the savings goal of its board, as it was when goals were not yet per month.
+const fillMonthGoals = `UPDATE months SET savings_goal=COALESCE((SELECT goal FROM savings_settings s WHERE s.board_id=months.board_id),0)`
 
 func hasColumn(d *sql.DB, table, column string) (bool, error) {
 	rows, err := d.Query(fmt.Sprintf(`PRAGMA table_info(%s)`, table))
@@ -53,6 +58,17 @@ func migrate(d *sql.DB) error {
 		}
 		if _, err := d.Exec(fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s %s`, m.table, m.column, m.def)); err != nil {
 			return fmt.Errorf("add %s.%s: %w", m.table, m.column, err)
+		}
+		// Months that already exist keep the goal they were seen with: the board's. (A database from before boards
+		// has no board to read it from yet; migrateBoards fills it in.)
+		if m.table == "months" && m.column == "savings_goal" {
+			if boards, err := hasColumn(d, "months", "board_id"); err != nil {
+				return err
+			} else if boards {
+				if _, err := d.Exec(fillMonthGoals); err != nil {
+					return fmt.Errorf("fill months.savings_goal: %w", err)
+				}
+			}
 		}
 	}
 	// ALTER TABLE cannot add a UNIQUE column, so uniqueness is an index.

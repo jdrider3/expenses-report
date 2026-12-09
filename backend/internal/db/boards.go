@@ -64,6 +64,9 @@ func migrateBoards(d *sql.DB) (retErr error) {
 			return err
 		}
 	}
+	if _, err := tx.ExecContext(ctx, fillMonthGoals); err != nil {
+		return fmt.Errorf("fill months.savings_goal: %w", err)
+	}
 	rows, err := tx.QueryContext(ctx, `PRAGMA foreign_key_check`)
 	if err != nil {
 		return err

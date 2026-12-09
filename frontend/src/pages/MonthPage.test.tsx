@@ -7,7 +7,7 @@ import { fixed, income, monthDetail, summary } from '../test/fixtures'
 import { money } from '../test/format'
 import MonthPage from './MonthPage'
 
-vi.mock('../api', () => ({ api: { getMonth: vi.fn(), closeMonth: vi.fn(), reopenMonth: vi.fn(), setSavingsBase: vi.fn(), getSavingsSettings: vi.fn(), saveSavingsSettings: vi.fn() } }))
+vi.mock('../api', () => ({ api: { getMonth: vi.fn(), closeMonth: vi.fn(), reopenMonth: vi.fn(), setSavings: vi.fn() } }))
 
 const setup = () =>
   render(
@@ -47,20 +47,20 @@ describe('MonthPage', () => {
 
   it('changes the fixed Ahorro of an open month and shows the new saldo', async () => {
     vi.mocked(api.getMonth).mockResolvedValue(monthDetail())
-    vi.mocked(api.setSavingsBase).mockResolvedValue(monthDetail({ summary: summary({ ahorroFijo: 900_000, saldoMes: 1_234_567 }) }))
+    vi.mocked(api.setSavings).mockResolvedValue(monthDetail({ summary: summary({ ahorroFijo: 900_000, saldoMes: 1_234_567 }) }))
     setup()
     await unlock('ahorro fijo')
     const input = screen.getByLabelText('ahorro fijo')
     await userEvent.clear(input)
     await userEvent.type(input, '900000')
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
-    expect(api.setSavingsBase).toHaveBeenCalledWith(1, 900_000)
+    expect(api.setSavings).toHaveBeenCalledWith(1, { savingsBase: 900_000 })
     expect(await within(screen.getByRole('region', { name: 'Resumen del mes' })).findByText(money(1_234_567))).toBeInTheDocument()
   })
 
   it('shows why the fixed Ahorro could not be changed', async () => {
     vi.mocked(api.getMonth).mockResolvedValue(monthDetail())
-    vi.mocked(api.setSavingsBase).mockRejectedValue(new Error('el mes está cerrado'))
+    vi.mocked(api.setSavings).mockRejectedValue(new Error('el mes está cerrado'))
     setup()
     await unlock('ahorro fijo')
     await userEvent.type(screen.getByLabelText('ahorro fijo'), '1')
@@ -68,30 +68,27 @@ describe('MonthPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('el mes está cerrado')
   })
 
-  it('changes the savings goal, keeping the fixed Ahorro proposed for new months, and shows the new percent', async () => {
-    vi.mocked(api.getMonth)
-      .mockResolvedValueOnce(monthDetail())
-      .mockResolvedValueOnce(monthDetail({ summary: summary({ metaAhorro: 9_000_000, porcentajeMeta: 49 }) }))
-    vi.mocked(api.getSavingsSettings).mockResolvedValue({ defaultBase: 300_000, goal: 5_000_000 })
-    vi.mocked(api.saveSavingsSettings).mockResolvedValue({ defaultBase: 300_000, goal: 9_000_000 })
+  it("changes the month's savings goal only, and shows the new percent", async () => {
+    vi.mocked(api.getMonth).mockResolvedValue(monthDetail())
+    vi.mocked(api.setSavings).mockResolvedValue(monthDetail({ summary: summary({ metaAhorro: 9_000_000, porcentajeMeta: 49 }) }))
     setup()
     await unlock('meta de ahorro')
     const input = screen.getByLabelText('meta de ahorro')
     await userEvent.clear(input)
     await userEvent.type(input, '9000000')
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
-    expect(api.saveSavingsSettings).toHaveBeenCalledWith({ defaultBase: 300_000, goal: 9_000_000 })
+    expect(api.setSavings).toHaveBeenCalledWith(1, { savingsGoal: 9_000_000 })
     expect(await screen.findByText('49% de la meta')).toBeInTheDocument()
   })
 
   it('shows why the goal could not be changed', async () => {
     vi.mocked(api.getMonth).mockResolvedValue(monthDetail())
-    vi.mocked(api.getSavingsSettings).mockRejectedValue(new Error('sin conexión'))
+    vi.mocked(api.setSavings).mockRejectedValue(new Error('el mes está cerrado'))
     setup()
     await unlock('meta de ahorro')
     await userEvent.type(screen.getByLabelText('meta de ahorro'), '1')
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('sin conexión')
+    expect(await screen.findByRole('alert')).toHaveTextContent('el mes está cerrado')
   })
 
   it('does not offer to change the goal of a closed month', async () => {

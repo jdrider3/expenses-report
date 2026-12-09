@@ -104,18 +104,19 @@ func (s *Scope) CreateMonth(year, month int, copyPrevious bool, fund FundSetting
 	return s.CreateMonthWithSavings(context.Background(), year, month, copyPrevious, fund, nil)
 }
 
-// SetSavingsBase changes the fixed Ahorro of an open month.
-func (s *Scope) SetSavingsBase(ctx context.Context, month int64, amount int) error {
-	if amount < 0 {
-		return fmt.Errorf("%w: el ahorro fijo no puede ser negativo", ErrInvalid)
+// SetSavings changes the fixed Ahorro and the savings goal of an open month; a nil amount is left as it is.
+func (s *Scope) SetSavings(ctx context.Context, month int64, base, goal *int) error {
+	if (base != nil && *base < 0) || (goal != nil && *goal < 0) {
+		return fmt.Errorf("%w: el ahorro fijo y la meta no pueden ser negativos", ErrInvalid)
 	}
 	return s.inOpenMonth("", 0, month, func(tx *sql.Tx) error {
-		return checkRows(tx.ExecContext(ctx, `UPDATE months SET savings_base=? WHERE id=? AND board_id=?`, amount, month, s.board))
+		return checkRows(tx.ExecContext(ctx, `UPDATE months SET savings_base=COALESCE(?,savings_base), savings_goal=COALESCE(?,savings_goal) WHERE id=? AND board_id=?`,
+			base, goal, month, s.board))
 	})
 }
 
-// CreateMonthWithSavings is CreateMonth with the month's starting Ahorro. A nil savingsBase uses the
-// default from the savings plantilla. The base is set here and never edited afterwards.
+// CreateMonthWithSavings is CreateMonth with the month's fixed Ahorro. A nil savingsBase uses the default from the
+// savings plantilla. The month's savings goal always starts as the plantilla's; both can be changed while it is open.
 func (s *Scope) CreateMonthWithSavings(ctx context.Context, year, month int, copyPrevious bool, fund FundSettings, savingsBase *int) (int64, error) {
 	if month < 1 || month > 12 || year < 2000 || year > 2100 {
 		return 0, ErrInvalid
@@ -133,13 +134,14 @@ func (s *Scope) CreateMonthWithSavings(ctx context.Context, year, month int, cop
 	}
 	defer tx.Rollback()
 
-	base := 0
-	if savingsBase != nil {
-		base = *savingsBase
-	} else if err := tx.QueryRowContext(ctx, `SELECT default_base FROM savings_settings WHERE board_id=?`, s.board).Scan(&base); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	var base, goal int
+	if err := tx.QueryRowContext(ctx, `SELECT default_base,goal FROM savings_settings WHERE board_id=?`, s.board).Scan(&base, &goal); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return 0, fmt.Errorf("read savings default: %w", err)
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO months(board_id,year,month,savings_base) VALUES(?,?,?,?)`, s.board, year, month, base)
+	if savingsBase != nil {
+		base = *savingsBase
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO months(board_id,year,month,savings_base,savings_goal) VALUES(?,?,?,?,?)`, s.board, year, month, base, goal)
 	if err != nil {
 		return 0, fmt.Errorf("%w: el mes ya existe", ErrInvalid)
 	}
@@ -252,8 +254,8 @@ type queryer interface {
 func getMonth(q queryer, board, id int64) (*MonthDetail, error) {
 	d := &MonthDetail{Fixed: []FixedExpense{}, Incomes: []Income{}, Contributions: []Contribution{}, Variable: []VariableExpense{}}
 	var snapshot string
-	if err := q.QueryRow(`SELECT id,year,month,savings_base,COALESCE(closed_at,''),COALESCE(close_snapshot,'') FROM months WHERE id=? AND board_id=?`, id, board).
-		Scan(&d.Month.ID, &d.Month.Year, &d.Month.Month, &d.Month.SavingsBase, &d.Month.ClosedAt, &snapshot); err != nil {
+	if err := q.QueryRow(`SELECT id,year,month,savings_base,savings_goal,COALESCE(closed_at,''),COALESCE(close_snapshot,'') FROM months WHERE id=? AND board_id=?`, id, board).
+		Scan(&d.Month.ID, &d.Month.Year, &d.Month.Month, &d.Month.SavingsBase, &d.SavingsGoal, &d.Month.ClosedAt, &snapshot); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -328,9 +330,6 @@ func getMonth(q queryer, board, id int64) (*MonthDetail, error) {
 	}
 	rows.Close()
 
-	if err := q.QueryRow(`SELECT goal FROM savings_settings WHERE board_id=?`, board).Scan(&d.SavingsGoal); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("read savings goal: %w", err)
-	}
 	d.Summary = summary.Calculate(sumInc, sumFixed, sumContrib, sumVar, d.Month.SavingsBase, d.SavingsGoal)
 	// A closed month keeps the numbers it was closed with, also when the way of calculating them has changed since.
 	if d.Report != nil {
