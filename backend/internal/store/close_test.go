@@ -92,7 +92,7 @@ func TestCloseMonthToAhorroRecordsTheReport(t *testing.T) {
 	if err := s.SaveSavingsSettings(ctx, SavingsSettings{DefaultBase: 200, Goal: 5000}); err != nil {
 		t.Fatal(err)
 	}
-	id := settledMonth(t, s, 2026, 1, 1000, 300, 100) // saldo 600
+	id := settledMonth(t, s, 2026, 1, 1000, 300, 100) // 600 left, 200 of it the fixed Ahorro, saldo 400
 	if err := s.SaveIncome(&Income{MonthID: id, Source: "Extra", Amount: 0, Status: "Pendiente"}); err != nil {
 		t.Fatal(err)
 	}
@@ -104,13 +104,13 @@ func TestCloseMonthToAhorroRecordsTheReport(t *testing.T) {
 	if d.Month.ClosedAt == "" || r == nil {
 		t.Fatalf("month not closed: %+v", d.Month)
 	}
-	if r.Destination != DestAhorro || r.Summary.SaldoMes != 600 || r.AhorroBase != 200 || r.AhorroCierre != 800 || r.AhorroMeta != 5000 {
+	if r.Destination != DestAhorro || r.Summary.SaldoMes != 400 || r.AhorroBase != 200 || r.AhorroCierre != 600 || r.AhorroMeta != 5000 {
 		t.Fatalf("report %+v", r)
 	}
 	if len(r.PendingIncomes) != 1 || r.PendingIncomes[0] != "Extra" {
 		t.Fatalf("pending incomes %v", r.PendingIncomes)
 	}
-	if d.Summary.SaldoMes != 600 {
+	if d.Summary.SaldoMes != 400 {
 		t.Fatalf("the Saldo must not change when sent to Ahorro: %d", d.Summary.SaldoMes)
 	}
 	if len(carryRows(d)) != 0 {
@@ -584,5 +584,61 @@ func TestNextMonth(t *testing.T) {
 		if y, m := nextMonth(tt.y, tt.m); y != tt.wy || m != tt.wm {
 			t.Errorf("nextMonth(%d,%d) = %d,%d", tt.y, tt.m, y, m)
 		}
+	}
+}
+
+func TestFixedAhorroComesOffTheSaldoAndCanBeChangedWhileOpen(t *testing.T) {
+	s := newStore(t)
+	id := settledMonth(t, s, 2026, 1, 1000, 300, 100) // 600 before the fixed Ahorro
+	if d := mustGet(t, s, id); d.Summary.SaldoMes != 600 || d.Summary.AhorroFijo != 0 {
+		t.Fatalf("no fixed Ahorro: %+v", d.Summary)
+	}
+	if err := s.SaveSavingsSettings(ctx, SavingsSettings{Goal: 800}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetSavingsBase(ctx, id, 250); err != nil {
+		t.Fatal(err)
+	}
+	d := mustGet(t, s, id)
+	if d.Month.SavingsBase != 250 || d.Summary.AhorroFijo != 250 || d.Summary.SaldoMes != 350 ||
+		d.Summary.AhorroPosible != 600 || d.Summary.MetaAhorro != 800 || d.Summary.PorcentajeMeta != 75 {
+		t.Fatalf("with fixed Ahorro: %+v", d)
+	}
+	for name, c := range map[string]struct {
+		month  int64
+		amount int
+		want   error
+	}{
+		"negative":      {id, -1, ErrInvalid},
+		"missing month": {999, 10, ErrNotFound},
+	} {
+		if err := s.SetSavingsBase(ctx, c.month, c.amount); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := s.CloseMonth(ctx, id, DestSiguiente); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetSavingsBase(ctx, id, 10); !errors.Is(err, ErrConflict) {
+		t.Fatalf("closed month: %v", err)
+	}
+}
+
+func TestAClosedMonthKeepsTheNumbersItWasClosedWith(t *testing.T) {
+	s := newStore(t)
+	id := settledMonth(t, s, 2026, 1, 1000, 300, 100)
+	if err := s.SetSavingsBase(ctx, id, 200); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CloseMonth(ctx, id, DestSiguiente); err != nil {
+		t.Fatal(err)
+	}
+	// A report written before the fixed Ahorro came off the Saldo: its numbers are the ones that count.
+	old := `{"summary":{"saldoMes":600},"destination":"Siguiente","ahorroBase":200,"ahorroCierre":200,"ahorroMeta":0,"pendingIncomes":[]}`
+	if _, err := s.DB.Exec(`UPDATE months SET close_snapshot=? WHERE id=?`, old, id); err != nil {
+		t.Fatal(err)
+	}
+	if d := mustGet(t, s, id); d.Summary.SaldoMes != 600 {
+		t.Fatalf("saldo %d, want the closed report's 600", d.Summary.SaldoMes)
 	}
 }

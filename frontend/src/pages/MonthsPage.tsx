@@ -72,10 +72,10 @@ export default function MonthsPage() {
           </label>
           <FundFields value={fund} onChange={setFund} />
           <div className="flex flex-col gap-1 text-xs text-zinc-500">
-            <label htmlFor="ahorro-inicial">Ahorro inicial</label>
+            <label htmlFor="ahorro-inicial">Ahorro fijo</label>
             <MoneyInput
               id="ahorro-inicial"
-              aria-label="Ahorro inicial"
+              aria-label="Ahorro fijo"
               className={`${field} w-40 text-right text-sm text-zinc-900`}
               value={savingsBase}
               onChange={setSavingsEdit}
@@ -86,7 +86,7 @@ export default function MonthsPage() {
             <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={copyPrevious} onChange={(e) => setCopyPrevious(e.target.checked)} />
             <span>
               Copiar montos del mes anterior
-              <span className="block text-xs text-zinc-500">Si lo desmarcas, se usan los montos de las plantillas. El presupuesto para Otros gastos y el ahorro inicial arrancan con el valor de la plantilla y quedan fijos al crear el mes.</span>
+              <span className="block text-xs text-zinc-500">Si lo desmarcas, se usan los montos de las plantillas. El presupuesto para Otros gastos y el ahorro fijo arrancan con el valor de la plantilla; el presupuesto queda fijo al crear el mes y el ahorro fijo se puede cambiar mientras esté abierto.</span>
             </span>
           </label>
         </form>

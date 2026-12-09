@@ -3,11 +3,11 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api'
-import { fixed, income, monthDetail } from '../test/fixtures'
-import { money } from '../test/format'
+import { fixed, income, monthDetail, summary } from '../test/fixtures'
+import { money, moneyValue } from '../test/format'
 import MonthPage from './MonthPage'
 
-vi.mock('../api', () => ({ api: { getMonth: vi.fn(), closeMonth: vi.fn(), reopenMonth: vi.fn() } }))
+vi.mock('../api', () => ({ api: { getMonth: vi.fn(), closeMonth: vi.fn(), reopenMonth: vi.fn(), setSavingsBase: vi.fn() } }))
 
 const setup = () =>
   render(
@@ -30,11 +30,40 @@ describe('MonthPage', () => {
     expect(api.getMonth).toHaveBeenCalledWith(1)
   })
 
-  it("shows the month's Ahorro and the goal in the summary banner", async () => {
-    vi.mocked(api.getMonth).mockResolvedValue(monthDetail({ month: { id: 1, year: 2026, month: 12, savingsBase: 800_000 }, savingsGoal: 6_000_000 }))
+  it('shows the fixed Ahorro in the banner and the progress toward the goal', async () => {
+    vi.mocked(api.getMonth).mockResolvedValue(monthDetail({ summary: summary({ ahorroFijo: 800_000, metaAhorro: 6_000_000, porcentajeMeta: 40 }) }))
     setup()
     const banner = await screen.findByRole('region', { name: 'Resumen del mes' })
-    expect(banner).toHaveTextContent(`Ahorro${money(800_000)}meta ${money(6_000_000)}`)
+    expect(within(banner).getByLabelText('Ahorro fijo')).toHaveValue(moneyValue(800_000))
+    expect(screen.getByRole('region', { name: 'Meta de ahorro' })).toHaveTextContent('40% de la meta')
+  })
+
+  it('changes the fixed Ahorro of an open month and shows the new saldo', async () => {
+    vi.mocked(api.getMonth).mockResolvedValue(monthDetail())
+    vi.mocked(api.setSavingsBase).mockResolvedValue(monthDetail({ summary: summary({ ahorroFijo: 900_000, saldoMes: 1_234_567 }) }))
+    setup()
+    const input = await screen.findByLabelText('Ahorro fijo')
+    await userEvent.clear(input)
+    await userEvent.type(input, '900000')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(api.setSavingsBase).toHaveBeenCalledWith(1, 900_000)
+    expect(await within(screen.getByRole('region', { name: 'Resumen del mes' })).findByText(money(1_234_567))).toBeInTheDocument()
+  })
+
+  it('shows why the fixed Ahorro could not be changed', async () => {
+    vi.mocked(api.getMonth).mockResolvedValue(monthDetail())
+    vi.mocked(api.setSavingsBase).mockRejectedValue(new Error('el mes está cerrado'))
+    setup()
+    await userEvent.type(await screen.findByLabelText('Ahorro fijo'), '1')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('el mes está cerrado')
+  })
+
+  it('does not offer to change the fixed Ahorro of a closed month', async () => {
+    vi.mocked(api.getMonth).mockResolvedValue(monthDetail({ month: { id: 1, year: 2026, month: 12, savingsBase: 0, closedAt: '2026-12-31 10:00:00' } }))
+    setup()
+    await screen.findByRole('region', { name: 'Resumen del mes' })
+    expect(screen.queryByLabelText('Ahorro fijo')).not.toBeInTheDocument()
   })
 
   it('renders the summary banner and the five sections', async () => {
@@ -110,11 +139,12 @@ describe('MonthPage', () => {
       }
     })
 
-    it('shows the closing Ahorro (starting amount plus what the close added) in the banner', async () => {
+    // The banner now shows the fixed Ahorro that comes off the Saldo; the closing Ahorro is part of the report.
+    it('shows the closing Ahorro (fixed amount plus what the close added) in the closing report', async () => {
       vi.mocked(api.getMonth).mockResolvedValue(closedMonth())
       setup()
-      const banner = await screen.findByRole('region', { name: 'Resumen del mes' })
-      expect(banner).toHaveTextContent(/Ahorro\$\s4\.400\.000/)
+      const report = await screen.findByRole('region', { name: 'Reporte de cierre' })
+      expect(within(report).getByText('Ahorro al cierre').nextElementSibling).toHaveTextContent(money(4_400_000))
     })
 
     it('reopens the month', async () => {

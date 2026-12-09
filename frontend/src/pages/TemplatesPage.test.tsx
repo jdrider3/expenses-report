@@ -37,13 +37,13 @@ describe('TemplatesPage', () => {
   describe('Ahorro plantilla', () => {
     it('shows the default starting amount and the goal', async () => {
       render(<TemplatesPage />)
-      expect(await screen.findByLabelText('Ahorro inicial por defecto')).toHaveValue(moneyValue(500_000))
+      expect(await screen.findByLabelText('Ahorro fijo por defecto')).toHaveValue(moneyValue(500_000))
       expect(screen.getByLabelText('Meta de ahorro')).toHaveValue(moneyValue(5_000_000))
     })
 
     it('saves the edited values', async () => {
       render(<TemplatesPage />)
-      fireEvent.change(await screen.findByLabelText('Ahorro inicial por defecto'), { target: { value: '800000' } })
+      fireEvent.change(await screen.findByLabelText('Ahorro fijo por defecto'), { target: { value: '800000' } })
       fireEvent.change(screen.getByLabelText('Meta de ahorro'), { target: { value: '9000000' } })
       await userEvent.click(screen.getByRole('button', { name: 'Guardar ahorro' }))
       expect(api.saveSavingsSettings).toHaveBeenCalledWith({ defaultBase: 800_000, goal: 9_000_000 })

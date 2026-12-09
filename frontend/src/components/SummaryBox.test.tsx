@@ -1,50 +1,67 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
 import { summary } from '../test/fixtures'
-import { money as formatCOP } from '../test/format'
+import { money as formatCOP, moneyValue } from '../test/format'
 import SummaryBox from './SummaryBox'
+
+const box = () => screen.getByRole('region', { name: 'Resumen del mes' })
 
 describe('SummaryBox', () => {
   it('shows the saldo and the headline totals from the backend summary', () => {
     const s = summary()
-    render(<SummaryBox s={s} ahorro={500_000} meta={5_000_000} />)
-    const region = screen.getByRole('region', { name: 'Resumen del mes' })
-    expect(region).toHaveTextContent('Saldo del mes')
-    expect(region).toHaveTextContent(formatCOP(s.saldoMes))
-    expect(region).toHaveTextContent(`Ingresos esperados${formatCOP(s.ingresosEsperados)}`)
-    expect(region).toHaveTextContent(`Gastos fijos${formatCOP(s.gastosFijos)}`)
-    expect(region).toHaveTextContent(`Otros gastos${formatCOP(s.gastadoFondo)}`)
+    render(<SummaryBox s={s} />)
+    expect(box()).toHaveTextContent('Saldo del mes')
+    expect(box()).toHaveTextContent(formatCOP(s.saldoMes))
+    expect(box()).toHaveTextContent('ingresos − gastos fijos − otros gastos − ahorro fijo')
+    expect(screen.getByText('Ingresos esperados').parentElement).toHaveTextContent(`+ ${formatCOP(s.ingresosEsperados)}`)
+    expect(screen.getByText('Gastos fijos').parentElement).toHaveTextContent(`− ${formatCOP(s.gastosFijos)}`)
+    expect(screen.getByText('Otros gastos').parentElement).toHaveTextContent(`− ${formatCOP(s.gastadoFondo)}`)
+    expect(screen.getByText('Ahorro fijo').parentElement).toHaveTextContent(formatCOP(s.ahorroFijo))
+  })
+
+  it('tells what comes in, what goes out and what is set aside by colour and by sign', () => {
+    render(<SummaryBox s={summary()} />)
+    expect(screen.getByText('Ingresos esperados')).toHaveClass('text-ok')
+    expect(screen.getByText('Gastos fijos')).toHaveClass('text-neg')
+    expect(screen.getByText('Otros gastos')).toHaveClass('text-neg')
+    expect(screen.getByText('Ahorro fijo')).toHaveClass('text-save')
   })
 
   it('does not show the informational fund budget as a balance line', () => {
-    render(<SummaryBox s={summary()} ahorro={0} meta={0} />)
+    render(<SummaryBox s={summary()} />)
     expect(screen.queryByText('Aporte fondo común')).not.toBeInTheDocument()
-    expect(screen.getByText('ingresos − gastos fijos − otros gastos')).toBeInTheDocument()
-  })
-
-  it('shows the Ahorro next to the Saldo, with the goal when there is one', () => {
-    render(<SummaryBox s={summary()} ahorro={1_200_000} meta={5_000_000} />)
-    const region = screen.getByRole('region', { name: 'Resumen del mes' })
-    expect(region).toHaveTextContent(`Ahorro${formatCOP(1_200_000)}meta ${formatCOP(5_000_000)}`)
-  })
-
-  it('does not show a goal when none is set', () => {
-    render(<SummaryBox s={summary()} ahorro={1_200_000} meta={0} />)
-    expect(screen.getByRole('region', { name: 'Resumen del mes' })).not.toHaveTextContent('meta')
   })
 
   it('does not recompute: renders exactly the saldo it is given', () => {
-    render(<SummaryBox s={summary({ saldoMes: 123 })} ahorro={0} meta={0} />)
+    render(<SummaryBox s={summary({ saldoMes: 123 })} />)
     expect(screen.getByText(formatCOP(123))).toBeInTheDocument()
   })
 
   it('highlights a negative saldo', () => {
-    render(<SummaryBox s={summary({ saldoMes: -500_000 })} ahorro={0} meta={0} />)
+    render(<SummaryBox s={summary({ saldoMes: -500_000 })} />)
     expect(screen.getByText(formatCOP(-500_000))).toHaveClass('text-red-200')
   })
 
   it('does not highlight a positive saldo', () => {
-    render(<SummaryBox s={summary({ saldoMes: 700_000 })} ahorro={0} meta={0} />)
+    render(<SummaryBox s={summary({ saldoMes: 700_000 })} />)
     expect(screen.getByText(formatCOP(700_000))).not.toHaveClass('text-red-200')
+  })
+
+  it('shows the fixed Ahorro as text when it cannot be changed', () => {
+    render(<SummaryBox s={summary()} />)
+    expect(screen.queryByLabelText('Ahorro fijo')).not.toBeInTheDocument()
+  })
+
+  it('changes the fixed Ahorro, offering to save only once it differs', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    render(<SummaryBox s={summary({ ahorroFijo: 500_000 })} onSavingsChange={onSave} />)
+    const input = screen.getByLabelText('Ahorro fijo')
+    expect(input).toHaveValue(moneyValue(500_000))
+    expect(screen.queryByRole('button', { name: 'Guardar' })).not.toBeInTheDocument()
+    await userEvent.clear(input)
+    await userEvent.type(input, '750000')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(onSave).toHaveBeenCalledWith(750_000)
   })
 })

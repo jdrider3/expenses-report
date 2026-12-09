@@ -4,7 +4,7 @@ export interface Board { id: number; name: string; icon: BoardIcon }
 export type FixedStatus = 'Pendiente' | 'Pagado' | 'N/A'
 export type IncomeStatus = 'Pendiente' | 'Recibido' | 'N/A'
 
-// savingsBase: the month's starting Ahorro, set at creation and never edited.
+// savingsBase: the month's fixed Ahorro (ahorro fijo), set at creation and editable until the month is closed.
 // closedAt is set once the month is closed (a closed month is read-only).
 export interface Month { id: number; year: number; month: number; savingsBase: number; closedAt?: string }
 // Plantilla for Ahorro: the default starting amount for new months and the goal.
@@ -43,6 +43,8 @@ export interface Summary {
   gastosFijos: number; gastosPagados: number; gastosPendientes: number
   presupuestoFondo: number; gastadoFondo: number; disponibleFondo: number
   saldoMes: number
+  // The month's fixed Ahorro (already taken off saldoMes), the goal and how much of it the month reaches.
+  ahorroFijo: number; metaAhorro: number; ahorroPosible: number; porcentajeMeta: number
 }
 // Where the final Saldo of a month goes when it is closed.
 export type CloseDestination = 'Ahorro' | 'Siguiente'
@@ -163,7 +165,7 @@ export const api = {
 
   listMonths: () => req<Month[]>('GET', inBoard('/months')),
   // fund: the budget for Otros gastos, fixed for the month and set only at creation.
-  // savingsBase: the month's starting Ahorro, also fixed at creation.
+  // savingsBase: the month's fixed Ahorro.
   createMonth: (year: number, month: number, copyPrevious: boolean, fund: FundSettings, savingsBase: number) =>
     req<MonthDetail>('POST', inBoard('/months'), { year, month, copyPrevious, ...fund, savingsBase }),
   getMonth: (id: number) => req<MonthDetail>('GET', inBoard(`/months/${id}`)),
@@ -171,6 +173,8 @@ export const api = {
   closeMonth: (id: number, destination: CloseDestination) =>
     req<MonthDetail>('POST', inBoard(`/months/${id}/close`), { destination }),
   // The empty JSON body is needed: the API only accepts JSON writes.
+  // Changes the fixed Ahorro of an open month.
+  setSavingsBase: (id: number, savingsBase: number) => req<MonthDetail>('PUT', inBoard(`/months/${id}/savings`), { savingsBase }),
   reopenMonth: (id: number) => req<MonthDetail>('POST', inBoard(`/months/${id}/reopen`), {}),
 
   saveFixed: (e: Omit<FixedExpense, 'id'> & { id?: number }) =>

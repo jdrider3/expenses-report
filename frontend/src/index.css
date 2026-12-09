@@ -15,6 +15,9 @@
   --color-muted: #5f6368;
   --color-muted-container: #eceff1;
   --color-neg: #c62828;
+  /* Money set aside (Ahorro): blue, next to green for what comes in and red for what goes out. */
+  --color-save: #1565c0;
+  --color-save-container: #e3f2fd;
   /* Google's dark sign-in button (their branding guidelines fix these colours). */
   --color-google-dark: #131314;
   --color-google-dark-hover: #2a2a2c;

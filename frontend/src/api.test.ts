@@ -75,6 +75,12 @@ describe('endpoints', () => {
     expect([url, init.method, init.headers, init.body]).toEqual(['/api/boards/1/months/4/reopen', 'POST', { 'Content-Type': 'application/json' }, '{}'])
   })
 
+  it('changes the fixed Ahorro of a month', async () => {
+    await api.setSavingsBase(4, 250_000)
+    const [url, init] = lastCall()
+    expect([url, init.method, JSON.parse(init.body as string)]).toEqual(['/api/boards/1/months/4/savings', 'PUT', { savingsBase: 250_000 }])
+  })
+
   it('reads and saves the savings plantilla', async () => {
     await api.getSavingsSettings()
     expect([lastCall()[0], lastCall()[1].method]).toEqual(['/api/boards/1/templates/savings', 'GET'])

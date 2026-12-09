@@ -3,6 +3,19 @@ import { describe, expect, it } from 'vitest'
 import { Section, TableWrap, Th } from './Section'
 
 describe('Section', () => {
+  it.each([
+    ['in', '▲', 'text-ok', 'bg-ok'],
+    ['out', '▼', 'text-neg', 'bg-neg'],
+    ['save', '→', 'text-save', 'bg-save'],
+  ] as const)('marks money that goes %s with a sign and a colour', (flow, glyph, text, fill) => {
+    render(<Section title="Gastos" total="$ 5" flow={flow}><p>contenido</p></Section>)
+    const section = screen.getByRole('region', { name: 'Gastos' })
+    expect(screen.getByRole('heading', { name: 'Gastos' })).toHaveClass(text)
+    expect(screen.getByRole('heading')).toHaveTextContent(glyph)
+    expect(screen.getByText('$ 5')).toHaveClass(fill)
+    expect(section).toBeInTheDocument()
+  })
+
   it('renders the title, total chip and children', () => {
     render(<Section title="Ingresos" total="$ 100"><p>contenido</p></Section>)
     expect(screen.getByRole('heading', { name: 'Ingresos' })).toBeInTheDocument()

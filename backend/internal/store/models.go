@@ -14,7 +14,8 @@ type Month struct {
 	ID    int64 `json:"id"`
 	Year  int   `json:"year"`
 	Month int   `json:"month"`
-	// SavingsBase is the month's starting Ahorro. It is set when the month is created and never edited.
+	// SavingsBase is the month's fixed Ahorro (ahorro fijo): it comes off the Saldo. It starts as the plantilla's
+	// amount and can be changed until the month is closed.
 	SavingsBase int `json:"savingsBase"`
 	// ClosedAt is set once the month is closed; a closed month is read-only.
 	ClosedAt string `json:"closedAt,omitempty"`

@@ -1,14 +1,27 @@
 import { useId, type ReactNode } from 'react'
 import { t } from './styles'
 
-export function Section({ title, total, className = '', children }:
-  { title: string; total?: string; className?: string; children: ReactNode }) {
+// What a section does with money, told by colour and a sign that does not depend on it: green for what comes in, red
+// for what goes out, blue for what is set aside.
+export type Flow = 'in' | 'out' | 'save'
+export const FLOW = {
+  in: { glyph: '▲', text: 'text-ok', fill: 'bg-ok' },
+  out: { glyph: '▼', text: 'text-neg', fill: 'bg-neg' },
+  save: { glyph: '→', text: 'text-save', fill: 'bg-save' },
+} as const
+
+export function Section({ title, total, flow, className = '', children }:
+  { title: string; total?: string; flow?: Flow; className?: string; children: ReactNode }) {
   const titleId = useId()
+  const tone = flow ? FLOW[flow] : null
   return (
     <section aria-labelledby={titleId} className={`${t.card} ${className}`}>
       <div className={t.head}>
-        <h2 id={titleId} className={t.title}>{title}</h2>
-        {total && <span className={t.chip}>{total}</span>}
+        <h2 id={titleId} className={tone ? `text-base font-medium ${tone.text}` : t.title}>
+          {tone && <span aria-hidden="true" className="mr-1.5">{tone.glyph}</span>}
+          {title}
+        </h2>
+        {total && <span className={tone ? t.chip.replace('bg-primary', tone.fill) : t.chip}>{total}</span>}
       </div>
       {children}
     </section>

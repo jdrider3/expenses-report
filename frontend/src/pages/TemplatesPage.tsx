@@ -97,7 +97,7 @@ export default function TemplatesPage() {
 
       <Section title="Ahorro">
         <p className="px-4 pb-1 text-xs text-zinc-500">
-          Ahorro inicial que se propone al crear cada mes (queda fijo en ese mes) y la meta de ahorro. El ahorro no forma parte del saldo.
+          Ahorro fijo que se propone al crear cada mes (se puede cambiar mientras el mes esté abierto) y la meta de ahorro. El ahorro fijo se descuenta del saldo del mes; la meta se alcanza con ese ahorro y lo que quede del saldo.
         </p>
         {savings && (
           <form
@@ -111,8 +111,8 @@ export default function TemplatesPage() {
             }}
           >
             <div className="flex flex-col gap-1 text-xs text-zinc-500">
-              <label htmlFor="ahorro-defecto">Ahorro inicial por defecto</label>
-              <MoneyInput id="ahorro-defecto" aria-label="Ahorro inicial por defecto" className={`${field} w-44 text-right text-sm text-zinc-900`} value={savings.defaultBase} onChange={(defaultBase) => setSavings({ ...savings, defaultBase })} />
+              <label htmlFor="ahorro-defecto">Ahorro fijo por defecto</label>
+              <MoneyInput id="ahorro-defecto" aria-label="Ahorro fijo por defecto" className={`${field} w-44 text-right text-sm text-zinc-900`} value={savings.defaultBase} onChange={(defaultBase) => setSavings({ ...savings, defaultBase })} />
             </div>
             <div className="flex flex-col gap-1 text-xs text-zinc-500">
               <label htmlFor="ahorro-meta">Meta de ahorro</label>

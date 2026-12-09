@@ -102,6 +102,16 @@ func (s *Scope) CreateMonth(year, month int, copyPrevious bool, fund FundSetting
 	return s.CreateMonthWithSavings(context.Background(), year, month, copyPrevious, fund, nil)
 }
 
+// SetSavingsBase changes the fixed Ahorro of an open month.
+func (s *Scope) SetSavingsBase(ctx context.Context, month int64, amount int) error {
+	if amount < 0 {
+		return fmt.Errorf("%w: el ahorro fijo no puede ser negativo", ErrInvalid)
+	}
+	return s.inOpenMonth("", 0, month, func(tx *sql.Tx) error {
+		return checkRows(tx.ExecContext(ctx, `UPDATE months SET savings_base=? WHERE id=? AND board_id=?`, amount, month, s.board))
+	})
+}
+
 // CreateMonthWithSavings is CreateMonth with the month's starting Ahorro. A nil savingsBase uses the
 // default from the savings plantilla. The base is set here and never edited afterwards.
 func (s *Scope) CreateMonthWithSavings(ctx context.Context, year, month int, copyPrevious bool, fund FundSettings, savingsBase *int) (int64, error) {
@@ -109,7 +119,7 @@ func (s *Scope) CreateMonthWithSavings(ctx context.Context, year, month int, cop
 		return 0, ErrInvalid
 	}
 	if savingsBase != nil && *savingsBase < 0 {
-		return 0, fmt.Errorf("%w: el ahorro inicial no puede ser negativo", ErrInvalid)
+		return 0, fmt.Errorf("%w: el ahorro fijo no puede ser negativo", ErrInvalid)
 	}
 	fund, err := fund.normalized()
 	if err != nil {
@@ -316,9 +326,13 @@ func getMonth(q queryer, board, id int64) (*MonthDetail, error) {
 	}
 	rows.Close()
 
-	d.Summary = summary.Calculate(sumInc, sumFixed, sumContrib, sumVar)
 	if err := q.QueryRow(`SELECT goal FROM savings_settings WHERE board_id=?`, board).Scan(&d.SavingsGoal); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("read savings goal: %w", err)
+	}
+	d.Summary = summary.Calculate(sumInc, sumFixed, sumContrib, sumVar, d.Month.SavingsBase, d.SavingsGoal)
+	// A closed month keeps the numbers it was closed with, also when the way of calculating them has changed since.
+	if d.Report != nil {
+		d.Summary = d.Report.Summary
 	}
 	return d, nil
 }

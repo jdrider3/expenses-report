@@ -8,9 +8,10 @@ func TestCalculate(t *testing.T) {
 		[]Item{{30, "Pagado"}, {20, "Pendiente"}, {500, "N/A"}},
 		[]int{10, 5},
 		[]int{4, 3},
+		0, 0,
 	)
 	want := Summary{IngresosEsperados: 150, IngresosRecibidos: 100, GastosFijos: 50, GastosPagados: 30,
-		GastosPendientes: 20, PresupuestoFondo: 15, GastadoFondo: 7, DisponibleFondo: 8, SaldoMes: 93}
+		GastosPendientes: 20, PresupuestoFondo: 15, GastadoFondo: 7, DisponibleFondo: 8, SaldoMes: 93, AhorroPosible: 93}
 	if got != want {
 		t.Fatalf("got %+v want %+v", got, want)
 	}
@@ -29,9 +30,48 @@ func TestCalculateSaldoIgnoresFundBudget(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := Calculate([]Item{{1000, "Recibido"}}, []Item{{400, "Pendiente"}}, tt.contributions, tt.variable)
+			got := Calculate([]Item{{1000, "Recibido"}}, []Item{{400, "Pendiente"}}, tt.contributions, tt.variable, 0, 0)
 			if got.SaldoMes != tt.want {
 				t.Fatalf("SaldoMes = %d, want %d", got.SaldoMes, tt.want)
+			}
+		})
+	}
+}
+
+func TestCalculateAhorroFijoComesOffTheSaldo(t *testing.T) {
+	income := []Item{{1000, "Recibido"}, {500, "N/A"}}
+	fixed := []Item{{300, "Pendiente"}}
+	got := Calculate(income, fixed, []int{999}, []int{100}, 200, 0)
+	if got.SaldoMes != 1000-300-100-200 || got.AhorroFijo != 200 {
+		t.Fatalf("got %+v", got)
+	}
+	if got.PorcentajeMeta != 0 || got.MetaAhorro != 0 {
+		t.Fatalf("no goal, no percent: %+v", got)
+	}
+}
+
+func TestCalculatePercentOfTheGoal(t *testing.T) {
+	// Income 1000, fixed 300, fixed Ahorro 200: 500 is left before spending anything else.
+	tests := []struct {
+		name       string
+		spent      []int
+		meta       int
+		saldo      int
+		posible    int
+		percentage int
+	}{
+		{"nothing spent is far over the goal", nil, 400, 500, 700, 175},
+		{"spending lowers the percent", []int{300}, 400, 200, 400, 100},
+		{"under the goal", []int{500}, 800, 0, 200, 25},
+		{"rounds to the nearest percent", []int{500}, 300, 0, 200, 67},
+		{"overspending never goes below zero", []int{900}, 400, -400, 0, 0},
+		{"no goal, no percent", nil, 0, 500, 700, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := Calculate([]Item{{1000, "Recibido"}}, []Item{{300, "Pagado"}}, nil, tt.spent, 200, tt.meta)
+			if got.SaldoMes != tt.saldo || got.AhorroPosible != tt.posible || got.PorcentajeMeta != tt.percentage {
+				t.Fatalf("got saldo %d posible %d percent %d, want %d %d %d", got.SaldoMes, got.AhorroPosible, got.PorcentajeMeta, tt.saldo, tt.posible, tt.percentage)
 			}
 		})
 	}

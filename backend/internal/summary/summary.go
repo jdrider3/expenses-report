@@ -16,11 +16,20 @@ type Summary struct {
 	GastadoFondo      int `json:"gastadoFondo"`
 	DisponibleFondo   int `json:"disponibleFondo"`
 	SaldoMes          int `json:"saldoMes"`
+	// AhorroFijo is the month's fixed Ahorro: set aside first, so it is not part of the Saldo.
+	AhorroFijo int `json:"ahorroFijo"`
+	// MetaAhorro is the savings goal (0 when none is set).
+	MetaAhorro int `json:"metaAhorro"`
+	// AhorroPosible is what could go to the goal: the fixed Ahorro plus what is left of the Saldo, never below 0.
+	AhorroPosible int `json:"ahorroPosible"`
+	// PorcentajeMeta is AhorroPosible as a rounded percent of the goal. It may exceed 100; 0 without a goal.
+	PorcentajeMeta int `json:"porcentajeMeta"`
 }
 
-// Calculate computes month totals. Items with status "N/A" are ignored.
-func Calculate(incomes, fixed []Item, contributions, variable []int) Summary {
-	var s Summary
+// Calculate computes month totals. Items with status "N/A" are ignored. ahorroFijo comes off the Saldo and meta is the
+// savings goal (0 for none).
+func Calculate(incomes, fixed []Item, contributions, variable []int, ahorroFijo, meta int) Summary {
+	s := Summary{AhorroFijo: ahorroFijo, MetaAhorro: meta}
 	for _, i := range incomes {
 		if i.Status == "N/A" {
 			continue
@@ -49,6 +58,11 @@ func Calculate(incomes, fixed []Item, contributions, variable []int) Summary {
 	}
 	s.DisponibleFondo = s.PresupuestoFondo - s.GastadoFondo
 	// The fund budget is informational: only what was actually spent affects the balance.
-	s.SaldoMes = s.IngresosEsperados - s.GastosFijos - s.GastadoFondo
+	s.SaldoMes = s.IngresosEsperados - s.GastosFijos - s.GastadoFondo - ahorroFijo
+	// What is left of the Saldo goes toward the goal on top of the fixed Ahorro, so spending more lowers the percent.
+	s.AhorroPosible = max(0, ahorroFijo+s.SaldoMes)
+	if meta > 0 {
+		s.PorcentajeMeta = (100*s.AhorroPosible + meta/2) / meta
+	}
 	return s
 }
