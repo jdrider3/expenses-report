@@ -29,11 +29,11 @@ describe('MoneyInput', () => {
     expect(screen.getByRole('textbox')).toHaveValue(moneyValue(0))
   })
 
-  it('switches to raw digits on focus and back to formatting on blur', async () => {
+  it('switches to dotted digits on focus and back to the currency format on blur', async () => {
     render(<Controlled initial={1_250_000} />)
     const input = screen.getByRole('textbox')
     await userEvent.click(input)
-    expect(input).toHaveValue('1250000')
+    expect(input).toHaveValue('1.250.000')
     await userEvent.tab()
     expect(input).toHaveValue(moneyValue(1_250_000))
   })
@@ -47,6 +47,30 @@ describe('MoneyInput', () => {
     expect(onChange).toHaveBeenLastCalledWith(720_000)
     await userEvent.tab()
     expect(input).toHaveValue(moneyValue(720_000))
+  })
+
+  it('groups thousands with dots while typing', async () => {
+    render(<Controlled />)
+    const input = screen.getByRole('textbox')
+    await userEvent.click(input)
+    await userEvent.keyboard('1')
+    expect(input).toHaveValue('1')
+    await userEvent.keyboard('2345')
+    expect(input).toHaveValue('12.345')
+    await userEvent.keyboard('678')
+    expect(input).toHaveValue('12.345.678')
+    await userEvent.keyboard('{Backspace}{Backspace}{Backspace}{Backspace}')
+    expect(input).toHaveValue('1.234')
+  })
+
+  it('keeps the caret after the same digit when editing in the middle', async () => {
+    render(<Controlled initial={1_250_000} />)
+    const input = screen.getByRole('textbox') as HTMLInputElement
+    await userEvent.click(input)
+    input.setSelectionRange(1, 1) // after the "1"
+    await userEvent.keyboard('9')
+    expect(input).toHaveValue('19.250.000')
+    expect(input.selectionStart).toBe(2)
   })
 
   it('ignores anything that is not a digit', () => {

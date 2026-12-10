@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MONTH_NAMES, daysUntil, errorMessage, formatCOP, formatSigned, formatDateTime, formatMonthYear, formatShortDate, fundLevel, localDate, monthElapsed, monthLabel, spendPace, today, toInt, withRunningBalance } from './util'
+import { MONTH_NAMES, daysUntil, errorMessage, formatCOP, formatGrouped, formatSigned, formatDateTime, formatMonthYear, formatShortDate, fundLevel, localDate, monthElapsed, monthLabel, spendPace, today, toInt, withRunningBalance } from './util'
 
 const plain = (s: string) => s.replace(/\s/g, ' ')
 
@@ -172,5 +172,11 @@ describe('daysUntil', () => {
 
   it('is null for an unreadable date', () => {
     expect(daysUntil('', now)).toBeNull()
+  })
+})
+
+describe('formatGrouped', () => {
+  it('groups thousands with dots and no currency symbol', () => {
+    expect([0, 999, 1000, 12345, 1250000, 1234567890].map(formatGrouped)).toEqual(['0', '999', '1.000', '12.345', '1.250.000', '1.234.567.890'])
   })
 })
