@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { formatCOP, toInt } from '../util'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { formatCOP, formatGrouped, toInt } from '../util'
 import { useReadOnly } from './readOnly'
 
 interface Props {
@@ -11,23 +11,55 @@ interface Props {
   id?: string
 }
 
-// Whole-peso amount field. Shows Colombian formatting ("$ 3.573.400") while idle and the raw
-// digits while focused, so the caret never jumps while typing.
+const countDigits = (s: string) => s.replace(/\D/g, '').length
+
+// Caret position right after the n-th digit of a formatted string.
+function caretAfterDigits(s: string, n: number) {
+  if (n <= 0) return 0
+  let seen = 0
+  for (let i = 0; i < s.length; i++) {
+    if (/\d/.test(s[i])) seen++
+    if (seen === n) return i + 1
+  }
+  return s.length
+}
+
+// Whole-peso amount field. Shows Colombian formatting ("$ 3.573.400") while idle and the digits
+// with thousands dots ("3.573.400") while focused, regrouped on every keystroke so there is no
+// counting zeros. The caret stays after the same digit it was after before regrouping.
 export function MoneyInput({ value, onChange, className, 'aria-label': label, placeholder, id }: Props) {
   const [focused, setFocused] = useState(false)
+  const ref = useRef<HTMLInputElement>(null)
+  const caretDigits = useRef<number | null>(null)
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (caretDigits.current === null || !el) return
+    const pos = caretAfterDigits(el.value, caretDigits.current)
+    el.setSelectionRange(pos, pos)
+    caretDigits.current = null
+  })
+
   if (useReadOnly()) return <span>{formatCOP(value)}</span>
   return (
     <input
+      ref={ref}
       id={id}
       type="text"
       inputMode="numeric"
+      autoComplete="off"
       aria-label={label}
       placeholder={placeholder}
       className={className}
-      value={focused ? String(value) : formatCOP(value)}
+      value={focused ? formatGrouped(value) : formatCOP(value)}
       onFocus={(e) => { setFocused(true); e.target.select() }}
       onBlur={() => setFocused(false)}
-      onChange={(e) => onChange(toInt(e.target.value.replace(/\D/g, '')))}
+      onChange={(e) => {
+        const el = e.target
+        const before = el.value.slice(0, el.selectionStart ?? el.value.length)
+        caretDigits.current = countDigits(before)
+        onChange(toInt(el.value.replace(/\D/g, '')))
+      }}
     />
   )
 }

@@ -2,6 +2,9 @@ const cop = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP',
 
 export const formatCOP = (n: number) => cop.format(n)
 
+// Digits grouped with dots ("1.250.000") and no currency symbol: what a money field shows while it is being typed in.
+export const formatGrouped = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+
 // Money that may be missing: a shortfall reads "− $ 300.000", a minus that stands out, because it is money that is not there.
 export const formatSigned = (n: number) => (n < 0 ? `− ${formatCOP(-n)}` : formatCOP(n))
 
