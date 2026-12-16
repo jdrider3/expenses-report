@@ -27,14 +27,23 @@ func mustCreate(t *testing.T, s *Store, in NewUser) *User {
 	return u
 }
 
-func TestCreateUserGivesARegularUserTheirOwnExamplePlantillas(t *testing.T) {
+func TestCreateUserGivesARegularUserAnEmptyBoardAndTheGuideStillToDo(t *testing.T) {
 	s := newUsersStore(t)
 	u := mustCreate(t, s, NewUser{Username: "Ana", Email: "ana@example.com", Role: RoleUser, PasswordHash: "h", MustChangePassword: true})
 	if u.ID == 0 || u.Username != "Ana" || u.Email != "ana@example.com" || u.Role != RoleUser || !u.Active || !u.MustChangePassword || !u.HasPassword {
 		t.Fatalf("user = %+v", u)
 	}
-	if fts, _ := dataOf(s, u.ID).ListFixedTemplates(); len(fts) == 0 {
-		t.Fatal("a new user starts with the example plantillas")
+	if boards, err := s.As(u.ID).ListBoards(ctx); err != nil || len(boards) != 1 {
+		t.Fatalf("a new user starts with one board: %v %v", boards, err)
+	}
+	if fts, _ := dataOf(s, u.ID).ListFixedTemplates(); len(fts) != 0 {
+		t.Fatal("a new user starts with no fixed plantillas: the first-run guide has them add their own")
+	}
+	if its, _ := dataOf(s, u.ID).ListIncomeTemplates(); len(its) != 0 {
+		t.Fatal("a new user starts with no income plantillas")
+	}
+	if u.TourDone {
+		t.Fatal("the first-run guide is still to do")
 	}
 	admin := mustCreate(t, s, NewUser{Username: "root", Role: RoleAdmin, PasswordHash: "h"})
 	if fts, _ := dataOf(s, admin.ID).ListFixedTemplates(); len(fts) != 0 {
@@ -343,5 +352,29 @@ func TestExpiredSessionsAreRemoved(t *testing.T) {
 	_ = s.DB.QueryRow(`SELECT COUNT(*) FROM sessions`).Scan(&n)
 	if n != 1 {
 		t.Fatalf("sessions left = %d, want 1", n)
+	}
+}
+
+func TestSetTourDoneRecordsAndUndoesIt(t *testing.T) {
+	s := newUsersStore(t)
+	u := mustCreate(t, s, NewUser{Username: "ana", Email: "ana@example.com", Role: RoleUser, PasswordHash: "h"})
+	other := mustCreate(t, s, NewUser{Username: "bea", Email: "bea@example.com", Role: RoleUser, PasswordHash: "h"})
+	for _, done := range []bool{true, false} {
+		if err := s.SetTourDone(ctx, u.ID, done); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.GetUser(ctx, u.ID)
+		if err != nil || got.TourDone != done {
+			t.Fatalf("after SetTourDone(%v): %+v %v", done, got, err)
+		}
+	}
+	if err := s.SetTourDone(ctx, u.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if o, _ := s.GetUser(ctx, other.ID); o.TourDone {
+		t.Fatal("closing the guide of one account must not close it for another")
+	}
+	if err := s.SetTourDone(ctx, 9999, true); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown account: %v", err)
 	}
 }

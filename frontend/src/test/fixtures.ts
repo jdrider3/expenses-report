@@ -49,7 +49,7 @@ export const monthDetail = (over: Partial<MonthDetail> = {}): MonthDetail => ({
 
 export const account = (over: Partial<User> = {}): User => ({
   id: 2, username: 'ana', email: 'ana@example.com', role: 'user', active: true,
-  mustChangePassword: false, hasPassword: true, createdAt: '2026-01-01 10:00:00', ...over,
+  mustChangePassword: false, hasPassword: true, createdAt: '2026-01-01 10:00:00', tourDone: true, ...over,
 })
 
 export const debt = (over: Partial<Debt> = {}): Debt => ({

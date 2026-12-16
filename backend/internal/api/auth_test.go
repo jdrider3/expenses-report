@@ -41,8 +41,12 @@ func newAuthFixture(t *testing.T) *authFixture {
 			}
 			in.PasswordHash = h
 		}
-		if _, err := s.CreateUser(t.Context(), in); err != nil {
+		u, err := s.CreateUser(t.Context(), in)
+		if err != nil {
 			t.Fatal(err)
+		}
+		if in.Role == store.RoleUser {
+			withExamples(t, s, u.ID)
 		}
 	}
 	mk(store.NewUser{Username: "root", Role: store.RoleAdmin}, adminPW)
@@ -533,5 +537,45 @@ func TestOverHTTPTheSessionCookieKeepsItsPlainName(t *testing.T) {
 	c := sessionOf(t, f.call(t, "POST", "/api/auth/login", `{"username":"ana","password":"`+anaPW+`"}`, ""))
 	if c.Name != "finanzas_session" || c.Secure {
 		t.Fatalf("cookie = %+v (a __Host- cookie cannot be set over plain http, so development keeps the plain name)", c)
+	}
+}
+
+func TestTourDoneIsKeptPerAccountAndShownByMe(t *testing.T) {
+	f := newAuthFixture(t)
+	ana, bea := f.login(t, "ana", anaPW), f.login(t, "bea", anaPW)
+
+	if me := decodeBody[store.User](t, f.call(t, "GET", "/api/auth/me", "", ana)); me.TourDone {
+		t.Fatal("a new account has the guide still to do")
+	}
+	w := f.call(t, "PUT", "/api/auth/tour", `{"done":true}`, ana)
+	if w.Code != 200 || !decodeBody[store.User](t, w).TourDone {
+		t.Fatalf("close guide: %d %s", w.Code, w.Body)
+	}
+	if me := decodeBody[store.User](t, f.call(t, "GET", "/api/auth/me", "", ana)); !me.TourDone {
+		t.Fatal("me must show the closed guide")
+	}
+	if me := decodeBody[store.User](t, f.call(t, "GET", "/api/auth/me", "", bea)); me.TourDone {
+		t.Fatal("another account's guide is untouched")
+	}
+	if w := f.call(t, "PUT", "/api/auth/tour", `{"done":false}`, ana); w.Code != 200 || decodeBody[store.User](t, w).TourDone {
+		t.Fatalf("bring the guide back: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestTourRouteRules(t *testing.T) {
+	f := newAuthFixture(t)
+	ana, root := f.login(t, "ana", anaPW), f.login(t, "root", adminPW)
+	for name, c := range map[string]struct {
+		cookie, body string
+		want         int
+	}{
+		"signed out":    {"", `{"done":true}`, 401},
+		"admin":         {root, `{"done":true}`, 403},
+		"unknown field": {ana, `{"done":true,"role":"admin"}`, 400},
+		"not json":      {ana, `nope`, 400},
+	} {
+		if w := f.call(t, "PUT", "/api/auth/tour", c.body, c.cookie); w.Code != c.want {
+			t.Errorf("%s: %d %s, want %d", name, w.Code, w.Body, c.want)
+		}
 	}
 }

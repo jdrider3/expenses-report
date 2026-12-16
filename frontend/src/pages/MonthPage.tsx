@@ -16,9 +16,12 @@ import { btn } from '../ui/styles'
 import { useBoardPath } from '../ui/useBoardPath'
 import { useBusy } from '../ui/useBusy'
 import { useCrumb } from '../ui/crumb'
+import { Coachmark } from '../ui/Coachmark'
+import { MONTH_STEP, useTour } from '../ui/tour'
 
 export default function MonthPage() {
   const id = Number(useParams().id)
+  const tour = useTour()
   const [d, setD] = useState<MonthDetail | null>(null)
   const [error, setError] = useState('')
   const [closing, setClosing] = useState(false)
@@ -79,7 +82,7 @@ export default function MonthPage() {
         </div>
       )}
       {actionError && <p role="alert" className="mb-4 rounded-2xl bg-neg/10 px-4 py-3 text-neg">Error: {actionError}</p>}
-      <SummaryBox s={d.summary} />
+      <div data-tour="mes"><SummaryBox s={d.summary} /></div>
       <div className="mb-4"><AhorroPanel
           s={d.summary}
           onSavingsChange={closed ? undefined : (savingsBase) => saveSavings({ savingsBase })}
@@ -109,6 +112,11 @@ export default function MonthPage() {
         <OtherExpensesTable className="xl:col-span-12" monthId={id} year={d.month.year} month={d.month.month} rows={d.variable} summary={d.summary} onChange={load} />
       </div>
       </fieldset>
+      {tour.step === MONTH_STEP && (
+        <Coachmark step={MONTH_STEP} target="mes" title="Así llevas tu mes" onNext={() => { void tour.finish() }} nextLabel="Entendido" onSkip={() => { void tour.finish() }}>
+          <p>Aquí ves tu saldo y tu ahorro. Marca los gastos fijos como pagados cuando los pagues y agrega tus gastos del día en <strong>Otros gastos</strong>.</p>
+        </Coachmark>
+      )}
       {closing && (
         <CloseMonthDialog month={d} onCancel={() => setClosing(false)} onClosed={(next) => { setD(next); setClosing(false) }} />
       )}

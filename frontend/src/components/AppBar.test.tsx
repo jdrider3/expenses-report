@@ -14,7 +14,7 @@ const logout = vi.fn<() => Promise<void>>()
 const root = account({ id: 1, username: 'root', role: 'admin', email: undefined })
 
 const renderAt = (path: string, user: User = root) => {
-  vi.mocked(useAuth).mockReturnValue({ status: 'authenticated', user, notice: '', login: vi.fn(), logout, changePassword: vi.fn(), retry: vi.fn() })
+  vi.mocked(useAuth).mockReturnValue({ status: 'authenticated', user, notice: '', login: vi.fn(), logout, changePassword: vi.fn(), setTourDone: vi.fn(), retry: vi.fn() })
   return render(<MemoryRouter initialEntries={[path]}><AppBar /></MemoryRouter>)
 }
 

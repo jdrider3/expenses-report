@@ -1,8 +1,10 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, type Board } from '../api'
+import { useAuth } from '../auth'
 import { ReadOnlyContext } from '../ui/readOnly'
 import { btn } from '../ui/styles'
+import { TourProvider } from '../ui/tour'
 import { errorMessage } from '../util'
 import AppShell from './AppShell'
 import { BoardSelector } from './BoardSelector'
@@ -20,6 +22,7 @@ export default function BoardLayout() {
   const { boardId } = useParams()
   const { pathname } = useLocation()
   const nav = useNavigate()
+  const { user } = useAuth()
   const [boards, setBoards] = useState<Board[] | null>(null)
   const [error, setError] = useState('')
   const [managing, setManaging] = useState(false)
@@ -90,9 +93,12 @@ export default function BoardLayout() {
           </div>
         )}
         {/* The key makes every page start over in another board, or with another access, instead of keeping what it had. */}
-        <ReadOnlyContext.Provider value={board.access === 'view'}>
-          <Fragment key={`${board.id}-${board.access}`}><Outlet /></Fragment>
-        </ReadOnlyContext.Provider>
+        {/* The first-run guide is for the boards a user owns. */}
+        <TourProvider eligible={board.access === 'owner' && user?.role === 'user'}>
+          <ReadOnlyContext.Provider value={board.access === 'view'}>
+            <Fragment key={`${board.id}-${board.access}`}><Outlet /></Fragment>
+          </ReadOnlyContext.Provider>
+        </TourProvider>
       </AppShell>
       {managing && (
         <BoardsDialog

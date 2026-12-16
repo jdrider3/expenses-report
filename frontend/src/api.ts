@@ -79,6 +79,8 @@ export type Role = 'admin' | 'user'
 export interface User {
   id: number; username: string; email?: string; role: Role
   active: boolean; mustChangePassword: boolean; hasPassword: boolean; createdAt: string
+  // True once the person has finished or skipped the first-run guide of the Recurrentes page.
+  tourDone: boolean
 }
 // A line of the activity log (admin only). action is a code such as 'user.create' or 'login.failure'.
 export interface AuditEvent { id: number; at: string; actor: string; action: string; target?: string; detail?: string; ip?: string }
@@ -160,6 +162,8 @@ export const api = {
   // The empty JSON body is needed: the API only accepts JSON writes.
   logout: () => req<void>('POST', '/api/auth/logout', {}),
   me: () => req<User>('GET', '/api/auth/me'),
+  // done=false brings the first-run guide back.
+  setTourDone: (done: boolean) => req<User>('PUT', '/api/auth/tour', { done }),
   authConfig: () => req<AuthConfig>('GET', '/api/auth/config'),
   changePassword: (current: string, next: string) => req<User>('POST', '/api/auth/password', { current, new: next }),
   listBoards: () => req<Board[]>('GET', '/api/boards'),
