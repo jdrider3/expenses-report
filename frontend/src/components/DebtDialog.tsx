@@ -3,6 +3,7 @@ import type { DebtInput, RateType } from '../api'
 import { ENTITIES } from '../ui/entities'
 import { EntityBadge } from '../ui/EntityBadge'
 import { Modal, modalCancel, modalLabel } from '../ui/Modal'
+import { DaySlider } from '../ui/DaySlider'
 import { MoneyInput } from '../ui/MoneyInput'
 import { btn, field } from '../ui/styles'
 import { useBusy } from '../ui/useBusy'
@@ -22,7 +23,7 @@ const EMPTY: DebtInput = {
 }
 
 type Amount = 'originalAmount' | 'balance' | 'payment' | 'insurance'
-type Count = 'nextNumber' | 'totalCuotas' | 'dueDay'
+type Count = 'nextNumber' | 'totalCuotas'
 
 export function DebtDialog({ title, initial, onSubmit, onClose }: Props) {
   const [values, setValues] = useState<DebtInput>(initial ?? EMPTY)
@@ -113,7 +114,7 @@ export function DebtDialog({ title, initial, onSubmit, onClose }: Props) {
         </p>
         {count('nextNumber', 'Cuota actual (la próxima a pagar)', 1)}
         {count('totalCuotas', 'Total de cuotas', 1, 600)}
-        {count('dueDay', 'Día de pago', 1, 31)}
+        <DaySlider aria-label="Día de pago" caption="Día de pago" value={values.dueDay} onChange={(dueDay) => set({ dueDay })} />
         {error && <p role="alert" className="col-span-2 text-sm text-neg">{error}</p>}
         <div className="col-span-2 flex justify-end gap-2">
           <button type="button" className={modalCancel} onClick={onClose}>Cancelar</button>

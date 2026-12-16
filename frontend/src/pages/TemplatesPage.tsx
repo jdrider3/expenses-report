@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api, type FixedTemplate, type FundSettings, type IncomeTemplate, type SavingsSettings } from '../api'
-import { formatCOP, toInt } from '../util'
+import { formatCOP } from '../util'
 import { FundFields } from '../components/FundFields'
+import { DaySlider } from '../ui/DaySlider'
 import { EntryDialog } from '../ui/EntryDialog'
 import { PATHS, IconButton } from '../ui/icons'
 import { MoneyInput } from '../ui/MoneyInput'
@@ -23,7 +24,7 @@ function FixedRow({ tpl, onChange }: { tpl: FixedTemplate; onChange: () => void 
     <tr className={t.tr}>
       <td className={t.td}>{readOnly ? d.category : <input aria-label="Categoría" className={cell} value={d.category} onChange={(e) => setD({ ...d, category: e.target.value })} />}</td>
       <td className={t.td}>{readOnly ? d.concept : <input aria-label="Concepto" className={cell} value={d.concept} onChange={(e) => setD({ ...d, concept: e.target.value })} />}</td>
-      <td className={t.td}>{readOnly ? d.dueDay : <input aria-label="Día" type="number" min={1} max={31} className={`${cell} w-16 text-right`} value={d.dueDay} onChange={(e) => setD({ ...d, dueDay: toInt(e.target.value) })} />}</td>
+      <td className={t.td}>{readOnly ? d.dueDay : <DaySlider aria-label="Día" compact value={d.dueDay} onChange={(dueDay) => setD({ ...d, dueDay })} />}</td>
       <td className={t.td}><MoneyInput aria-label="Monto" className={`${cell} w-32 text-right`} value={d.defaultAmount} onChange={(defaultAmount) => setD({ ...d, defaultAmount })} /></td>
       <td className={`${t.td} text-center`}><Active value={d.active} onChange={(active) => setD({ ...d, active })} /></td>
       <td className={`${t.td} whitespace-nowrap text-right`}>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { toInt } from '../util'
+import { DaySlider } from './DaySlider'
 import { MoneyInput } from './MoneyInput'
 import { CATEGORIES } from './categories'
 import { btn, field } from './styles'
@@ -91,14 +91,11 @@ export function EntryDialog({ title, nameLabel, withCategory = false, withDueDay
           </label>
         )}
         {withDueDay && (
-          <label className={label}>
-            Día
-            <input type="number" min={1} max={31} required className={`${field} text-right`} value={dueDay} onChange={(e) => setDueDay(toInt(e.target.value))} />
-          </label>
+          <DaySlider aria-label="Día" caption="Día del mes" value={dueDay} onChange={setDueDay} />
         )}
         <div className={label}>
           <span aria-hidden="true">Monto</span>
-          <MoneyInput aria-label="Monto" className={`${field} text-right`} value={amount} onChange={setAmount} />
+          <MoneyInput aria-label="Monto" placeholder="$ 0" className={`${field} text-right`} value={amount} onChange={setAmount} />
         </div>
         {error && <p role="alert" className="text-sm text-neg">{error}</p>}
         <div className="mt-2 flex justify-end gap-2">
