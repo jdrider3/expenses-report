@@ -17,7 +17,7 @@ import { useBoardPath } from '../ui/useBoardPath'
 import { useBusy } from '../ui/useBusy'
 import { useCrumb } from '../ui/crumb'
 import { Coachmark } from '../ui/Coachmark'
-import { MONTH_STEP, useTour } from '../ui/tour'
+import { STEP, useTour } from '../ui/tour'
 
 export default function MonthPage() {
   const id = Number(useParams().id)
@@ -112,8 +112,8 @@ export default function MonthPage() {
         <OtherExpensesTable className="xl:col-span-12" monthId={id} year={d.month.year} month={d.month.month} rows={d.variable} summary={d.summary} onChange={load} />
       </div>
       </fieldset>
-      {tour.step === MONTH_STEP && (
-        <Coachmark step={MONTH_STEP} target="mes" title="Así llevas tu mes" onNext={() => { void tour.finish() }} nextLabel="Entendido" onSkip={() => { void tour.finish() }}>
+      {tour.step === STEP.mes && (
+        <Coachmark step={STEP.mes} target="mes" title="Así llevas tu mes" onNext={() => { void tour.finish() }} nextLabel="Entendido" onSkip={() => { void tour.finish() }}>
           <p>Aquí ves tu saldo y tu ahorro. Marca los gastos fijos como pagados cuando los pagues y agrega tus gastos del día en <strong>Otros gastos</strong>.</p>
         </Coachmark>
       )}

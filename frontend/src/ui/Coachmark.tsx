@@ -1,11 +1,11 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { btn } from './styles'
-import { TOTAL_STEPS } from './tour'
+import { TOTAL_STEPS, type TourTarget } from './tour'
 
 interface Props {
   step: number
   /** The page element to light up: the one with data-tour="<target>". */
-  target: string
+  target: TourTarget
   title: string
   children?: ReactNode
   onBack?: () => void

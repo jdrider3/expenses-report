@@ -12,7 +12,7 @@ import { useReadOnly } from '../ui/readOnly'
 import { Section, TableWrap, Th } from '../ui/Section'
 import { btn, cell, field, t } from '../ui/styles'
 import { useBusy } from '../ui/useBusy'
-import { LAST_PLANTILLAS_STEP, useTour } from '../ui/tour'
+import { isPlantillasStep, useTour } from '../ui/tour'
 
 function Active({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
   if (useReadOnly()) return <span>{value ? 'Sí' : 'No'}</span>
@@ -184,11 +184,11 @@ export default function TemplatesPage() {
         {savingsError && <p role="alert" className="px-4 pb-3 text-sm text-neg">Error: {savingsError}</p>}
       </Section>
 
-      {tour.step !== null && tour.step <= LAST_PLANTILLAS_STEP && (
+      {isPlantillasStep(tour.step) && (
         <PlantillasTour
           step={tour.step} incomes={incomes.length} fixed={fixed.length}
-          fund={fund} onFund={setFund} fundSaved={fundSaved} fundBusy={busyFund} onSaveFund={() => { void saveFund() }}
-          savings={savings} onSavings={setSavings} savingsSaved={savingsSaved} savingsBusy={busySavings} onSaveSavings={() => { void saveSavings() }}
+          fund={{ value: fund, onChange: setFund, saved: fundSaved, busy: busyFund, onSave: () => { void saveFund() } }}
+          savings={{ value: savings, onChange: setSavings, saved: savingsSaved, busy: busySavings, onSave: () => { void saveSavings() } }}
           onAddIncome={addIncome} onAddFixed={addFixed}
         />
       )}

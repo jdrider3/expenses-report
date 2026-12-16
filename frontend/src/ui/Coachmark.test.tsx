@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { Coachmark } from './Coachmark'
 
-const props = { step: 1, target: 'fijos', title: 'Tus gastos fijos', onSkip: () => {} }
+const props = { step: 1, target: 'fijos' as const, title: 'Tus gastos fijos', onSkip: () => {} }
 
 describe('Coachmark', () => {
   it('lights up the page section it points at, and puts it back when it goes', () => {

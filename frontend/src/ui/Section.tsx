@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from 'react'
 import { t } from './styles'
+import type { TourTarget } from './tour'
 
 // What a section does with money, told by colour and a sign that does not depend on it: green for what comes in, red
 // for what goes out, blue for what is set aside.
@@ -14,7 +15,7 @@ export const FLOW = {
 // totalColor paints the total with any CSS colour instead (for values that have their own scale).
 // tour names the section for the first-run guide, which lights it up.
 export function Section({ title, total, flow, neutralTotal, totalColor, className = '', tour, children }:
-  { title: string; total?: string; flow?: Flow; neutralTotal?: boolean; totalColor?: string; className?: string; tour?: string; children: ReactNode }) {
+  { title: string; total?: string; flow?: Flow; neutralTotal?: boolean; totalColor?: string; className?: string; tour?: TourTarget; children: ReactNode }) {
   const titleId = useId()
   const tone = flow ? FLOW[flow] : null
   return (

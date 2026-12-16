@@ -21,12 +21,14 @@ vi.mock('../api', () => ({
 }))
 
 const setTourDone = vi.fn()
+// The step is kept per account: the fixture account has id 2.
+const TOUR_KEY = 'finanzas.tour.2'
 const guide = () => screen.getByRole('dialog', { name: /^Guía:/ })
 const inGuide = () => within(guide())
 const next = () => userEvent.click(inGuide().getByRole('button', { name: /^(Siguiente|Crear mi primer mes|Entendido)$/ }))
 
-function setup(path = '/tableros/1', { tourDone = false, eligible = true } = {}) {
-  vi.mocked(useAuth).mockReturnValue({ user: account({ tourDone }), setTourDone } as unknown as ReturnType<typeof useAuth>)
+function setup(path = '/tableros/1', { tourDone = false, eligible = true, userId = 2 } = {}) {
+  vi.mocked(useAuth).mockReturnValue({ user: account({ tourDone, id: userId }), setTourDone } as unknown as ReturnType<typeof useAuth>)
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
@@ -90,7 +92,7 @@ describe('the first-run guide: when it opens', () => {
   })
 
   it('keeps its place when the page is reloaded', async () => {
-    sessionStorage.setItem('finanzas.tour', '2')
+    sessionStorage.setItem(TOUR_KEY, '2')
     setup('/tableros/1/plantillas')
     expect(await screen.findByRole('dialog', { name: 'Guía: Presupuesto para Otros gastos' })).toBeInTheDocument()
   })
@@ -180,7 +182,7 @@ describe('the first-run guide: Recurrentes', () => {
   it('unlocks the budget and the ahorro when they already have an amount', async () => {
     vi.mocked(api.getFundSettings).mockResolvedValue({ frequency: 'Mensual', aporte1: 2_000_000, aporte2: 0 })
     vi.mocked(api.getSavingsSettings).mockResolvedValue({ defaultBase: 0, goal: 5_000_000 })
-    sessionStorage.setItem('finanzas.tour', '2')
+    sessionStorage.setItem(TOUR_KEY, '2')
     setup('/tableros/1/plantillas')
     await screen.findByRole('dialog', { name: 'Guía: Presupuesto para Otros gastos' })
     await waitFor(() => expect(inGuide().getByRole('button', { name: 'Siguiente' })).toBeEnabled())
@@ -190,7 +192,7 @@ describe('the first-run guide: Recurrentes', () => {
   })
 
   it('goes back a step', async () => {
-    sessionStorage.setItem('finanzas.tour', '1')
+    sessionStorage.setItem(TOUR_KEY, '1')
     setup('/tableros/1/plantillas')
     await screen.findByRole('dialog', { name: 'Guía: Tus gastos fijos' })
     await userEvent.click(inGuide().getByRole('button', { name: 'Atrás' }))
@@ -209,9 +211,37 @@ describe('the first-run guide: Recurrentes', () => {
   })
 })
 
+describe('the first-run guide: one place per account', () => {
+  it('does not hand the place of another account on the same tab to the next person', async () => {
+    sessionStorage.setItem(TOUR_KEY, '2')
+    setup('/tableros/1', { userId: 3 })
+    expect(await screen.findByRole('dialog', { name: 'Guía: Tus ingresos' })).toBeInTheDocument()
+    expect(sessionStorage.getItem(TOUR_KEY)).toBe('2')
+    expect(sessionStorage.getItem('finanzas.tour.3')).toBe('0')
+  })
+
+  it('moves to the place of the account that signs in while the guide stays mounted', async () => {
+    sessionStorage.setItem(TOUR_KEY, '2')
+    sessionStorage.setItem('finanzas.tour.3', '1')
+    const view = setup('/tableros/1/plantillas')
+    await screen.findByRole('dialog', { name: 'Guía: Presupuesto para Otros gastos' })
+    vi.mocked(useAuth).mockReturnValue({ user: account({ tourDone: false, id: 3 }), setTourDone } as unknown as ReturnType<typeof useAuth>)
+    view.rerender(
+      <MemoryRouter initialEntries={['/tableros/1/plantillas']}>
+        <Routes>
+          <Route path="/tableros/:boardId" element={<TourProvider eligible><Outlet /></TourProvider>}>
+            <Route path="plantillas" element={<TemplatesPage />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByRole('dialog', { name: 'Guía: Tus gastos fijos' })).toBeInTheDocument()
+  })
+})
+
 describe('the first-run guide: creating the month and closing', () => {
   it('goes back from creating the month to the ahorro', async () => {
-    sessionStorage.setItem('finanzas.tour', '4')
+    sessionStorage.setItem(TOUR_KEY, '4')
     setup('/tableros/1')
     await screen.findByRole('dialog', { name: 'Guía: Crea tu primer mes' })
     await userEvent.click(inGuide().getByRole('button', { name: 'Atrás' }))
@@ -219,7 +249,7 @@ describe('the first-run guide: creating the month and closing', () => {
   })
 
   it('follows the new month to its page and ends there', async () => {
-    sessionStorage.setItem('finanzas.tour', '4')
+    sessionStorage.setItem(TOUR_KEY, '4')
     setup('/tableros/1')
     await screen.findByRole('dialog', { name: 'Guía: Crea tu primer mes' })
     await userEvent.click(screen.getByRole('button', { name: 'Crear' }))
@@ -229,7 +259,7 @@ describe('the first-run guide: creating the month and closing', () => {
     await next()
     expect(setTourDone).toHaveBeenCalledWith(true)
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(sessionStorage.getItem('finanzas.tour')).toBeNull()
+    expect(sessionStorage.getItem(TOUR_KEY)).toBeNull()
   })
 
   it('stops for good when skipped, from any step', async () => {
@@ -238,7 +268,7 @@ describe('the first-run guide: creating the month and closing', () => {
     await userEvent.click(inGuide().getByRole('button', { name: 'Saltar guía' }))
     expect(setTourDone).toHaveBeenCalledWith(true)
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(sessionStorage.getItem('finanzas.tour')).toBeNull()
+    expect(sessionStorage.getItem(TOUR_KEY)).toBeNull()
     expect(screen.getByRole('button', { name: 'Ver guía de nuevo' })).toBeInTheDocument()
   })
 
