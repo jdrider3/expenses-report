@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"finanzas/internal/auth"
+	"finanzas/internal/db"
 	"finanzas/internal/signin"
+	"finanzas/internal/store"
 )
 
 func env(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
@@ -205,5 +207,25 @@ func TestMaxUsersFromEnv(t *testing.T) {
 		if _, err := maxUsersFromEnv(env(map[string]string{"MAX_USERS": value})); err == nil {
 			t.Errorf("%q was accepted", value)
 		}
+	}
+}
+
+func TestGenerateNotificationsRunsOnceAndStopsWithTheContext(t *testing.T) {
+	d, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	done := make(chan struct{})
+	go func() {
+		generateNotifications(ctx, store.New(d), false)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the generator did not stop")
 	}
 }

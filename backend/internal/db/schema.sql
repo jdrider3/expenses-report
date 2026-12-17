@@ -175,3 +175,26 @@ CREATE TABLE IF NOT EXISTS debt_entries (
   prev_total INTEGER NOT NULL,
   prev_next_month TEXT NOT NULL
 );
+
+-- In-app notifications: one row per notice and account. The hourly generator (store/notifications.go) inserts them,
+-- and dedupe_key keeps it from adding the same notice twice (a dismissed row stays so it does not come back).
+-- Whoever lost access to the board never sees its rows (checked on every read), and the generator deletes them.
+CREATE TABLE IF NOT EXISTS notifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  board_id INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('due_soon','due_today','ready_to_close','month_closed','shared')),
+  severity TEXT NOT NULL CHECK (severity IN ('info','warning','danger')),
+  title TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '',
+  month_id INTEGER REFERENCES months(id) ON DELETE CASCADE,
+  debt_id INTEGER REFERENCES debts(id) ON DELETE CASCADE,
+  expense_id INTEGER REFERENCES fixed_expenses(id) ON DELETE CASCADE,
+  due_on TEXT NOT NULL DEFAULT '',
+  dedupe_key TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  read_at INTEGER,
+  dismissed_at INTEGER,
+  UNIQUE (user_id, dedupe_key)
+);
+CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, created_at);
