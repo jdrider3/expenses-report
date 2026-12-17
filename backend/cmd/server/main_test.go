@@ -312,8 +312,8 @@ func TestPayingAnExpenseClearsItsNoticeWithoutWaitingForTheHour(t *testing.T) {
 	if err := sc.SaveFixed(rent); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "the notice to clear", func() bool {
+	eventually(t, "the due notice to clear and the month to be ready to close", func() bool {
 		list, err := alice.Notifications(ctx)
-		return err == nil && len(list) == 0
+		return err == nil && len(list) == 1 && list[0].Kind == store.NotifReadyToClose
 	})
 }
