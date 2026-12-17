@@ -362,7 +362,8 @@ func TestDebtCuotaNotices(t *testing.T) {
 		{"2026-03-07", "La cuota de Carro vence en 3 días", NotifDueSoon, SevWarning},
 		{"2026-03-09", "La cuota de Carro vence mañana", NotifDueSoon, SevWarning},
 		{"2026-03-10", "La cuota de Carro vence hoy", NotifDueToday, SevDanger},
-		{"2026-03-11", "", "", ""},
+		{"2026-03-11", "La cuota de Carro venció ayer", NotifOverdue, SevDanger},
+		{"2026-03-14", "La cuota de Carro venció hace 4 días", NotifOverdue, SevDanger},
 	} {
 		t.Run(tc.date, func(t *testing.T) {
 			f := newNotifFixture(t)
@@ -704,6 +705,8 @@ func TestPaymentsAreAnnouncedFromThreeDaysBefore(t *testing.T) {
 		{"2026-03-08", NotifDueSoon, SevWarning, "Arriendo vence en 2 días", "La cuota de Carro vence en 2 días", 2},
 		{"2026-03-09", NotifDueSoon, SevWarning, "Arriendo vence mañana", "La cuota de Carro vence mañana", 2},
 		{"2026-03-10", NotifDueToday, SevDanger, "Arriendo vence hoy", "La cuota de Carro vence hoy", 2},
+		{"2026-03-11", NotifOverdue, SevDanger, "Arriendo venció ayer", "La cuota de Carro venció ayer", 2},
+		{"2026-03-14", NotifOverdue, SevDanger, "Arriendo venció hace 4 días", "La cuota de Carro venció hace 4 días", 2},
 	} {
 		t.Run(tc.date, func(t *testing.T) {
 			f := newNotifFixture(t)
@@ -845,4 +848,76 @@ func TestWritesThatChangeWhatIsDueWakeTheGenerator(t *testing.T) {
 			t.Fatal("a refused write must not signal")
 		}
 	})
+}
+
+func TestAnUnpaidExpenseTurnsOverdueAndTheDueDayNoticeGivesWay(t *testing.T) {
+	f := newNotifFixture(t)
+	f.at(t, "2026-03-10")
+	f.generate(t)
+	f.at(t, "2026-03-11")
+	f.generate(t)
+	if hasKind(t, f.alice, NotifDueToday) != nil {
+		t.Fatalf("\"vence hoy\" must not outlive the day: %v", titles(t, f.alice))
+	}
+	if n := hasKind(t, f.alice, NotifOverdue); n == nil || n.Read {
+		t.Fatalf("overdue: %+v", n)
+	}
+}
+
+func TestOverdueKeepsItsReadStateWhileTheDaysGoUp(t *testing.T) {
+	f := newNotifFixture(t)
+	f.at(t, "2026-03-11")
+	f.generate(t)
+	first := hasKind(t, f.alice, NotifOverdue)
+	if first == nil {
+		t.Fatal("expected an overdue notice")
+	}
+	if err := f.alice.MarkNotificationRead(ctxS, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.at(t, "2026-03-13")
+	f.generate(t)
+	n := hasKind(t, f.alice, NotifOverdue)
+	if n == nil || n.ID != first.ID || !n.Read || n.Title != "Arriendo venció hace 3 días" {
+		t.Fatalf("got %+v", n)
+	}
+}
+
+func TestOverdueGoesWhenPaidAndStaysGoneWhenDismissed(t *testing.T) {
+	for name, handle := range map[string]func(*notifFixture, *testing.T){
+		"paid": func(f *notifFixture, t *testing.T) {
+			f.exec(t, `UPDATE fixed_expenses SET status='Pagado' WHERE id=?`, f.expense)
+		},
+		"dismissed": func(f *notifFixture, t *testing.T) {
+			if err := f.alice.DismissNotification(ctxS, hasKind(t, f.alice, NotifOverdue).ID); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newNotifFixture(t)
+			f.at(t, "2026-03-11")
+			f.generate(t)
+			handle(f, t)
+			f.at(t, "2026-03-20")
+			f.generate(t)
+			if n := hasKind(t, f.alice, NotifOverdue); n != nil {
+				t.Fatalf("still there: %+v", n)
+			}
+		})
+	}
+}
+
+func TestOverdueIsNotShownToViewersOrForClosedMonths(t *testing.T) {
+	f := newNotifFixture(t)
+	f.at(t, "2026-03-11")
+	f.generate(t)
+	if hasKind(t, f.carol, NotifOverdue) != nil {
+		t.Fatal("a viewer must not read payment notices")
+	}
+	f.exec(t, `UPDATE months SET closed_at='2026-03-11 10:00:00' WHERE id=?`, f.month)
+	f.generate(t)
+	if hasKind(t, f.alice, NotifOverdue) != nil {
+		t.Fatal("a closed month has nothing overdue")
+	}
 }

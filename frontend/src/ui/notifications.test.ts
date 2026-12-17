@@ -29,6 +29,7 @@ describe('inTab', () => {
     expect([due, closed, shared].map((n) => inTab(n, 'Meses'))).toEqual([false, true, false])
     expect([due, closed, shared].map((n) => inTab(n, 'Tableros'))).toEqual([false, false, true])
     expect(notice({ kind: 'ready_to_close' })).toSatisfy((n) => inTab(n, 'Meses'))
+    expect(notice({ kind: 'overdue' })).toSatisfy((n) => inTab(n, 'Pagos'))
   })
 })
 
@@ -36,6 +37,7 @@ describe('kindIcon', () => {
   it('draws payments, months and shares differently', () => {
     expect(new Set([kindIcon('due_today'), kindIcon('month_closed'), kindIcon('shared')]).size).toBe(3)
     expect(kindIcon('due_soon')).toBe(kindIcon('due_today'))
+    expect(kindIcon('overdue')).toBe(kindIcon('due_today'))
   })
 })
 

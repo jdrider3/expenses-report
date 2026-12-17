@@ -181,7 +181,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   board_id INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL CHECK (kind IN ('due_soon','due_today','ready_to_close','month_closed','shared')),
+  kind TEXT NOT NULL CHECK (kind IN ('due_soon','due_today','overdue','ready_to_close','month_closed','shared')),
   severity TEXT NOT NULL CHECK (severity IN ('info','warning','danger')),
   title TEXT NOT NULL,
   detail TEXT NOT NULL DEFAULT '',

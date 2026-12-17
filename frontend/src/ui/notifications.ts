@@ -7,6 +7,7 @@ export const TABS: NotificationTab[] = ['Todos', 'Pagos', 'Meses', 'Tableros']
 const KINDS: Record<NotificationKind, { icon: string; tab: Exclude<NotificationTab, 'Todos'> }> = {
   due_soon: { icon: PATHS.payments, tab: 'Pagos' },
   due_today: { icon: PATHS.payments, tab: 'Pagos' },
+  overdue: { icon: PATHS.payments, tab: 'Pagos' },
   ready_to_close: { icon: PATHS.event, tab: 'Meses' },
   month_closed: { icon: PATHS.event, tab: 'Meses' },
   shared: { icon: PATHS.share, tab: 'Tableros' },

@@ -7,7 +7,7 @@ export type BoardAccess = 'owner' | ShareMode
 export interface Board { id: number; name: string; icon: BoardIcon; access: BoardAccess; owner?: string }
 // Someone a board is shared with: what the owner typed, whether or not such an account exists.
 export interface Share { id: number; email: string; mode: ShareMode }
-export type NotificationKind = 'due_soon' | 'due_today' | 'ready_to_close' | 'month_closed' | 'shared'
+export type NotificationKind = 'due_soon' | 'due_today' | 'overdue' | 'ready_to_close' | 'month_closed' | 'shared'
 export type NotificationSeverity = 'info' | 'warning' | 'danger'
 // createdAt is in seconds.
 export interface AppNotification {

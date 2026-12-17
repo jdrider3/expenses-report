@@ -11,6 +11,7 @@ import (
 const (
 	NotifDueSoon      = "due_soon"
 	NotifDueToday     = "due_today"
+	NotifOverdue      = "overdue"
 	NotifReadyToClose = "ready_to_close"
 	NotifMonthClosed  = "month_closed"
 	NotifShared       = "shared"
@@ -24,7 +25,8 @@ const (
 	notifReadKeep      = 30 * 24 * time.Hour
 	notifLimit         = 100
 
-	dueKinds = "'" + NotifDueSoon + "','" + NotifDueToday + "'"
+	dueKinds    = "'" + NotifDueSoon + "','" + NotifDueToday + "','" + NotifOverdue + "'"
+	windowKinds = "'" + NotifDueSoon + "','" + NotifDueToday + "'"
 )
 
 // Colombia has no daylight saving time, so a fixed offset is exact and needs no tz database.
@@ -184,6 +186,10 @@ func (g *generator) dueNote(n note, what, key string) (note, bool) {
 		n.kind, n.severity, n.title = NotifDueSoon, SevWarning, what+" vence mañana"
 	case days > 1 && days <= notifWarnDays:
 		n.kind, n.severity, n.title = NotifDueSoon, SevWarning, fmt.Sprintf("%s vence en %d días", what, days)
+	case days == -1:
+		n.kind, n.severity, n.title = NotifOverdue, SevDanger, what+" venció ayer"
+	case days < -1:
+		n.kind, n.severity, n.title = NotifOverdue, SevDanger, fmt.Sprintf("%s venció hace %d días", what, -days)
 	default:
 		return n, false
 	}
@@ -332,7 +338,7 @@ func copFormat(n int) string {
 
 func (g *generator) expenses() error {
 	return g.collect(`SELECT f.id,f.concept,f.amount,f.due_date,m.id,m.board_id FROM fixed_expenses f JOIN months m ON m.id=f.month_id
-		WHERE f.status='Pendiente' AND m.closed_at IS NULL AND f.due_date BETWEEN ? AND ?`, []any{g.today(), g.lastWarning()},
+		WHERE f.status='Pendiente' AND m.closed_at IS NULL AND f.due_date<=?`, []any{g.lastWarning()},
 		func(rows *sql.Rows) (note, bool, error) {
 			var fid, month, board int64
 			var concept, due string
@@ -409,7 +415,8 @@ func (g *generator) sweep() error {
 		{`DELETE FROM notifications WHERE kind IN (` + dueKinds + `) AND expense_id IS NOT NULL AND NOT EXISTS
 			(SELECT 1 FROM fixed_expenses f JOIN months m ON m.id=f.month_id
 			 WHERE f.id=notifications.expense_id AND f.status='Pendiente' AND m.closed_at IS NULL AND f.due_date=notifications.due_on)`, nil},
-		{`DELETE FROM notifications WHERE kind IN (` + dueKinds + `) AND due_on<? AND (read_at IS NOT NULL OR dismissed_at IS NOT NULL)`,
+		{`DELETE FROM notifications WHERE kind='` + NotifDueToday + `' AND due_on<?`, []any{g.today()}},
+		{`DELETE FROM notifications WHERE kind IN (` + windowKinds + `) AND due_on<? AND (read_at IS NOT NULL OR dismissed_at IS NOT NULL)`,
 			[]any{g.day.Add(-notifReadKeep).Format(time.DateOnly)}},
 		{`DELETE FROM notifications WHERE kind='` + NotifReadyToClose + `' AND NOT EXISTS
 			(SELECT 1 FROM months m WHERE m.id=notifications.month_id AND m.closed_at IS NULL)`, nil},

@@ -61,6 +61,16 @@ describe('NotificationPanel', () => {
     expect(screen.getByRole('link', { name: /Arriendo/ })).toBeInTheDocument()
   })
 
+  it('shows an overdue payment in red under Pagos', async () => {
+    vi.mocked(api.listNotifications).mockResolvedValue([notice({ id: 9, kind: 'overdue', title: 'Arriendo venció hace 3 días' })])
+    renderPanel()
+    await userEvent.click(await screen.findByRole('tab', { name: 'Pagos' }))
+    const link = screen.getByRole('link', { name: /Arriendo venció hace 3 días/ })
+    expect(link.querySelector('span')).toHaveClass('text-neg')
+    await userEvent.click(screen.getByRole('tab', { name: 'Meses' }))
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+
   it.each([
     ['a payment', 'Arriendo vence hoy', /otra pantalla/],
     ['a cuota', 'La cuota de Carro', /otra pantalla/],
