@@ -597,3 +597,77 @@ func TestChangingTheRoleDeletesTheNoticesAtOnce(t *testing.T) {
 		t.Fatalf("alice keeps %d rows without a generator run (%v)", n, err)
 	}
 }
+
+// signalled reports whether a signal is waiting, and takes it.
+func signalled(s *Store) bool {
+	select {
+	case <-s.Wake():
+		return true
+	default:
+		return false
+	}
+}
+
+func TestSharingAnswersTheSameSignalForAnyoneAndSignalsCollapse(t *testing.T) {
+	s, alice, _, board := sharing(t)
+	newUser(t, s, "erin")
+	signalled(s) // drop anything left by the setup
+	for _, who := range []string{"nobody@example.com", "erin@example.com"} {
+		t.Run(who, func(t *testing.T) {
+			share(t, alice, board, who, AccessEdit)
+			if !signalled(s) {
+				t.Fatal("no signal after sharing")
+			}
+			if signalled(s) {
+				t.Fatal("one share must leave one signal")
+			}
+		})
+	}
+	share(t, alice, board, "a@example.com", AccessView)
+	share(t, alice, board, "b@example.com", AccessView)
+	if !signalled(s) || signalled(s) {
+		t.Fatal("two shares in a row collapse into one signal")
+	}
+	if _, err := alice.ShareBoard(ctxS, board, "not an email", AccessView); err == nil {
+		t.Fatal("expected an invalid share")
+	}
+	if signalled(s) {
+		t.Fatal("a refused share must not signal")
+	}
+}
+
+func TestClosingAndReopeningAMonthSignalTheGenerator(t *testing.T) {
+	f := newNotifFixture(t)
+	f.exec(t, `UPDATE fixed_expenses SET status='Pagado' WHERE id=?`, f.expense)
+	sc, err := f.alice.Board(ctxS, f.board)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signalled(f.s)
+	if err := sc.CloseMonth(ctxS, f.month, DestAhorro); err != nil {
+		t.Fatal(err)
+	}
+	if !signalled(f.s) {
+		t.Fatal("no signal after closing")
+	}
+	if err := sc.CloseMonth(ctxS, f.month, DestAhorro); err == nil {
+		t.Fatal("expected a conflict closing twice")
+	}
+	if signalled(f.s) {
+		t.Fatal("a refused close must not signal")
+	}
+	if err := sc.ReopenMonth(ctxS, f.month); err != nil {
+		t.Fatal(err)
+	}
+	if !signalled(f.s) {
+		t.Fatal("no signal after reopening")
+	}
+}
+
+func TestAnAccountOrScopeWithoutAStoreCanStillAct(t *testing.T) {
+	_, alice, _, board := sharing(t)
+	bare := &Account{DB: alice.DB, uid: alice.uid} // not made by Store.As: nothing to signal
+	if _, err := bare.ShareBoard(ctxS, board, "x@example.com", AccessView); err != nil {
+		t.Fatal(err)
+	}
+}

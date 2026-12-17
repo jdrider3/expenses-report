@@ -84,6 +84,9 @@ func (a *Account) ShareBoard(ctx context.Context, board int64, grantee, mode str
 		}
 		return nil
 	})
+	if err == nil {
+		signal(a.wake) // the same for any grantee, see Store.Wake
+	}
 	return out, err
 }
 

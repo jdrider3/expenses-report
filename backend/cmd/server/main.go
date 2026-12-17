@@ -200,7 +200,8 @@ func purgeExpired(ctx context.Context, s *store.Store) {
 	}
 }
 
-// generateNotifications adds the due notices at startup and then every hour until ctx ends. byUsername is how shares
+// generateNotifications adds the due notices at startup, then every hour and whenever the store signals (a board was
+// shared, a month was closed or reopened), until ctx ends. byUsername is how shares
 // name people (no Google or Microsoft login, as in Account.ByUsername).
 func generateNotifications(ctx context.Context, s *store.Store, byUsername bool) {
 	tick := time.NewTicker(time.Hour)
@@ -213,6 +214,7 @@ func generateNotifications(ctx context.Context, s *store.Store, byUsername bool)
 		case <-ctx.Done():
 			return
 		case <-tick.C:
+		case <-s.Wake(): // a board was shared, or a month closed or reopened
 		}
 	}
 }

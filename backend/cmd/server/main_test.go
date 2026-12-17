@@ -229,3 +229,45 @@ func TestGenerateNotificationsRunsOnceAndStopsWithTheContext(t *testing.T) {
 		t.Fatal("the generator did not stop")
 	}
 }
+
+func TestSharingABoardNotifiesThemWithoutWaitingForTheHour(t *testing.T) {
+	d, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	s := store.New(d)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	mk := func(name string) *store.User {
+		u, err := s.CreateUser(ctx, store.NewUser{Username: name, Email: name + "@example.com", Role: store.RoleUser, PasswordHash: "unused"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	alice, bob := mk("alice"), mk("bob")
+	boards, err := s.As(alice.ID).ListBoards(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go generateNotifications(ctx, s, false)
+
+	if _, err := s.As(alice.ID).ShareBoard(ctx, boards[0].ID, "bob@example.com", store.AccessEdit); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		list, err := s.As(bob.ID).Notifications(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(list) == 1 && list[0].Kind == store.NotifShared {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("bob was not notified: %v", list)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}

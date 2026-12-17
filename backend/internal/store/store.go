@@ -22,9 +22,30 @@ type Store struct {
 	DB *sql.DB
 	// Now is the clock used for session expiry; tests replace it. Nil means time.Now.
 	Now func() time.Time
+	// wake carries "run the notification generator now" signals, see Wake. One is enough: more collapse into it.
+	wake chan struct{}
 }
 
-func New(d *sql.DB) *Store { return &Store{DB: d} }
+func New(d *sql.DB) *Store { return &Store{DB: d, wake: make(chan struct{}, 1)} }
+
+// Wake delivers a signal after a board was shared or a month was closed or reopened, so the notification generator
+// does not wait for its next hourly run. The signal is sent whether or not the person shared with has an account and
+// never blocks, so what the owner sees takes the same time for everyone.
+func (s *Store) Wake() <-chan struct{} { return s.wake }
+
+func (s *Store) nudge() {
+	select {
+	case s.wake <- struct{}{}:
+	default: // one is already waiting
+	}
+}
+
+// signal calls nudge if there is something to call (an Account or Scope not made by the Store has nothing).
+func signal(nudge func()) {
+	if nudge != nil {
+		nudge()
+	}
+}
 
 // Ping reports whether the database answers.
 func (s *Store) Ping(ctx context.Context) error { return s.DB.PingContext(ctx) }
@@ -37,6 +58,7 @@ type Scope struct {
 	ReadOnly bool
 	DB       *sql.DB
 	board    int64
+	wake     func() // see Store.Wake; may be nil
 }
 
 func inList(v string, allowed ...string) bool {

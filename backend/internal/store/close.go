@@ -196,7 +196,11 @@ func (s *Scope) CloseMonth(ctx context.Context, id int64, destination string) er
 		destination, string(snapshot), id); err != nil {
 		return fmt.Errorf("close month: %w", err)
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("close month: %w", err)
+	}
+	signal(s.wake)
+	return nil
 }
 
 // ReopenMonth undoes CloseMonth. If the Saldo went to the next month, the carried income is removed, which
@@ -231,7 +235,11 @@ func (s *Scope) ReopenMonth(ctx context.Context, id int64) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE months SET closed_at=NULL, close_destination=NULL, close_snapshot=NULL WHERE id=?`, id); err != nil {
 		return fmt.Errorf("reopen month: %w", err)
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("reopen month: %w", err)
+	}
+	signal(s.wake)
+	return nil
 }
 
 // removeCarry deletes the income that month fromID carried into nextID, unless it was modified.
