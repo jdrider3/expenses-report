@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { moneyValue } from '../test/format'
 import { EntryDialog, type EntryValues } from './EntryDialog'
 
 const setup = (over: Partial<Parameters<typeof EntryDialog>[0]> = {}) => {
@@ -21,7 +20,7 @@ describe('EntryDialog', () => {
     const { dlg } = setup()
     expect(dlg.getByLabelText('Fecha')).toHaveAttribute('type', 'date')
     expect(dlg.getByLabelText('Fecha')).toHaveValue('2026-12-01')
-    expect(dlg.getByLabelText('Monto')).toHaveValue(moneyValue(0))
+    expect(dlg.getByLabelText('Monto')).toHaveValue('')
     expect(dlg.getByRole('option', { name: 'Vivienda' })).toBeInTheDocument()
     expect(dlg.getByRole('option', { name: 'Servicios Públicos' })).toBeInTheDocument()
   })
@@ -56,9 +55,14 @@ describe('EntryDialog', () => {
 
   it('asks for the due day and submits it when withDueDay is set', async () => {
     const { dlg, onSubmit } = setup({ withDueDay: true, date: undefined })
-    expect(dlg.getByLabelText('Día')).toHaveValue(1)
+    const slider = dlg.getByLabelText('Día')
+    expect(slider).toHaveAttribute('type', 'range')
+    expect(slider).toHaveAttribute('min', '1')
+    expect(slider).toHaveAttribute('max', '31')
+    expect(slider).toHaveValue('1')
     fireEvent.change(dlg.getByLabelText('Concepto'), { target: { value: 'Gym' } })
-    fireEvent.change(dlg.getByLabelText('Día'), { target: { value: '15' } })
+    fireEvent.change(slider, { target: { value: '15' } })
+    expect(dlg.getByText('15')).toBeInTheDocument()
     await userEvent.click(dlg.getByRole('button', { name: 'Guardar' }))
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ name: 'Gym', dueDay: 15 }))
   })

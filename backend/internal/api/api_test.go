@@ -13,6 +13,32 @@ import (
 	"finanzas/internal/store"
 )
 
+// withExamples gives a user, who starts with no plantillas, the ones most tests are written around.
+func withExamples(t *testing.T, s *store.Store, userID int64) {
+	t.Helper()
+	ctx := context.Background()
+	boards, err := s.As(userID).ListBoards(ctx)
+	if err != nil || len(boards) == 0 {
+		t.Fatalf("boards: %v %v", boards, err)
+	}
+	sc, err := s.As(userID).Board(ctx, boards[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []store.FixedTemplate{
+		{Category: "Vivienda", Concept: "Arriendo", DueDay: 5, DefaultAmount: 1_000_000, Active: true},
+		{Category: "Servicios Públicos", Concept: "Energía", DueDay: 20, DefaultAmount: 100_000, Active: true},
+		{Category: "Telecomunicaciones", Concept: "Internet", DueDay: 15, DefaultAmount: 100_000, Active: true},
+	} {
+		if err := sc.SaveFixedTemplate(&f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := sc.SaveIncomeTemplate(&store.IncomeTemplate{Source: "Salario", DefaultAmount: 3_000_000, Active: true}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func newServer(t *testing.T) (http.Handler, *store.Store) {
 	t.Helper()
 	d, err := db.Open(":memory:")
@@ -25,6 +51,7 @@ func newServer(t *testing.T) (http.Handler, *store.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	withExamples(t, s, u.ID)
 	token, hash, err := auth.NewToken()
 	if err != nil {
 		t.Fatal(err)

@@ -24,6 +24,11 @@ function caretAfterDigits(s: string, n: number) {
   return s.length
 }
 
+// A zero is not text anyone wants to delete before typing: while focused it reads empty, and with a
+// placeholder (a form field that starts empty) it also reads empty when idle, so the placeholder shows.
+const shown = (value: number, focused: boolean, placeholder?: string) =>
+  value === 0 && (focused || placeholder) ? '' : focused ? formatGrouped(value) : formatCOP(value)
+
 // Whole-peso amount field. Shows Colombian formatting ("$ 3.573.400") while idle and the digits
 // with thousands dots ("3.573.400") while focused, regrouped on every keystroke so there is no
 // counting zeros. The caret stays after the same digit it was after before regrouping.
@@ -51,7 +56,7 @@ export function MoneyInput({ value, onChange, className, 'aria-label': label, pl
       aria-label={label}
       placeholder={placeholder}
       className={className}
-      value={focused ? formatGrouped(value) : formatCOP(value)}
+      value={shown(value, focused, placeholder)}
       onFocus={(e) => { setFocused(true); e.target.select() }}
       onBlur={() => setFocused(false)}
       onChange={(e) => {

@@ -12,7 +12,7 @@ vi.mock('../api', async (original) => ({ ...(await original<typeof import('../ap
 const login = vi.fn<(u: string, p: string) => Promise<void>>()
 
 const setup = (notice = '', url = '/') => {
-  vi.mocked(useAuth).mockReturnValue({ status: 'anonymous', user: null, notice, login, logout: vi.fn(), changePassword: vi.fn(), retry: vi.fn() })
+  vi.mocked(useAuth).mockReturnValue({ status: 'anonymous', user: null, notice, login, logout: vi.fn(), changePassword: vi.fn(), setTourDone: vi.fn(), retry: vi.fn() })
   return render(<MemoryRouter initialEntries={[url]}><LoginPage /></MemoryRouter>)
 }
 
