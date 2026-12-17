@@ -117,7 +117,7 @@ func mayUseExternal(u *User) error {
 // scanUserWith is scanUser for a query that selects one more column after the user columns.
 func scanUserWith(r rowScanner, extra any) (*User, error) {
 	var u User
-	if err := r.Scan(&u.ID, &u.Username, &u.Email, &u.Role, &u.Active, &u.MustChangePassword, &u.HasPassword, &u.CreatedAt, extra); err != nil {
+	if err := r.Scan(&u.ID, &u.Username, &u.Email, &u.Role, &u.Active, &u.MustChangePassword, &u.HasPassword, &u.CreatedAt, &u.TourDone, extra); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}

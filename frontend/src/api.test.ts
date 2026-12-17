@@ -208,6 +208,15 @@ describe('accounts and sessions', () => {
     expect([url, init.method, init.body]).toEqual(['/api/auth/logout', 'POST', '{}'])
   })
 
+  it('records that the first-run guide is closed, or wanted again', async () => {
+    await api.setTourDone(true)
+    let [url, init] = lastCall()
+    expect([url, init.method, JSON.parse(init.body as string)]).toEqual(['/api/auth/tour', 'PUT', { done: true }])
+    await api.setTourDone(false)
+    ;[url, init] = lastCall()
+    expect(JSON.parse(init.body as string)).toEqual({ done: false })
+  })
+
   it('sends the current and the new password', async () => {
     await api.changePassword('old-password-1', 'new-password-12')
     const [url, init] = lastCall()

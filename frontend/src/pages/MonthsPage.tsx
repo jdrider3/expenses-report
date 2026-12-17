@@ -9,6 +9,8 @@ import { useReadOnly } from '../ui/readOnly'
 import { useBoardPath } from '../ui/useBoardPath'
 import { useBusy } from '../ui/useBusy'
 import { useConfirm } from '../ui/useConfirm'
+import { Coachmark } from '../ui/Coachmark'
+import { STEP, useTour } from '../ui/tour'
 
 export default function MonthsPage() {
   const nav = useNavigate()
@@ -27,9 +29,13 @@ export default function MonthsPage() {
   const [error, setError] = useState('')
   const [busy, run] = useBusy()
   const { ask, dialog } = useConfirm()
+  const tour = useTour()
+  const [loaded, setLoaded] = useState(false)
 
-  const load = useCallback(() => api.listMonths().then(setMonths).catch((e) => setError(e.message)), [])
+  const load = useCallback(() => api.listMonths().then((m) => { setMonths(m); setLoaded(true) }).catch((e) => setError(e.message)), [])
   useEffect(() => { load() }, [load])
+  // A board with no months, for someone who never closed the first-run guide, starts with it.
+  useEffect(() => { if (loaded && months.length === 0 && tour.shouldStart) tour.start() }, [loaded, months.length, tour.shouldStart, tour.start])
   // The plantilla holds the default budget for Otros gastos; the user can still adjust it per month.
   useEffect(() => { api.getFundSettings().then(setFund).catch((e) => setError(e.message)) }, [])
   // Same for the starting Ahorro of the month.
@@ -41,6 +47,7 @@ export default function MonthsPage() {
     return run(async () => {
       try {
         const d = await api.createMonth(year, month, copyPrevious, fund, savingsBase)
+        if (tour.step === STEP.crearMes) tour.go(STEP.mes)
         nav(boardPath(`/meses/${d.month.id}`))
       } catch (err) {
         setError((err as Error).message)
@@ -59,7 +66,7 @@ export default function MonthsPage() {
       <h1 className="text-2xl font-medium">Control de gastos e ingresos</h1>
       {error && <p role="alert" className="rounded-2xl bg-neg/10 px-4 py-3 text-neg">Error: {error}</p>}
 
-      {!readOnly && <section className="rounded-3xl bg-white/80 p-4">
+      {!readOnly && <section data-tour="crear-mes" className="rounded-3xl bg-white/80 p-4">
         <h2 className="mb-3 text-base font-medium text-primary">Crear mes</h2>
         <form onSubmit={create} className="flex flex-wrap items-end gap-4">
           <label className="flex flex-col gap-1 text-xs text-zinc-500">
@@ -113,6 +120,14 @@ export default function MonthsPage() {
         )}
       </section>
       {dialog}
+      {tour.step === STEP.crearMes && (
+        <Coachmark
+          step={STEP.crearMes} target="crear-mes" title="Crea tu primer mes"
+          onBack={() => tour.go(STEP.ahorro)} onSkip={() => { void tour.finish() }}
+        >
+          <p>Ya tienes tus recurrentes listos. Elige el año y el mes: el presupuesto y el ahorro fijo vienen de lo que acabas de configurar y puedes ajustarlos aquí. Cuando estés listo, pulsa <strong>Crear</strong>.</p>
+        </Coachmark>
+      )}
     </main>
   )
 }

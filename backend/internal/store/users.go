@@ -40,6 +40,8 @@ type User struct {
 	// HasPassword is false for accounts that can only sign in with Google or Microsoft.
 	HasPassword bool   `json:"hasPassword"`
 	CreatedAt   string `json:"createdAt"`
+	// TourDone is true once the person has finished or skipped the first-run guide.
+	TourDone bool `json:"tourDone"`
 }
 
 // NewUser describes an account to create. PasswordHash is already hashed; empty means no password.
@@ -87,13 +89,13 @@ func checkAccount(role, email string, hasPassword bool) error {
 	return nil
 }
 
-const userColumns = `id,username,COALESCE(email,''),role,active,must_change_password,password_hash<>'',created_at`
+const userColumns = `id,username,COALESCE(email,''),role,active,must_change_password,password_hash<>'',created_at,tour_done`
 
 type rowScanner interface{ Scan(dest ...any) error }
 
 func scanUser(r rowScanner) (*User, error) {
 	var u User
-	if err := r.Scan(&u.ID, &u.Username, &u.Email, &u.Role, &u.Active, &u.MustChangePassword, &u.HasPassword, &u.CreatedAt); err != nil {
+	if err := r.Scan(&u.ID, &u.Username, &u.Email, &u.Role, &u.Active, &u.MustChangePassword, &u.HasPassword, &u.CreatedAt, &u.TourDone); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -139,11 +141,23 @@ func createUser(ctx context.Context, tx *sql.Tx, in NewUser) (*User, error) {
 		return nil, fmt.Errorf("create user: %w", err)
 	}
 	if in.Role == RoleUser {
-		if err := db.SeedExamples(ctx, tx, id); err != nil {
+		if err := db.StartBoard(ctx, tx, id); err != nil {
 			return nil, fmt.Errorf("seed user: %w", err)
 		}
 	}
 	return scanUser(tx.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE id=?`, id))
+}
+
+// SetTourDone records that the person finished or skipped the first-run guide (false brings it back).
+func (s *Store) SetTourDone(ctx context.Context, userID int64, done bool) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE users SET tour_done=? WHERE id=?`, done, userID)
+	if err != nil {
+		return fmt.Errorf("set tour done: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func (s *Store) GetUser(ctx context.Context, id int64) (*User, error) {
@@ -155,7 +169,7 @@ func (s *Store) UserByUsername(ctx context.Context, username string) (*User, str
 	var hash string
 	var u User
 	err := s.DB.QueryRowContext(ctx, `SELECT `+userColumns+`,password_hash FROM users WHERE username=?`, username).
-		Scan(&u.ID, &u.Username, &u.Email, &u.Role, &u.Active, &u.MustChangePassword, &u.HasPassword, &u.CreatedAt, &hash)
+		Scan(&u.ID, &u.Username, &u.Email, &u.Role, &u.Active, &u.MustChangePassword, &u.HasPassword, &u.CreatedAt, &u.TourDone, &hash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, "", ErrNotFound
 	}

@@ -25,7 +25,7 @@ describe('MoneyInput', () => {
   })
 
   it('shows zero as a formatted amount', () => {
-    render(<Controlled initial={0} />)
+    render(<MoneyInput aria-label="Monto" value={0} onChange={() => {}} />)
     expect(screen.getByRole('textbox')).toHaveValue(moneyValue(0))
   })
 
@@ -99,5 +99,24 @@ describe('MoneyInput', () => {
   it('passes the placeholder and className through', () => {
     render(<MoneyInput aria-label="Monto" placeholder="Monto" className="x-class" value={0} onChange={() => {}} />)
     expect(screen.getByPlaceholderText('Monto')).toHaveClass('x-class')
+  })
+
+  it('shows a zero as empty while focused, so there is nothing to delete before typing', async () => {
+    function Plain() {
+      const [v, setV] = useState(0)
+      return <MoneyInput aria-label="Monto" value={v} onChange={setV} />
+    }
+    render(<Plain />)
+    const input = screen.getByRole('textbox')
+    expect(input).toHaveValue(moneyValue(0))
+    await userEvent.click(input)
+    expect(input).toHaveValue('')
+    await userEvent.keyboard('5')
+    expect(input).toHaveValue('5')
+  })
+
+  it('shows the placeholder instead of a zero when idle', () => {
+    render(<MoneyInput aria-label="Monto" placeholder="$ 0" value={0} onChange={() => {}} />)
+    expect(screen.getByPlaceholderText('$ 0')).toHaveValue('')
   })
 })

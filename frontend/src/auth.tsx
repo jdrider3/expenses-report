@@ -9,6 +9,8 @@ interface Auth extends AuthState {
   login: (username: string, password: string) => Promise<void>
   logout: () => Promise<void>
   changePassword: (current: string, next: string) => Promise<void>
+  // Records that the first-run guide was finished or skipped (false: it is wanted again).
+  setTourDone: (done: boolean) => Promise<void>
   // Asks the server again after status 'error'.
   retry: () => void
 }
@@ -68,7 +70,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState(signedIn(user))
   }, [])
 
-  const value = useMemo(() => ({ ...state, login, logout, changePassword, retry: check }), [state, login, logout, changePassword, check])
+  const setTourDone = useCallback(async (done: boolean) => {
+    const user = await api.setTourDone(done)
+    setState(signedIn(user))
+  }, [])
+
+  const value = useMemo(() => ({ ...state, login, logout, changePassword, setTourDone, retry: check }), [state, login, logout, changePassword, setTourDone, check])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 

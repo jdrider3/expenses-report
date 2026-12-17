@@ -67,7 +67,7 @@ describe('TemplatesPage', () => {
   it('lists fixed and income plantillas', async () => {
     render(<TemplatesPage />)
     const fixed = within(await screen.findByDisplayValue('Arriendo').then((e) => e.closest('tr') as HTMLElement))
-    expect(fixed.getByLabelText('Día')).toHaveValue(3)
+    expect(fixed.getByLabelText('Día')).toHaveValue('3')
     expect(fixed.getByLabelText('Monto')).toHaveValue(moneyValue(1_500_000))
     expect(fixed.getByLabelText('Activo')).toBeChecked()
     expect(within(rowWith('Salario 1')).getByLabelText('Monto')).toHaveValue(moneyValue(4_000_000))

@@ -233,6 +233,22 @@ func (a *API) authRoutes(mux *http.ServeMux) {
 
 	mux.HandleFunc("POST /api/auth/password", a.requireSession(a.changePassword))
 
+	// The first-run guide is for regular users; like every financial route it waits for a pending password change.
+	mux.HandleFunc("PUT /api/auth/tour", a.requireRole(store.RoleUser, func(w http.ResponseWriter, r *http.Request, u *store.User) {
+		var in struct {
+			Done bool `json:"done"`
+		}
+		if !decodeStrict(w, r, &in) {
+			return
+		}
+		if err := a.S.SetTourDone(r.Context(), u.ID, in.Done); err != nil {
+			fail(w, err)
+			return
+		}
+		u.TourDone = in.Done
+		writeJSON(w, 200, u)
+	}))
+
 	a.adminRoutes(mux)
 }
 

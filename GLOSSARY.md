@@ -12,6 +12,10 @@ _Avoid_: Gastos puntuales, gastos variables, variable expenses
 A recurring fixed expense or income source whose default amount and due day are copied into every new month; editing one never changes existing months.
 _Avoid_: Template, gasto recurrente (as a noun)
 
+**Guía de primer uso**:
+The tour that opens by itself for a person with an own Tablero that has no months yet: it leads through ingresos, gastos fijos, presupuesto and ahorro in Plantillas and then the first month. Skipping or finishing closes it for good for that account.
+_Avoid_: Onboarding, tutorial
+
 **Categoría**:
 A free-text label grouping expenses (Vivienda, Salud, Comida); each one is shown with a color and icon derived from its name.
 _Avoid_: Tipo, rubro
