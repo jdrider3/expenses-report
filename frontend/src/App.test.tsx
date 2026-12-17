@@ -10,7 +10,7 @@ const session = vi.hoisted(() => ({ emit: null as null | ((e: SessionEvent) => v
 
 vi.mock('./api', async (original) => ({
   ...(await original<typeof import('./api')>()),
-  api: { me: vi.fn(), login: vi.fn(), logout: vi.fn(), changePassword: vi.fn(), authConfig: vi.fn(), listUsers: vi.fn(), listBoards: vi.fn(), onBoardDenied: vi.fn(() => () => {}), onSessionEvent: vi.fn() },
+  api: { me: vi.fn(), login: vi.fn(), logout: vi.fn(), changePassword: vi.fn(), authConfig: vi.fn(), listUsers: vi.fn(), listBoards: vi.fn(), onBoardDenied: vi.fn(() => () => {}), onSessionEvent: vi.fn(), notificationCount: vi.fn().mockResolvedValue({ unread: 0 }) },
 }))
 // The pages have their own tests; here they only show which one the router picked.
 vi.mock('./pages/DebtsPage', () => ({ default: () => <p>pantalla de deudas</p> }))

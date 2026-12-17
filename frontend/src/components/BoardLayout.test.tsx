@@ -6,7 +6,7 @@ import { api, type Board } from '../api'
 import BoardLayout from './BoardLayout'
 
 vi.mock('../auth', () => ({ useAuth: () => ({ user: { username: 'ana' }, logout: vi.fn() }) }))
-vi.mock('../api', () => ({ api: { listBoards: vi.fn(), createBoard: vi.fn(), updateBoard: vi.fn(), deleteBoard: vi.fn(), onBoardDenied: vi.fn(() => () => {}) } }))
+vi.mock('../api', () => ({ api: { listBoards: vi.fn(), createBoard: vi.fn(), updateBoard: vi.fn(), deleteBoard: vi.fn(), onBoardDenied: vi.fn(() => () => {}), notificationCount: vi.fn().mockResolvedValue({ unread: 0 }) } }))
 
 const BOARDS: Board[] = [{ id: 1, name: 'Personal', icon: 'personal', access: 'owner' }, { id: 2, name: 'Casa', icon: 'home', access: 'owner' }]
 const selector = () => screen.getByRole('button', { name: /^Tablero:/ })

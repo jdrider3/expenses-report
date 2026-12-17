@@ -333,3 +333,20 @@ describe('boards', () => {
     expect(lastCall()[0]).toBe('/api/boards/7/debts')
   })
 })
+
+describe('notifications', () => {
+  it('reads the inbox and the unread count at the user level, whatever board is open', async () => {
+    window.history.replaceState(null, '', '/tableros/5')
+    await api.listNotifications()
+    expect(lastCall()).toEqual(['/api/notifications', { method: 'GET', headers: undefined, body: undefined }])
+    await api.notificationCount()
+    expect(lastCall()[0]).toBe('/api/notifications/count')
+  })
+
+  it('marks one as read and dismisses it with a JSON body', async () => {
+    await api.readNotification(4)
+    expect(lastCall()).toEqual(['/api/notifications/4/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }])
+    await api.dismissNotification(4)
+    expect(lastCall()[0]).toBe('/api/notifications/4/dismiss')
+  })
+})

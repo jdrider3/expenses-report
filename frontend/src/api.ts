@@ -7,6 +7,14 @@ export type BoardAccess = 'owner' | ShareMode
 export interface Board { id: number; name: string; icon: BoardIcon; access: BoardAccess; owner?: string }
 // Someone a board is shared with: what the owner typed, whether or not such an account exists.
 export interface Share { id: number; email: string; mode: ShareMode }
+// An item of the inbox. due_soon: the day before a payment (amber); due_today: the due day, still Pendiente (red).
+export type NotificationKind = 'due_soon' | 'due_today' | 'ready_to_close' | 'month_closed' | 'shared'
+export type NotificationSeverity = 'info' | 'warning' | 'danger'
+// createdAt is in seconds. monthId or debtId say where it leads; boardName because the inbox spans every board.
+export interface AppNotification {
+  id: number; kind: NotificationKind; severity: NotificationSeverity; title: string; detail: string
+  boardId: number; boardName: string; monthId?: number; debtId?: number; createdAt: number; read: boolean
+}
 export type FixedStatus = 'Pendiente' | 'Pagado' | 'N/A'
 export type IncomeStatus = 'Pendiente' | 'Recibido' | 'N/A'
 
@@ -162,6 +170,12 @@ export const api = {
   me: () => req<User>('GET', '/api/auth/me'),
   authConfig: () => req<AuthConfig>('GET', '/api/auth/config'),
   changePassword: (current: string, next: string) => req<User>('POST', '/api/auth/password', { current, new: next }),
+  // The inbox gathers what happens in every board of the person, so it is not under a board.
+  listNotifications: () => req<AppNotification[]>('GET', '/api/notifications'),
+  notificationCount: () => req<{ unread: number }>('GET', '/api/notifications/count'),
+  // The empty JSON body is needed: the API only accepts JSON writes.
+  readNotification: (id: number) => req<void>('POST', `/api/notifications/${id}/read`, {}),
+  dismissNotification: (id: number) => req<void>('POST', `/api/notifications/${id}/dismiss`, {}),
   listBoards: () => req<Board[]>('GET', '/api/boards'),
   createBoard: (name: string, icon: BoardIcon) => req<Board>('POST', '/api/boards', { name, icon }),
   updateBoard: (id: number, name: string, icon: BoardIcon) => req<Board>('PUT', `/api/boards/${id}`, { name, icon }),

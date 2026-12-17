@@ -1,7 +1,8 @@
 # Email notifications
 
 Status: **on hold.** Nothing is sent and no mail code exists yet. Activation waits until the app has its own domain.
-In-app notifications come first (see the prototype branch noted in the roadmap).
+In-app notifications come first and are built (see Notifications in `CLAUDE.md`); email would reuse the same kinds
+and the rows of the `notifications` table as its source.
 
 ## Decisions
 

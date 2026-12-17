@@ -5,6 +5,7 @@ import { CrumbContext } from '../ui/crumb'
 import { Icon, PATHS } from '../ui/icons'
 import { APP_NAME } from '../ui/Logo'
 import { useBoardPath } from '../ui/useBoardPath'
+import NotificationBell from './NotificationBell'
 
 // The app's features, in the order of the rail. A new feature is one more entry here (its route goes in App.tsx).
 // segment is the part of the address after the board; months are the start page, so theirs also covers "meses".
@@ -77,6 +78,7 @@ export default function AppShell({ selector, children }: Props) {
             </>
           )}
           <div className="ml-auto flex items-center gap-3 text-primary">
+            <NotificationBell />
             {user && <span className="hidden sm:inline">{user.username}</span>}
             <button type="button" className="rounded-full px-3 py-1 font-medium hover:bg-primary-container" onClick={() => logout()}>Cerrar sesión</button>
           </div>

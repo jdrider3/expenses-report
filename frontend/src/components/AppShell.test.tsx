@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { useCrumb } from '../ui/crumb'
 import AppShell from './AppShell'
 
+vi.mock('../api', () => ({ api: { notificationCount: vi.fn().mockResolvedValue({ unread: 2 }), listNotifications: vi.fn().mockResolvedValue([]) } }))
 const logout = vi.fn()
 vi.mock('../auth', () => ({ useAuth: () => ({ user: { username: 'ana' }, logout }) }))
 
@@ -46,6 +47,11 @@ describe('AppShell', () => {
     renderAt('/tableros/1/meses/3', 'Diciembre 2026')
     expect(crumbs().getByText('Diciembre 2026')).toHaveAttribute('aria-current', 'page')
     expect(crumbs().getByRole('link', { name: 'Meses' })).toHaveAttribute('href', '/tableros/1')
+  })
+
+  it('has the bell of the inbox in the top bar', async () => {
+    renderAt('/tableros/1')
+    expect(await screen.findByRole('button', { name: 'Avisos, 2 sin leer' })).toBeInTheDocument()
   })
 
   it('shows only the logo and the account without a board', async () => {

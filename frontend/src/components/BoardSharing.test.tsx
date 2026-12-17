@@ -10,7 +10,7 @@ vi.mock('../auth', () => ({ useAuth: () => ({ user: { username: 'ana' }, logout:
 vi.mock('../api', () => ({
   api: {
     listBoards: vi.fn(), leaveBoard: vi.fn(), listShares: vi.fn(), saveShare: vi.fn(), removeShare: vi.fn(),
-    authConfig: vi.fn(), onBoardDenied: vi.fn(),
+    authConfig: vi.fn(), onBoardDenied: vi.fn(), notificationCount: vi.fn().mockResolvedValue({ unread: 0 }),
   },
 }))
 
