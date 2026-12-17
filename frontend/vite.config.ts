@@ -2,16 +2,20 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
+// The end-to-end run points the preview server at its own backend (e2e/).
+const api = process.env.API_URL ?? 'http://127.0.0.1:8080'
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   // Never inline assets as data: URIs: the site's Content-Security-Policy (deploy/Caddyfile) only allows font files it serves.
   build: { assetsInlineLimit: 0 },
   // strictPort: the API only accepts this origin.
-  server: { port: 5173, strictPort: true, proxy: { '/api': 'http://127.0.0.1:8080' } },
+  server: { port: 5173, strictPort: true, proxy: { '/api': api } },
   // The production build served locally (task deploy): same port the API's origin check allows, same /api proxy.
-  preview: { port: 4173, strictPort: true, proxy: { '/api': 'http://127.0.0.1:8080' } },
+  preview: { port: 4173, strictPort: true, proxy: { '/api': api } },
   test: {
     environment: 'jsdom',
+    include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['./src/test/setup.ts'],
     restoreMocks: true,
     coverage: {
