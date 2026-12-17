@@ -23,7 +23,7 @@ const dialog = (name: string | RegExp) => within(screen.getByRole('dialog', { na
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(useAuth).mockReturnValue({ status: 'authenticated', user: root, notice: '', login: vi.fn(), logout: vi.fn(), changePassword: vi.fn(), retry: vi.fn() })
+  vi.mocked(useAuth).mockReturnValue({ status: 'authenticated', user: root, notice: '', login: vi.fn(), logout: vi.fn(), changePassword: vi.fn(), setTourDone: vi.fn(), retry: vi.fn() })
   vi.mocked(api.listUsers).mockResolvedValue([root, ana, bea, cris, dani])
   vi.mocked(api.listAudit).mockResolvedValue([])
   vi.mocked(api.authConfig).mockResolvedValue({ password: true, google: false, microsoft: false, signup: 'off' })

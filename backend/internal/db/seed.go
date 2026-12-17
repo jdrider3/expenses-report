@@ -105,6 +105,12 @@ func SeedUser(ctx context.Context, d execer, userID int64, data seedData) error 
 	return nil
 }
 
+// StartBoard gives a new user their first board with no templates: the first-run guide has them add their own.
+func StartBoard(ctx context.Context, d execer, userID int64) error {
+	_, err := createBoard(ctx, d, userID)
+	return err
+}
+
 // SeedExamples gives a user the generic example templates.
 func SeedExamples(ctx context.Context, d execer, userID int64) error {
 	return SeedUser(ctx, d, userID, seedData{Fixed: fixedSeeds, Incomes: incomeSeeds})
