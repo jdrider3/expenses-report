@@ -21,10 +21,51 @@ var ErrConflict = errors.New("conflict")
 type Store struct {
 	DB *sql.DB
 	// Now is the clock used for session expiry; tests replace it. Nil means time.Now.
-	Now func() time.Time
+	Now     func() time.Time
+	wakeups chan struct{}
 }
 
-func New(d *sql.DB) *Store { return &Store{DB: d} }
+func New(d *sql.DB) *Store { return &Store{DB: d, wakeups: make(chan struct{}, 1)} }
+
+// Wake receives a signal when a board is shared or a month is closed or reopened. It is sent for any grantee and never
+// blocks, so sharing takes the same time whether or not the person has an account.
+func (s *Store) Wake() <-chan struct{} { return s.wakeups }
+
+func (s *Store) wakeUp() {
+	select {
+	case s.wakeups <- struct{}{}:
+	default:
+	}
+}
+
+type env struct {
+	clock func() time.Time
+	wake  func()
+}
+
+func (s *Store) env() env { return env{clock: s.now, wake: s.wakeUp} }
+
+func (e env) now() time.Time { return nowFrom(e.clock) }
+
+func (e env) wakeUp() {
+	if e.wake != nil {
+		e.wake()
+	}
+}
+
+func (e env) afterWrite(err error) error {
+	if err == nil {
+		e.wakeUp()
+	}
+	return err
+}
+
+func nowFrom(clock func() time.Time) time.Time {
+	if clock != nil {
+		return clock()
+	}
+	return time.Now()
+}
 
 // Ping reports whether the database answers.
 func (s *Store) Ping(ctx context.Context) error { return s.DB.PingContext(ctx) }
@@ -37,6 +78,7 @@ type Scope struct {
 	ReadOnly bool
 	DB       *sql.DB
 	board    int64
+	env
 }
 
 func inList(v string, allowed ...string) bool {
@@ -250,7 +292,7 @@ func (s *Scope) CreateMonthWithSavings(ctx context.Context, year, month int, cop
 	if err := savingsFit(tx, s.board, id); err != nil {
 		return 0, err
 	}
-	return id, tx.Commit()
+	return id, s.afterWrite(tx.Commit())
 }
 
 // savingsFit refuses a fixed Ahorro that the month's income could never cover together with its fixed expenses and the
@@ -396,7 +438,7 @@ func (s *Scope) SaveFixed(e *FixedExpense) error {
 	if e.Concept == "" || e.DueDate == "" || !inList(e.Status, "Pendiente", "Pagado", "N/A") {
 		return ErrInvalid
 	}
-	return s.inOpenMonth("fixed_expenses", e.ID, e.MonthID, func(tx *sql.Tx) error {
+	return s.afterWrite(s.inOpenMonth("fixed_expenses", e.ID, e.MonthID, func(tx *sql.Tx) error {
 		if e.ID == 0 {
 			res, err := tx.Exec(`INSERT INTO fixed_expenses(month_id,category,concept,due_date,amount,status) VALUES(?,?,?,?,?,?)`,
 				e.MonthID, e.Category, e.Concept, e.DueDate, e.Amount, e.Status)
@@ -408,13 +450,13 @@ func (s *Scope) SaveFixed(e *FixedExpense) error {
 		}
 		return checkRows(tx.Exec(`UPDATE fixed_expenses SET category=?,concept=?,due_date=?,amount=?,status=? WHERE id=?`,
 			e.Category, e.Concept, e.DueDate, e.Amount, e.Status, e.ID))
-	})
+	}))
 }
 
 func (s *Scope) DeleteFixed(id int64) error {
-	return s.inOpenMonth("fixed_expenses", id, 0, func(tx *sql.Tx) error {
+	return s.afterWrite(s.inOpenMonth("fixed_expenses", id, 0, func(tx *sql.Tx) error {
 		return checkRows(tx.Exec(`DELETE FROM fixed_expenses WHERE id=?`, id))
-	})
+	}))
 }
 
 // ---------- Incomes ----------

@@ -2,7 +2,9 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
+	"strings"
 )
 
 // columnMigrations adds columns to tables that already exist in users' databases
@@ -73,9 +75,32 @@ func migrate(d *sql.DB) error {
 			}
 		}
 	}
+	if err := rebuildNotifications(d); err != nil {
+		return err
+	}
 	// ALTER TABLE cannot add a UNIQUE column, so uniqueness is an index.
 	if _, err := d.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS users_microsoft_sub ON users(microsoft_sub)`); err != nil {
 		return fmt.Errorf("index users.microsoft_sub: %w", err)
+	}
+	return nil
+}
+
+// A notifications table made before the overdue kind existed has a CHECK that refuses it. Its rows are all generated
+// again, so it is dropped and created anew.
+func rebuildNotifications(d *sql.DB) error {
+	var ddl string
+	err := d.QueryRow(`SELECT sql FROM sqlite_master WHERE type='table' AND name='notifications'`).Scan(&ddl)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && strings.Contains(ddl, "'overdue'")) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read notifications table: %w", err)
+	}
+	if _, err := d.Exec(`DROP TABLE notifications`); err != nil {
+		return fmt.Errorf("drop notifications: %w", err)
+	}
+	if _, err := d.Exec(schema); err != nil {
+		return fmt.Errorf("recreate notifications: %w", err)
 	}
 	return nil
 }

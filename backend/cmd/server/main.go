@@ -200,6 +200,22 @@ func purgeExpired(ctx context.Context, s *store.Store) {
 	}
 }
 
+func generateNotifications(ctx context.Context, s *store.Store, byUsername bool) {
+	tick := time.NewTicker(time.Hour)
+	defer tick.Stop()
+	for {
+		if err := s.GenerateNotifications(ctx, byUsername); err != nil && ctx.Err() == nil {
+			log.Printf("generate notifications: %v", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		case <-s.Wake():
+		}
+	}
+}
+
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8080", "listen address (localhost only by default; behind a reverse proxy keep it on loopback)")
 	dbPath := flag.String("db", "data/finanzas.db", "SQLite file path")
@@ -276,6 +292,7 @@ func run(ctx context.Context, addr, dbPath string, getenv func(string) string) e
 		return err
 	}
 	go purgeExpired(ctx, s)
+	go generateNotifications(ctx, s, gc == nil && mc == nil)
 	log.Printf("API escuchando en http://%s (db: %s)", ln.Addr(), dbPath)
 	return serve(ctx, newServer(a.Handler(), defaultTimeouts), ln, shutdownGrace)
 }

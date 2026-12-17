@@ -32,10 +32,13 @@ type Account struct {
 	// ByUsername says shares name people by username (no Google or Microsoft login) rather than by email.
 	ByUsername bool
 	uid        int64
+	env
 }
 
 // As returns the boards of the user with that id.
-func (s *Store) As(userID int64) *Account { return &Account{DB: s.DB, uid: userID} }
+func (s *Store) As(userID int64) *Account {
+	return &Account{DB: s.DB, uid: userID, env: s.env()}
+}
 
 // sharedWithMe joins the shares (s) that name the user (u, bound to the first parameter). Only the column of the
 // current sign-in mode is matched: a share by username left from local use must not reach whoever later signs up and is
@@ -61,7 +64,7 @@ func (a *Account) Board(ctx context.Context, id int64) (*Scope, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open board: %w", err)
 	}
-	return &Scope{DB: a.DB, board: id, ReadOnly: access.String == AccessView}, nil
+	return &Scope{DB: a.DB, board: id, ReadOnly: access.String == AccessView, env: a.env}, nil
 }
 
 // ListBoards returns the user's own boards and then the ones shared with them, each group oldest first. A user without

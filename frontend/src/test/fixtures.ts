@@ -1,4 +1,4 @@
-import type { Contribution, Debt, DebtDetail, FixedExpense, Income, MonthDetail, Summary, User, VariableExpense } from '../api'
+import type { AppNotification, Contribution, Debt, DebtDetail, FixedExpense, Income, MonthDetail, Summary, User, VariableExpense } from '../api'
 
 export const summary = (over: Partial<Summary> = {}): Summary => ({
   ingresosEsperados: 16_200_000,
@@ -64,4 +64,9 @@ export const debtDetail = (over: Partial<DebtDetail> = {}): DebtDetail => ({
   history: [],
   canUndo: false,
   ...over,
+})
+
+export const notice = (over: Partial<AppNotification> = {}): AppNotification => ({
+  id: 1, kind: 'due_today', severity: 'danger', title: 'Arriendo vence hoy', detail: 'Arriendo · $ 1.800.000',
+  boardId: 1, boardName: 'Casa', monthId: 7, createdAt: Math.floor(Date.now() / 1000) - 3600, read: false, ...over,
 })

@@ -84,6 +84,9 @@ func (a *Account) ShareBoard(ctx context.Context, board int64, grantee, mode str
 		}
 		return nil
 	})
+	if err == nil {
+		a.wakeUp()
+	}
 	return out, err
 }
 
@@ -93,11 +96,23 @@ func (a *Account) Unshare(ctx context.Context, board, share int64) error {
 		if err := a.owned(ctx, tx, board); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM notifications WHERE board_id=?1 AND user_id IN
+			(SELECT u.id FROM users u JOIN board_shares s ON s.id=?2 AND s.board_id=?1 AND s.grantee=u.`+shareColumn(a.ByUsername)+`)`, board, share); err != nil {
+			return fmt.Errorf("remove notifications: %w", err)
+		}
 		return checkRows(tx.ExecContext(ctx, `DELETE FROM board_shares WHERE id=? AND board_id=?`, share, board))
 	})
 }
 
 // LeaveBoard removes a board someone else shared with the user.
 func (a *Account) LeaveBoard(ctx context.Context, board int64) error {
-	return checkRows(a.DB.ExecContext(ctx, `DELETE FROM board_shares WHERE board_id=?2 AND id IN (SELECT s.id `+a.sharedWithMe()+`)`, a.uid, board))
+	return a.inTx(ctx, func(tx *sql.Tx) error {
+		if err := checkRows(tx.ExecContext(ctx, `DELETE FROM board_shares WHERE board_id=?2 AND id IN (SELECT s.id `+a.sharedWithMe()+`)`, a.uid, board)); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM notifications WHERE board_id=? AND user_id=?`, board, a.uid); err != nil {
+			return fmt.Errorf("remove notifications: %w", err)
+		}
+		return nil
+	})
 }

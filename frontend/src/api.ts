@@ -7,6 +7,13 @@ export type BoardAccess = 'owner' | ShareMode
 export interface Board { id: number; name: string; icon: BoardIcon; access: BoardAccess; owner?: string }
 // Someone a board is shared with: what the owner typed, whether or not such an account exists.
 export interface Share { id: number; email: string; mode: ShareMode }
+export type NotificationKind = 'due_soon' | 'due_today' | 'overdue' | 'ready_to_close' | 'month_closed' | 'shared'
+export type NotificationSeverity = 'info' | 'warning' | 'danger'
+// createdAt is in seconds.
+export interface AppNotification {
+  id: number; kind: NotificationKind; severity: NotificationSeverity; title: string; detail: string
+  boardId: number; boardName: string; monthId?: number; debtId?: number; createdAt: number; read: boolean
+}
 export type FixedStatus = 'Pendiente' | 'Pagado' | 'N/A'
 export type IncomeStatus = 'Pendiente' | 'Recibido' | 'N/A'
 
@@ -166,6 +173,11 @@ export const api = {
   setTourDone: (done: boolean) => req<User>('PUT', '/api/auth/tour', { done }),
   authConfig: () => req<AuthConfig>('GET', '/api/auth/config'),
   changePassword: (current: string, next: string) => req<User>('POST', '/api/auth/password', { current, new: next }),
+  listNotifications: () => req<AppNotification[]>('GET', '/api/notifications'),
+  notificationCount: () => req<{ unread: number }>('GET', '/api/notifications/count'),
+  // The empty JSON body is needed: the API only accepts JSON writes.
+  readNotification: (id: number) => req<void>('POST', `/api/notifications/${id}/read`, {}),
+  dismissNotification: (id: number) => req<void>('POST', `/api/notifications/${id}/dismiss`, {}),
   listBoards: () => req<Board[]>('GET', '/api/boards'),
   createBoard: (name: string, icon: BoardIcon) => req<Board>('POST', '/api/boards', { name, icon }),
   updateBoard: (id: number, name: string, icon: BoardIcon) => req<Board>('PUT', `/api/boards/${id}`, { name, icon }),

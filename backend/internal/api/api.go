@@ -109,6 +109,7 @@ func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
 	a.authRoutes(mux)
 	data := a.boardRoutes(mux)
+	a.notificationRoutes(mux)
 
 	data("GET /api/months", func(w http.ResponseWriter, r *http.Request, sc *store.Scope) {
 		m, err := sc.ListMonths()

@@ -7,7 +7,7 @@ import { useTour } from '../ui/tour'
 import BoardLayout from './BoardLayout'
 
 vi.mock('../auth', () => ({ useAuth: () => ({ user: account({ tourDone: false }), logout: vi.fn(), setTourDone: vi.fn() }) }))
-vi.mock('../api', () => ({ api: { listBoards: vi.fn(), onBoardDenied: vi.fn(() => () => {}) } }))
+vi.mock('../api', () => ({ api: { listBoards: vi.fn(), onBoardDenied: vi.fn(() => () => {}), notificationCount: vi.fn().mockResolvedValue({ unread: 0 }) } }))
 
 function Page() {
   return <p>{useTour().eligible ? 'con guía' : 'sin guía'}</p>

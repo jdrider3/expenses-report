@@ -270,3 +270,49 @@ func TestAUserCannotChangeTheSavingsOfAnotherUsersMonth(t *testing.T) {
 		t.Fatalf("alice's month changed: %+v, %v", d, err)
 	}
 }
+
+func TestAUserOnlySeesTheirOwnNotifications(t *testing.T) {
+	d, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	s := New(d)
+	aliceID, bobID := newUser(t, s, "alice"), newUser(t, s, "bob")
+	aliceBoards, err := s.As(aliceID).ListBoards(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mine, planted int64
+	insert := func(user int64, key string) int64 {
+		var id int64
+		err := d.QueryRow(`INSERT INTO notifications(user_id,board_id,kind,severity,title,dedupe_key,created_at) VALUES(?,?,?,?,?,?,?) RETURNING id`,
+			user, aliceBoards[0].ID, NotifMonthClosed, SevInfo, "x", key, 1).Scan(&id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	mine = insert(aliceID, "a")
+	planted = insert(bobID, "b") // bob's own row, but of a board bob has no access to
+
+	ctx := context.Background()
+	bob := s.As(bobID)
+	if got, err := bob.Notifications(ctx); err != nil || len(got) != 0 {
+		t.Fatalf("bob sees %v, %v", got, err)
+	}
+	if n, err := bob.UnreadNotifications(ctx); err != nil || n != 0 {
+		t.Fatalf("bob counts %d, %v", n, err)
+	}
+	for _, id := range []int64{mine, planted} {
+		if err := bob.MarkNotificationRead(ctx, id); !errors.Is(err, ErrNotFound) {
+			t.Errorf("read %d: %v", id, err)
+		}
+		if err := bob.DismissNotification(ctx, id); !errors.Is(err, ErrNotFound) {
+			t.Errorf("dismiss %d: %v", id, err)
+		}
+	}
+	if got, err := s.As(aliceID).Notifications(ctx); err != nil || len(got) != 1 {
+		t.Fatalf("alice must keep hers: %v, %v", got, err)
+	}
+}
