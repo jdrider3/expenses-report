@@ -53,6 +53,13 @@ func (e env) wakeUp() {
 	}
 }
 
+func (e env) afterWrite(err error) error {
+	if err == nil {
+		e.wakeUp()
+	}
+	return err
+}
+
 func nowFrom(clock func() time.Time) time.Time {
 	if clock != nil {
 		return clock()
@@ -285,7 +292,7 @@ func (s *Scope) CreateMonthWithSavings(ctx context.Context, year, month int, cop
 	if err := savingsFit(tx, s.board, id); err != nil {
 		return 0, err
 	}
-	return id, tx.Commit()
+	return id, s.afterWrite(tx.Commit())
 }
 
 // savingsFit refuses a fixed Ahorro that the month's income could never cover together with its fixed expenses and the
@@ -431,7 +438,7 @@ func (s *Scope) SaveFixed(e *FixedExpense) error {
 	if e.Concept == "" || e.DueDate == "" || !inList(e.Status, "Pendiente", "Pagado", "N/A") {
 		return ErrInvalid
 	}
-	return s.inOpenMonth("fixed_expenses", e.ID, e.MonthID, func(tx *sql.Tx) error {
+	return s.afterWrite(s.inOpenMonth("fixed_expenses", e.ID, e.MonthID, func(tx *sql.Tx) error {
 		if e.ID == 0 {
 			res, err := tx.Exec(`INSERT INTO fixed_expenses(month_id,category,concept,due_date,amount,status) VALUES(?,?,?,?,?,?)`,
 				e.MonthID, e.Category, e.Concept, e.DueDate, e.Amount, e.Status)
@@ -443,13 +450,13 @@ func (s *Scope) SaveFixed(e *FixedExpense) error {
 		}
 		return checkRows(tx.Exec(`UPDATE fixed_expenses SET category=?,concept=?,due_date=?,amount=?,status=? WHERE id=?`,
 			e.Category, e.Concept, e.DueDate, e.Amount, e.Status, e.ID))
-	})
+	}))
 }
 
 func (s *Scope) DeleteFixed(id int64) error {
-	return s.inOpenMonth("fixed_expenses", id, 0, func(tx *sql.Tx) error {
+	return s.afterWrite(s.inOpenMonth("fixed_expenses", id, 0, func(tx *sql.Tx) error {
 		return checkRows(tx.Exec(`DELETE FROM fixed_expenses WHERE id=?`, id))
-	})
+	}))
 }
 
 // ---------- Incomes ----------

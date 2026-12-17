@@ -216,6 +216,7 @@ func (s *Store) GenerateNotifications(ctx context.Context, byUsername bool) erro
 	return nil
 }
 
+// A due-soon notice that counts down comes back unread and at the top each day; a dismissed one stays dismissed.
 func (g *generator) add(n note) error {
 	b := g.boards[n.boardID]
 	if b == nil {
@@ -233,7 +234,10 @@ func (g *generator) add(n note) error {
 
 func (g *generator) insert(user int64, n note) error {
 	_, err := g.tx.ExecContext(g.ctx, `INSERT INTO notifications(user_id,board_id,kind,severity,title,detail,month_id,debt_id,expense_id,due_on,dedupe_key,created_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,dedupe_key) DO UPDATE SET title=excluded.title, detail=excluded.detail`,
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,dedupe_key) DO UPDATE SET
+			read_at=CASE WHEN notifications.kind='`+NotifDueSoon+`' AND notifications.title<>excluded.title THEN NULL ELSE notifications.read_at END,
+			created_at=CASE WHEN notifications.kind='`+NotifDueSoon+`' AND notifications.title<>excluded.title THEN excluded.created_at ELSE notifications.created_at END,
+			title=excluded.title, detail=excluded.detail`,
 		user, n.boardID, n.kind, n.severity, n.title, n.detail, n.month, n.debt, n.expense, n.dueOn, n.key, g.now.Unix())
 	return err
 }

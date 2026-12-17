@@ -730,7 +730,7 @@ func TestPaymentsAreAnnouncedFromThreeDaysBefore(t *testing.T) {
 	}
 }
 
-func TestTheCountdownKeepsTheNoticeItsPlaceAndItsReadState(t *testing.T) {
+func TestEachCountdownStepBringsTheNoticeBackUnreadAtTheTop(t *testing.T) {
 	f := newNotifFixture(t)
 	f.at(t, "2026-03-07")
 	f.generate(t)
@@ -738,20 +738,111 @@ func TestTheCountdownKeepsTheNoticeItsPlaceAndItsReadState(t *testing.T) {
 	if first == nil {
 		t.Fatal("expected the first warning")
 	}
-	if err := f.alice.MarkNotificationRead(ctxS, first.ID); err != nil {
+	for _, date := range []string{"2026-03-08", "2026-03-09"} {
+		t.Run(date, func(t *testing.T) {
+			prev := hasKind(t, f.alice, NotifDueSoon)
+			if err := f.alice.MarkNotificationRead(ctxS, prev.ID); err != nil {
+				t.Fatal(err)
+			}
+			f.at(t, date)
+			f.generate(t)
+			n := hasKind(t, f.alice, NotifDueSoon)
+			if n == nil || n.ID != first.ID || n.Read || n.Title == prev.Title || n.CreatedAt <= prev.CreatedAt {
+				t.Fatalf("got %+v after %+v", n, prev)
+			}
+		})
+	}
+}
+
+func TestADismissedWarningStaysDismissedThroughTheCountdown(t *testing.T) {
+	f := newNotifFixture(t)
+	f.at(t, "2026-03-07")
+	f.generate(t)
+	if err := f.alice.DismissNotification(ctxS, hasKind(t, f.alice, NotifDueSoon).ID); err != nil {
 		t.Fatal(err)
 	}
-	for _, date := range []string{"2026-03-08", "2026-03-09"} {
-		f.at(t, date)
-		f.generate(t)
-		n := hasKind(t, f.alice, NotifDueSoon)
-		if n == nil || n.ID != first.ID || n.CreatedAt != first.CreatedAt || !n.Read || n.Title == first.Title {
-			t.Fatalf("%s: got %+v after %+v", date, n, first)
-		}
+	f.at(t, "2026-03-08")
+	f.generate(t)
+	if n := hasKind(t, f.alice, NotifDueSoon); n != nil {
+		t.Fatalf("a dismissed warning came back: %+v", n)
 	}
 	f.at(t, "2026-03-10")
 	f.generate(t)
-	if n := hasKind(t, f.alice, NotifDueToday); n == nil || n.Read {
-		t.Fatalf("the red notice of the due day is new and unread: %+v", n)
+	if hasKind(t, f.alice, NotifDueToday) == nil {
+		t.Fatal("the red notice of the due day is a new one")
 	}
+}
+
+func TestEveryNotificationKindIsAllowedBySchemaAndOnlyThose(t *testing.T) {
+	f := newNotifFixture(t)
+	insert := func(kind, severity string) error {
+		_, err := f.s.DB.Exec(`INSERT INTO notifications(user_id,board_id,kind,severity,title,dedupe_key,created_at) VALUES(?,?,?,?,?,?,1)`,
+			f.aliceID, f.board, kind, severity, "x", kind+severity)
+		return err
+	}
+	for _, kind := range []string{NotifDueSoon, NotifDueToday, NotifReadyToClose, NotifMonthClosed, NotifShared} {
+		t.Run(kind, func(t *testing.T) {
+			if err := insert(kind, SevInfo); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	for _, sev := range []string{SevInfo, SevWarning, SevDanger} {
+		t.Run(sev, func(t *testing.T) {
+			if err := insert("probe", sev); err == nil {
+				t.Fatal("an unknown kind must be refused")
+			}
+			if err := insert(NotifShared, sev); err != nil && sev != SevInfo {
+				t.Fatal(err)
+			}
+		})
+	}
+	if err := insert(NotifShared, "loud"); err == nil {
+		t.Fatal("an unknown severity must be refused")
+	}
+}
+
+func TestWritesThatChangeWhatIsDueWakeTheGenerator(t *testing.T) {
+	f := newNotifFixture(t)
+	sc, err := f.alice.Board(ctxS, f.board)
+	if err != nil {
+		t.Fatal(err)
+	}
+	debt := addDebt(t, sc, sampleDebt())
+	extra := &FixedExpense{MonthID: f.month, Category: "Otros", Concept: "Gimnasio", DueDate: "2026-03-12", Amount: 90000, Status: "Pendiente"}
+	writes := []struct {
+		name  string
+		write func() error
+	}{
+		{"create expense", func() error { extra.ID = 0; return sc.SaveFixed(extra) }},
+		{"edit expense", func() error { extra.Status = "Pagado"; return sc.SaveFixed(extra) }},
+		{"delete expense", func() error { return sc.DeleteFixed(extra.ID) }},
+		{"create month", func() error { _, err := sc.CreateMonth(2026, 4, false, FundSettings{}); return err }},
+		{"create debt", func() error { _, err := sc.CreateDebt(ctxS, sampleDebt(), debtToday); return err }},
+		{"edit debt", func() error { in := sampleDebt(); in.Name = "Moto"; return sc.UpdateDebt(ctxS, debt, in) }},
+		{"pay cuota", func() error { return sc.PayInstallment(ctxS, debt, 3, debtToday) }},
+		{"pay extra", func() error { return sc.PayExtra(ctxS, debt, 50, "2026-03-01", "plazo") }},
+		{"undo", func() error { return sc.UndoDebtEntry(ctxS, debt) }},
+		{"delete debt", func() error { return sc.DeleteDebt(ctxS, debt) }},
+	}
+	for _, w := range writes {
+		t.Run(w.name, func(t *testing.T) {
+			drain(f.s)
+			if err := w.write(); err != nil {
+				t.Fatal(err)
+			}
+			if !woken(f.s) {
+				t.Fatal("no signal")
+			}
+		})
+	}
+	t.Run("refused write", func(t *testing.T) {
+		drain(f.s)
+		if err := sc.DeleteDebt(ctxS, 9999); err == nil {
+			t.Fatal("expected not found")
+		}
+		if woken(f.s) {
+			t.Fatal("a refused write must not signal")
+		}
+	})
 }

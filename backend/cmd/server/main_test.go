@@ -230,6 +230,26 @@ func TestGenerateNotificationsRunsOnceAndStopsWithTheContext(t *testing.T) {
 	}
 }
 
+func eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !ok() {
+		if time.Now().After(deadline) {
+			t.Fatalf("%s did not happen", what)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func newUserNamed(t *testing.T, s *store.Store, name string) *store.User {
+	t.Helper()
+	u, err := s.CreateUser(context.Background(), store.NewUser{Username: name, Email: name + "@example.com", Role: store.RoleUser, PasswordHash: "unused"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
 func TestSharingABoardNotifiesThemWithoutWaitingForTheHour(t *testing.T) {
 	d, err := db.Open(":memory:")
 	if err != nil {
@@ -239,14 +259,7 @@ func TestSharingABoardNotifiesThemWithoutWaitingForTheHour(t *testing.T) {
 	s := store.New(d)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	mk := func(name string) *store.User {
-		u, err := s.CreateUser(ctx, store.NewUser{Username: name, Email: name + "@example.com", Role: store.RoleUser, PasswordHash: "unused"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return u
-	}
-	alice, bob := mk("alice"), mk("bob")
+	alice, bob := newUserNamed(t, s, "alice"), newUserNamed(t, s, "bob")
 	boards, err := s.As(alice.ID).ListBoards(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -256,18 +269,51 @@ func TestSharingABoardNotifiesThemWithoutWaitingForTheHour(t *testing.T) {
 	if _, err := s.As(alice.ID).ShareBoard(ctx, boards[0].ID, "bob@example.com", store.AccessEdit); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for {
+	eventually(t, "bob's notice", func() bool {
 		list, err := s.As(bob.ID).Notifications(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(list) == 1 && list[0].Kind == store.NotifShared {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("bob was not notified: %v", list)
-		}
-		time.Sleep(20 * time.Millisecond)
+		return err == nil && len(list) == 1 && list[0].Kind == store.NotifShared
+	})
+}
+
+func TestPayingAnExpenseClearsItsNoticeWithoutWaitingForTheHour(t *testing.T) {
+	d, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer d.Close()
+	s := store.New(d)
+	s.Now = func() time.Time { return time.Date(2026, 3, 10, 17, 0, 0, 0, time.UTC) }
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	alice := s.As(newUserNamed(t, s, "alice").ID)
+	boards, err := alice.ListBoards(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc, err := alice.Board(ctx, boards[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	month, err := sc.CreateMonth(2026, 3, false, store.FundSettings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go generateNotifications(ctx, s, false)
+
+	rent := &store.FixedExpense{MonthID: month, Category: "Vivienda", Concept: "Arriendo", DueDate: "2026-03-10", Amount: 1800000, Status: "Pendiente"}
+	if err := sc.SaveFixed(rent); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the due notice", func() bool {
+		list, err := alice.Notifications(ctx)
+		return err == nil && len(list) > 0 && list[0].Title == "Arriendo vence hoy"
+	})
+	rent.Status = "Pagado"
+	if err := sc.SaveFixed(rent); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the notice to clear", func() bool {
+		list, err := alice.Notifications(ctx)
+		return err == nil && len(list) == 0
+	})
 }

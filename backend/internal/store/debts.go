@@ -201,7 +201,7 @@ func (s *Scope) onDebt(ctx context.Context, id int64, fn func(*sql.Tx, Debt) err
 	if err := fn(tx, d); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return s.afterWrite(tx.Commit())
 }
 
 // ListDebts returns every debt of the user; the totals count only the unpaid ones.
@@ -271,7 +271,8 @@ func (s *Scope) CreateDebt(ctx context.Context, in DebtInput, today time.Time) (
 	if err != nil {
 		return 0, fmt.Errorf("create debt: %w", err)
 	}
-	return res.LastInsertId()
+	id, err := res.LastInsertId()
+	return id, s.afterWrite(err)
 }
 
 // UpdateDebt corrects a debt. If anything that drives the schedule changes, the new values are the starting point
@@ -298,7 +299,7 @@ func (s *Scope) UpdateDebt(ctx context.Context, id int64, in DebtInput) error {
 
 // DeleteDebt removes a debt and its history.
 func (s *Scope) DeleteDebt(ctx context.Context, id int64) error {
-	return checkRows(s.DB.ExecContext(ctx, `DELETE FROM debts WHERE id=? AND board_id=?`, id, s.board))
+	return s.afterWrite(checkRows(s.DB.ExecContext(ctx, `DELETE FROM debts WHERE id=? AND board_id=?`, id, s.board)))
 }
 
 // record stores the entry with the state before it, then moves the debt to its new state.
