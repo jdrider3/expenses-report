@@ -10,16 +10,17 @@ import (
 
 // Kinds of notification, and how serious each is.
 const (
-	NotifDueSoon      = "due_soon"       // the day before a payment is due
+	NotifDueSoon      = "due_soon"       // from three days before a payment is due
 	NotifDueToday     = "due_today"      // the due day, and still Pendiente
 	NotifReadyToClose = "ready_to_close" // a month with nothing Pendiente left
 	NotifMonthClosed  = "month_closed"   // a month was closed
 	NotifShared       = "shared"         // a board was shared with the person
 
 	SevInfo    = "info"
-	SevWarning = "warning" // the day before a payment
+	SevWarning = "warning" // before the due day
 	SevDanger  = "danger"  // the due day
 
+	notifWarnDays      = 3                  // a payment is announced from this many days before it is due
 	notifRecentClosure = 7 * 24 * time.Hour // older closures are not announced
 	notifReadKeep      = 30 * 24 * time.Hour
 	notifLimit         = 100
@@ -172,17 +173,32 @@ type generator struct {
 	named      []namedShare
 }
 
-func (g *generator) today() string    { return g.local.Format(time.DateOnly) }
-func (g *generator) tomorrow() string { return g.local.AddDate(0, 0, 1).Format(time.DateOnly) }
+func (g *generator) today() string { return g.local.Format(time.DateOnly) }
+func (g *generator) lastWarning() string {
+	return g.local.AddDate(0, 0, notifWarnDays).Format(time.DateOnly)
+}
 
-// dueNote is the notice for something due on due: amber if that is tomorrow, red if it is today, none otherwise.
+// daysLeft is how many days from today (Bogotá) until the date, or -1 if it is not a date.
+func (g *generator) daysLeft(date string) int {
+	due, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return -1
+	}
+	today, _ := time.Parse(time.DateOnly, g.today())
+	return int(due.Sub(today).Hours() / 24)
+}
+
+// dueNote is the notice for something due on due: red on the due day, amber from three days before (one notice, whose
+// text counts the days down each time the generator runs), none otherwise.
 func (g *generator) dueNote(due, what, detail, key string, n note) (note, bool) {
 	n.dueOn, n.detail = due, detail
-	switch due {
-	case g.today():
+	switch days := g.daysLeft(due); {
+	case days == 0:
 		n.kind, n.severity, n.title = NotifDueToday, SevDanger, what+" vence hoy"
-	case g.tomorrow():
+	case days == 1:
 		n.kind, n.severity, n.title = NotifDueSoon, SevWarning, what+" vence mañana"
+	case days > 1 && days <= notifWarnDays:
+		n.kind, n.severity, n.title = NotifDueSoon, SevWarning, fmt.Sprintf("%s vence en %d días", what, days)
 	default:
 		return n, false
 	}
@@ -336,10 +352,10 @@ func copFormat(n int) string {
 	return "$ " + s
 }
 
-// expenses warns about the fixed expenses due tomorrow (amber) and today (red) that are still Pendiente.
+// expenses warns about the fixed expenses due within three days (amber) and today (red) that are still Pendiente.
 func (g *generator) expenses() error {
 	return g.collect(`SELECT f.id,f.concept,f.amount,f.due_date,m.id,m.board_id FROM fixed_expenses f JOIN months m ON m.id=f.month_id
-		WHERE f.status='Pendiente' AND m.closed_at IS NULL AND f.due_date IN (?,?)`, []any{g.today(), g.tomorrow()},
+		WHERE f.status='Pendiente' AND m.closed_at IS NULL AND f.due_date BETWEEN ? AND ?`, []any{g.today(), g.lastWarning()},
 		func(rows *sql.Rows) (note, bool, error) {
 			var fid, month, board int64
 			var concept, due string

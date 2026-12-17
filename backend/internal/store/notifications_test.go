@@ -671,3 +671,61 @@ func TestAnAccountOrScopeWithoutAStoreCanStillAct(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestPaymentsAreAnnouncedFromThreeDaysBeforeAndTheTextCountsDown(t *testing.T) {
+	f := newNotifFixture(t)
+	sc, _ := f.alice.Board(ctxS, f.board)
+	debt := addDebt(t, sc, sampleDebt())
+	f.exec(t, `UPDATE debts SET due_day=10, next_month='2026-03' WHERE id=?`, debt)
+
+	// Everything is due on the 10th. Each step is the next day, on the same database.
+	steps := []struct {
+		date, kind, severity, expense, cuota string
+		count                                int
+	}{
+		{"2026-03-06", "", "", "", "", 0}, // four days before: too early
+		{"2026-03-07", NotifDueSoon, SevWarning, "Arriendo vence en 3 días", "La cuota de Carro vence en 3 días", 2},
+		{"2026-03-08", NotifDueSoon, SevWarning, "Arriendo vence en 2 días", "La cuota de Carro vence en 2 días", 2},
+		{"2026-03-09", NotifDueSoon, SevWarning, "Arriendo vence mañana", "La cuota de Carro vence mañana", 2},
+		{"2026-03-10", NotifDueToday, SevDanger, "Arriendo vence hoy", "La cuota de Carro vence hoy", 2},
+	}
+	firstSeen := map[int64]int64{} // id -> createdAt on the 7th
+	for _, st := range steps {
+		t.Run(st.date, func(t *testing.T) {
+			f.at(t, st.date)
+			f.generate(t)
+			list, err := f.alice.Notifications(ctxS)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(list) != st.count {
+				t.Fatalf("%d notices, want %d: %v", len(list), st.count, titles(t, f.alice))
+			}
+			for _, n := range list {
+				want := st.expense
+				if n.DebtID != nil {
+					want = st.cuota
+				}
+				if n.Title != want || n.Kind != st.kind || n.Severity != st.severity {
+					t.Errorf("got %+v, want %q %s %s", n, want, st.kind, st.severity)
+				}
+				switch st.date {
+				case "2026-03-07":
+					firstSeen[n.ID] = n.CreatedAt
+					if err := f.alice.MarkNotificationRead(ctxS, n.ID); err != nil {
+						t.Fatal(err)
+					}
+				case "2026-03-08", "2026-03-09":
+					// The same notice: it keeps its place and its read state while its text counts down.
+					if created, ok := firstSeen[n.ID]; !ok || created != n.CreatedAt || !n.Read {
+						t.Errorf("not the notice of the 7th, or it lost its state: %+v", n)
+					}
+				case "2026-03-10":
+					if n.Read {
+						t.Errorf("the red notice of the due day is new and unread: %+v", n)
+					}
+				}
+			}
+		})
+	}
+}
