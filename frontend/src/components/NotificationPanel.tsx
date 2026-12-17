@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { type AppNotification, api } from '../api'
 import { Icon, PATHS } from '../ui/icons'
-import {
-  GROUPS, SEVERITY_TONE, TABS, inTab, groupOf, kindIcon, notificationPath, timeAgo, type NotificationTab,
-} from '../ui/notifications'
+import { GROUPS, TABS, groupOf, inTab, type NotificationTab } from '../ui/notifications'
+import NotificationItem from './NotificationItem'
 
 interface Props {
   onClose: () => void
@@ -85,25 +83,7 @@ export default function NotificationPanel({ onClose, onChange }: Props) {
                 <h3 className="px-1 pb-1 text-xs font-medium uppercase tracking-wide text-zinc-500">{g}</h3>
                 <ul>
                   {rows.map((n) => (
-                    <li key={n.id} className="mb-2 flex items-start gap-1 rounded-2xl bg-primary-container/30 p-1 hover:bg-primary-container/50">
-                      <Link to={notificationPath(n)} onClick={() => open(n)} className="flex min-w-0 flex-1 items-start gap-3 rounded-2xl p-2">
-                        <span className={`grid size-9 shrink-0 place-items-center rounded-full ${SEVERITY_TONE[n.severity]}`}>
-                          <Icon d={kindIcon(n.kind)} className="size-5" />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className={`block text-sm ${n.read ? '' : 'font-medium'}`}>
-                            {n.title}
-                            {!n.read && <span className="ml-2 inline-block size-2 rounded-full bg-primary align-middle" role="img" aria-label="Sin leer" />}
-                          </span>
-                          {n.detail && <span className="block truncate text-xs text-zinc-500">{n.detail}</span>}
-                          <span className="block text-[11px] text-zinc-400">{n.boardName} · {timeAgo(n.createdAt, now)}</span>
-                        </span>
-                      </Link>
-                      <button type="button" aria-label={`Descartar: ${n.title}`} title="Descartar" onClick={() => dismiss(n)}
-                        className="grid size-8 shrink-0 place-items-center rounded-full text-zinc-500 hover:bg-white">
-                        <Icon d={PATHS.close} className="size-4" />
-                      </button>
-                    </li>
+                    <NotificationItem key={n.id} notification={n} now={now} onOpen={open} onDismiss={dismiss} />
                   ))}
                 </ul>
               </section>

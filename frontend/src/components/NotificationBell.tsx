@@ -20,7 +20,7 @@ export default function NotificationBell() {
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" title="Avisos"
+      <button type="button" onClick={() => { refresh(); setOpen(true) }} aria-haspopup="dialog" title="Avisos"
         aria-label={unread > 0 ? `Avisos, ${unread} sin leer` : 'Avisos'}
         className="relative grid size-9 place-items-center rounded-full text-primary hover:bg-primary-container">
         <Icon d={PATHS.bell} className="size-6" />

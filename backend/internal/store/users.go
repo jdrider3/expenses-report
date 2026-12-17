@@ -255,6 +255,10 @@ func updateUser(ctx context.Context, tx *sql.Tx, id int64, in UserUpdate) (befor
 		if _, err := tx.ExecContext(ctx, `DELETE FROM board_shares WHERE grantee=? OR grantee=?`, cur.Email, cur.Username); err != nil {
 			return nil, nil, fmt.Errorf("remove shares: %w", err)
 		}
+		// Notices are for regular accounts: the new role starts from an empty inbox.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM notifications WHERE user_id=?`, id); err != nil {
+			return nil, nil, fmt.Errorf("remove notifications: %w", err)
+		}
 	}
 	if cur.Active && !next.Active {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id=?`, id); err != nil {

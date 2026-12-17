@@ -77,9 +77,11 @@ func TestNotificationsOfAnotherUserAreNotFound(t *testing.T) {
 		{"POST", "/api/notifications/" + itoa(int(nid)) + "/dismiss"},
 		{"POST", "/api/notifications/999/read"},
 	} {
-		if w := do(t, h, c.method, c.path, `{}`); w.Code != http.StatusNotFound {
-			t.Errorf("%s %s: %d %s", c.method, c.path, w.Code, w.Body)
-		}
+		t.Run(c.method+" "+c.path, func(t *testing.T) {
+			if w := do(t, h, c.method, c.path, `{}`); w.Code != http.StatusNotFound {
+				t.Errorf("%d %s", w.Code, w.Body)
+			}
+		})
 	}
 	if w := do(t, h, "GET", "/api/notifications", ""); strings.TrimSpace(w.Body.String()) != "[]" {
 		t.Fatalf("the signed-in user sees %s", w.Body)

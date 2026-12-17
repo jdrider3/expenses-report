@@ -33,13 +33,16 @@ export function notificationPath(n: AppNotification): string {
 export type NotificationGroup = 'Hoy' | 'Esta semana' | 'Antes'
 export const GROUPS: NotificationGroup[] = ['Hoy', 'Esta semana', 'Antes']
 
-const startOfDay = (ms: number) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime() }
+const HOUR = 60 * 60 * 1000
+const DAY = 24 * HOUR
+// The calendar day in Bogotá, as in the server's generator, whatever zone the browser is in. Colombia has no daylight
+// saving time, so it is a fixed offset from UTC.
+const dayOf = (ms: number) => Math.floor((ms - 5 * HOUR) / DAY)
 
 export function groupOf(createdAt: number, now: number): NotificationGroup {
-  const day = 24 * 60 * 60 * 1000
-  const age = startOfDay(now) - startOfDay(createdAt * 1000)
+  const age = dayOf(now) - dayOf(createdAt * 1000)
   if (age <= 0) return 'Hoy'
-  return age < 7 * day ? 'Esta semana' : 'Antes'
+  return age < 7 ? 'Esta semana' : 'Antes'
 }
 
 // "hace 3 h", "ayer": how long ago an item was created.
@@ -49,6 +52,6 @@ export function timeAgo(createdAt: number, now: number): string {
   if (minutes < 60) return `hace ${minutes} min`
   const hours = Math.floor(minutes / 60)
   if (hours < 24) return `hace ${hours} h`
-  const days = Math.round((startOfDay(now) - startOfDay(createdAt * 1000)) / (24 * 60 * 60 * 1000))
+  const days = dayOf(now) - dayOf(createdAt * 1000)
   return days <= 1 ? 'ayer' : `hace ${days} días`
 }

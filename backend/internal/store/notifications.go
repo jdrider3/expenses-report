@@ -10,11 +10,16 @@ import (
 
 // Kinds of notification, and how serious each is.
 const (
-	NotifDueSoon       = "due_soon"         // the day before a payment is due
-	NotifDueToday      = "due_today"        // the due day, and still Pendiente
-	NotifReadyToClose  = "ready_to_close"   // a month with nothing Pendiente left
-	NotifMonthClosed   = "month_closed"     // a month was closed
-	NotifShared        = "shared"           // a board was shared with the person
+	NotifDueSoon      = "due_soon"       // the day before a payment is due
+	NotifDueToday     = "due_today"      // the due day, and still Pendiente
+	NotifReadyToClose = "ready_to_close" // a month with nothing Pendiente left
+	NotifMonthClosed  = "month_closed"   // a month was closed
+	NotifShared       = "shared"         // a board was shared with the person
+
+	SevInfo    = "info"
+	SevWarning = "warning" // the day before a payment
+	SevDanger  = "danger"  // the due day
+
 	notifRecentClosure = 7 * 24 * time.Hour // older closures are not announced
 	notifReadKeep      = 30 * 24 * time.Hour
 	notifLimit         = 100
@@ -41,22 +46,41 @@ type Notification struct {
 	Read      bool   `json:"read"`
 }
 
-// visible is the WHERE clause of what the user may see (alias n, ?1 the user, ?2 the time before which read items
-// have left the inbox): their own, not dismissed, and only of boards they still have. Access is checked here on every
-// read, so a revoked share hides its notifications at once, before the generator deletes them. Viewers only keep the
-// notice of the share itself.
-func (a *Account) visible() string {
-	return `n.user_id=?1 AND n.dismissed_at IS NULL AND (n.read_at IS NULL OR n.read_at>?2)
-		AND EXISTS (SELECT 1 FROM boards b WHERE b.id=n.board_id AND (b.user_id=?1 OR EXISTS
-			(SELECT 1 FROM board_shares s JOIN users u ON u.id=?1 AND s.grantee=u.` + a.shareColumn() + `
-			 WHERE s.board_id=b.id AND (s.mode='edit' OR n.kind='shared'))))`
-}
-
-func (a *Account) shareColumn() string {
-	if a.ByUsername {
+// shareColumn is the account column that shares name people by: the email, or the username without a provider.
+func shareColumn(byUsername bool) string {
+	if byUsername {
 		return "username"
 	}
 	return "email"
+}
+
+// canSee is the SQL that says the account user (an expression such as "?1") still has the board of notification n (its
+// table or alias): they own it, or a share names them and lets them edit (a viewer keeps only the notice of the share
+// itself). It is the one access rule of the inbox, used on every read and by the generator's sweep.
+func canSee(n, user string, byUsername bool) string {
+	return `EXISTS (SELECT 1 FROM boards b WHERE b.id=` + n + `.board_id AND (b.user_id=` + user + ` OR EXISTS
+		(SELECT 1 FROM board_shares s JOIN users u ON u.id=` + user + ` AND s.grantee=u.` + shareColumn(byUsername) + `
+		 WHERE s.board_id=b.id AND (s.mode='edit' OR ` + n + `.kind='shared'))))`
+}
+
+// noPending is the SQL for a month (alias m) that has fixed expenses and none is Pendiente.
+const noPending = `EXISTS (SELECT 1 FROM fixed_expenses f WHERE f.month_id=m.id AND f.status<>'N/A')
+	AND NOT EXISTS (SELECT 1 FROM fixed_expenses f WHERE f.month_id=m.id AND f.status='Pendiente')`
+
+// visible is the WHERE clause of what the user may see (alias n, ?1 the user, ?2 the time before which read items
+// have left the inbox): their own, not dismissed, of a board they still have, and a "ready to close" only while the
+// month still is. Access is checked here on every read, so a revoked share hides its notifications at once, before the
+// generator deletes them.
+func (a *Account) visible() string {
+	return `n.user_id=?1 AND n.dismissed_at IS NULL AND (n.read_at IS NULL OR n.read_at>?2) AND ` + canSee("n", "?1", a.ByUsername) + `
+		AND (n.kind<>'ready_to_close' OR EXISTS (SELECT 1 FROM months m WHERE m.id=n.month_id AND m.closed_at IS NULL AND ` + noPending + `))`
+}
+
+func (a *Account) clock() time.Time {
+	if a.now != nil {
+		return a.now()
+	}
+	return time.Now()
 }
 
 // Notifications returns the user's inbox, newest first.
@@ -64,7 +88,7 @@ func (a *Account) Notifications(ctx context.Context) ([]Notification, error) {
 	rows, err := a.DB.QueryContext(ctx, `SELECT n.id,n.kind,n.severity,n.title,n.detail,n.board_id,
 		(SELECT name FROM boards WHERE id=n.board_id),n.month_id,n.debt_id,n.created_at,n.read_at IS NOT NULL
 		FROM notifications n WHERE `+a.visible()+` ORDER BY n.created_at DESC, n.id DESC LIMIT ?3`,
-		a.uid, time.Now().Add(-notifReadKeep).Unix(), notifLimit)
+		a.uid, a.clock().Add(-notifReadKeep).Unix(), notifLimit)
 	if err != nil {
 		return nil, fmt.Errorf("list notifications: %w", err)
 	}
@@ -91,23 +115,25 @@ func (a *Account) Notifications(ctx context.Context) ([]Notification, error) {
 func (a *Account) UnreadNotifications(ctx context.Context) (int, error) {
 	var n int
 	err := a.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM notifications n WHERE n.read_at IS NULL AND `+a.visible(),
-		a.uid, time.Now().Add(-notifReadKeep).Unix()).Scan(&n)
+		a.uid, a.clock().Add(-notifReadKeep).Unix()).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("count notifications: %w", err)
 	}
 	return n, nil
 }
 
-// MarkNotificationRead marks one of the user's notifications as read; one of anyone else's is ErrNotFound.
+// MarkNotificationRead marks one of the user's notifications as read. One of anyone else's, or of a board the user no
+// longer has, is ErrNotFound.
 func (a *Account) MarkNotificationRead(ctx context.Context, id int64) error {
-	return checkRows(a.DB.ExecContext(ctx, `UPDATE notifications SET read_at=COALESCE(read_at,?) WHERE id=? AND user_id=?`,
-		time.Now().Unix(), id, a.uid))
+	return checkRows(a.DB.ExecContext(ctx, `UPDATE notifications AS n SET read_at=COALESCE(n.read_at,?1) WHERE n.id=?2 AND n.user_id=?3 AND `+
+		canSee("n", "?3", a.ByUsername), a.clock().Unix(), id, a.uid))
 }
 
-// DismissNotification hides one of the user's notifications for good. The row stays so the generator does not add it again.
+// DismissNotification hides one of the user's notifications for good, with the same limits as MarkNotificationRead.
+// The row stays so the generator does not add it again.
 func (a *Account) DismissNotification(ctx context.Context, id int64) error {
-	return checkRows(a.DB.ExecContext(ctx, `UPDATE notifications SET dismissed_at=COALESCE(dismissed_at,?) WHERE id=? AND user_id=?`,
-		time.Now().Unix(), id, a.uid))
+	return checkRows(a.DB.ExecContext(ctx, `UPDATE notifications AS n SET dismissed_at=COALESCE(n.dismissed_at,?1) WHERE n.id=?2 AND n.user_id=?3 AND `+
+		canSee("n", "?3", a.ByUsername), a.clock().Unix(), id, a.uid))
 }
 
 // recipient is an account that is told about a board.
@@ -121,6 +147,49 @@ type boardInfo struct {
 	recipients []recipient
 }
 
+// namedShare is a share that names an account.
+type namedShare struct {
+	share, board, user int64
+	mode, owner        string
+}
+
+// note is a notification before it is given to each recipient.
+type note struct {
+	kind, severity, title, detail, key, dueOn string
+	boardID                                   int64
+	month, debt, expense                      sql.NullInt64
+}
+
+func nullID(v int64) sql.NullInt64 { return sql.NullInt64{Int64: v, Valid: true} }
+
+type generator struct {
+	ctx        context.Context
+	tx         *sql.Tx
+	now        time.Time
+	local      time.Time
+	byUsername bool
+	boards     map[int64]*boardInfo
+	named      []namedShare
+}
+
+func (g *generator) today() string    { return g.local.Format(time.DateOnly) }
+func (g *generator) tomorrow() string { return g.local.AddDate(0, 0, 1).Format(time.DateOnly) }
+
+// dueNote is the notice for something due on due: amber if that is tomorrow, red if it is today, none otherwise.
+func (g *generator) dueNote(due, what, detail, key string, n note) (note, bool) {
+	n.dueOn, n.detail = due, detail
+	switch due {
+	case g.today():
+		n.kind, n.severity, n.title = NotifDueToday, SevDanger, what+" vence hoy"
+	case g.tomorrow():
+		n.kind, n.severity, n.title = NotifDueSoon, SevWarning, what+" vence mañana"
+	default:
+		return n, false
+	}
+	n.key = fmt.Sprintf("%s:%s:%s", n.kind, key, due)
+	return n, true
+}
+
 // GenerateNotifications adds the notices that are due now and removes the ones that no longer apply. It is idempotent:
 // the server runs it at startup and every hour. byUsername says how shares name people, as in Account.ByUsername.
 // Shares are matched to accounts here, by what the owner typed, and never when the share is made, so sharing a board
@@ -130,7 +199,7 @@ func (s *Store) GenerateNotifications(ctx context.Context, byUsername bool) erro
 	g := &generator{ctx: ctx, now: now, local: now.In(bogota), byUsername: byUsername}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return fmt.Errorf("generate notifications: %w", err)
 	}
 	defer tx.Rollback() //nolint:errcheck
 	g.tx = tx
@@ -140,49 +209,24 @@ func (s *Store) GenerateNotifications(ctx context.Context, byUsername bool) erro
 			return fmt.Errorf("generate notifications: %w", err)
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("generate notifications: %w", err)
+	}
+	return nil
 }
 
-type generator struct {
-	ctx        context.Context
-	tx         *sql.Tx
-	now        time.Time
-	local      time.Time
-	byUsername bool
-	boards     map[int64]*boardInfo
-	granted    []grant
-}
-
-// grant is a share that names an account.
-type grant struct {
-	share, board, user int64
-	mode, owner        string
-}
-
-func (g *generator) today() string    { return g.local.Format(time.DateOnly) }
-func (g *generator) tomorrow() string { return g.local.AddDate(0, 0, 1).Format(time.DateOnly) }
-
-// note is a notification before it is given to each recipient.
-type note struct {
-	kind, severity, title, detail, key, dueOn string
-	board                                     int64
-	month, debt, expense                      sql.NullInt64
-}
-
-func id(v int64) sql.NullInt64 { return sql.NullInt64{Int64: v, Valid: true} }
-
-// add gives the note to everyone who can act on the board, once.
+// add gives the note to everyone who can act on the board, once. A notice that already exists keeps its read and
+// dismissed state and only gets its text refreshed (an amount or a share's mode may have changed).
 func (g *generator) add(n note) error {
-	b := g.boards[n.board]
+	b := g.boards[n.boardID]
 	if b == nil {
 		return nil
 	}
 	for _, r := range b.recipients {
-		if !r.edits {
-			continue
-		}
-		if err := g.insert(r.user, n); err != nil {
-			return err
+		if r.edits {
+			if err := g.insert(r.user, n); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -190,9 +234,41 @@ func (g *generator) add(n note) error {
 
 func (g *generator) insert(user int64, n note) error {
 	_, err := g.tx.ExecContext(g.ctx, `INSERT INTO notifications(user_id,board_id,kind,severity,title,detail,month_id,debt_id,expense_id,due_on,dedupe_key,created_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,dedupe_key) DO NOTHING`,
-		user, n.board, n.kind, n.severity, n.title, n.detail, n.month, n.debt, n.expense, n.dueOn, n.key, g.now.Unix())
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,dedupe_key) DO UPDATE SET title=excluded.title, detail=excluded.detail`,
+		user, n.boardID, n.kind, n.severity, n.title, n.detail, n.month, n.debt, n.expense, n.dueOn, n.key, g.now.Unix())
 	return err
+}
+
+// collect runs a query, turns each row into a note (the builder says false to skip the row) and adds them. The rows are
+// read before anything is written, as the transaction cannot do both at once.
+func (g *generator) collect(query string, args []any, build func(*sql.Rows) (note, bool, error)) error {
+	rows, err := g.tx.QueryContext(g.ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	var notes []note
+	for rows.Next() {
+		n, ok, err := build(rows)
+		if err != nil {
+			rows.Close()
+			return err
+		}
+		if ok {
+			notes = append(notes, n)
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, n := range notes {
+		if err := g.add(n); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // loadBoards finds, for every board, the regular active accounts that own it or can edit it, and the shares that name an account.
@@ -214,25 +290,21 @@ func (g *generator) loadBoards() error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	column := "email"
-	if g.byUsername {
-		column = "username"
-	}
 	shared, err := g.tx.QueryContext(g.ctx, `SELECT s.id,s.board_id,u.id,s.mode,COALESCE(o.email,o.username)
 		FROM board_shares s JOIN boards b ON b.id=s.board_id JOIN users o ON o.id=b.user_id
-		JOIN users u ON u.`+column+`=s.grantee AND u.id<>b.user_id
+		JOIN users u ON u.`+shareColumn(g.byUsername)+`=s.grantee AND u.id<>b.user_id
 		WHERE u.role='user' AND u.active=1 ORDER BY s.id`)
 	if err != nil {
 		return err
 	}
 	defer shared.Close()
 	for shared.Next() {
-		var r grant
+		var r namedShare
 		if err := shared.Scan(&r.share, &r.board, &r.user, &r.mode, &r.owner); err != nil {
 			return err
 		}
 		if b := g.boards[r.board]; b != nil {
-			g.granted = append(g.granted, r)
+			g.named = append(g.named, r)
 			b.recipients = append(b.recipients, recipient{r.user, r.mode == AccessEdit})
 		}
 	}
@@ -241,12 +313,12 @@ func (g *generator) loadBoards() error {
 
 // shares tells each person a board was shared with them, in the mode they got.
 func (g *generator) shares() error {
-	for _, r := range g.granted {
+	for _, r := range g.named {
 		what := "solo puedes verlo"
 		if r.mode == AccessEdit {
 			what = "puedes editarlo"
 		}
-		if err := g.insert(r.user, note{kind: NotifShared, severity: "info", board: r.board, key: "shared:" + strconv.FormatInt(r.share, 10),
+		if err := g.insert(r.user, note{kind: NotifShared, severity: SevInfo, boardID: r.board, key: "shared:" + strconv.FormatInt(r.share, 10),
 			title: "Compartieron el tablero «" + g.boards[r.board].name + "» contigo", detail: r.owner + " · " + what}); err != nil {
 			return err
 		}
@@ -254,6 +326,8 @@ func (g *generator) shares() error {
 	return nil
 }
 
+// copFormat writes pesos the way the app shows them. The text of a notice is fixed when it is written, so the backend
+// needs its own copy of the frontend's formatCOP.
 func copFormat(n int) string {
 	s := strconv.Itoa(n)
 	for i := len(s) - 3; i > 0; i -= 3 {
@@ -264,88 +338,36 @@ func copFormat(n int) string {
 
 // expenses warns about the fixed expenses due tomorrow (amber) and today (red) that are still Pendiente.
 func (g *generator) expenses() error {
-	rows, err := g.tx.QueryContext(g.ctx, `SELECT f.id,f.concept,f.amount,f.due_date,m.id,m.board_id FROM fixed_expenses f JOIN months m ON m.id=f.month_id
-		WHERE f.status='Pendiente' AND m.closed_at IS NULL AND f.due_date IN (?,?)`, g.today(), g.tomorrow())
-	if err != nil {
-		return err
-	}
-	var notes []note
-	for rows.Next() {
-		var fid, month, board int64
-		var concept, due string
-		var amount int
-		if err := rows.Scan(&fid, &concept, &amount, &due, &month, &board); err != nil {
-			rows.Close()
-			return err
-		}
-		n := note{board: board, month: id(month), expense: id(fid), dueOn: due, detail: concept + " · " + copFormat(amount)}
-		if due == g.today() {
-			n.kind, n.severity, n.title = NotifDueToday, "danger", concept+" vence hoy"
-		} else {
-			n.kind, n.severity, n.title = NotifDueSoon, "warning", concept+" vence mañana"
-		}
-		n.key = fmt.Sprintf("%s:expense:%d:%s", n.kind, fid, due)
-		notes = append(notes, n)
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	for _, n := range notes {
-		if err := g.add(n); err != nil {
-			return err
-		}
-	}
-	return nil
+	return g.collect(`SELECT f.id,f.concept,f.amount,f.due_date,m.id,m.board_id FROM fixed_expenses f JOIN months m ON m.id=f.month_id
+		WHERE f.status='Pendiente' AND m.closed_at IS NULL AND f.due_date IN (?,?)`, []any{g.today(), g.tomorrow()},
+		func(rows *sql.Rows) (note, bool, error) {
+			var fid, month, board int64
+			var concept, due string
+			var amount int
+			if err := rows.Scan(&fid, &concept, &amount, &due, &month, &board); err != nil {
+				return note{}, false, err
+			}
+			n, ok := g.dueNote(due, concept, concept+" · "+copFormat(amount), fmt.Sprintf("expense:%d", fid),
+				note{boardID: board, month: nullID(month), expense: nullID(fid)})
+			return n, ok, nil
+		})
 }
 
 // debts does the same for the next cuota of each debt that is not paid off.
 func (g *generator) debts() error {
-	rows, err := g.tx.QueryContext(g.ctx, `SELECT id,board_id,name,payment,next_number,due_day,next_month FROM debts WHERE balance>0 AND next_number<=total_installments`)
-	if err != nil {
-		return err
-	}
-	var notes []note
-	for rows.Next() {
-		var did, board int64
-		var name, month string
-		var payment, number, day int
-		if err := rows.Scan(&did, &board, &name, &payment, &number, &day, &month); err != nil {
-			rows.Close()
-			return err
-		}
-		due := dueDate(month, 0, day)
-		if due != g.today() && due != g.tomorrow() {
-			continue
-		}
-		n := note{board: board, debt: id(did), dueOn: due, detail: fmt.Sprintf("Cuota %d · %s", number, copFormat(payment))}
-		if due == g.today() {
-			n.kind, n.severity, n.title = NotifDueToday, "danger", "La cuota de "+name+" vence hoy"
-		} else {
-			n.kind, n.severity, n.title = NotifDueSoon, "warning", "La cuota de "+name+" vence mañana"
-		}
-		n.key = fmt.Sprintf("%s:debt:%d:%s", n.kind, did, due)
-		notes = append(notes, n)
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	for _, n := range notes {
-		if err := g.add(n); err != nil {
-			return err
-		}
-	}
-	return nil
+	return g.collect(`SELECT id,board_id,name,payment,next_number,due_day,next_month FROM debts WHERE balance>0 AND next_number<=total_installments`, nil,
+		func(rows *sql.Rows) (note, bool, error) {
+			var did, board int64
+			var name, month string
+			var payment, number, day int
+			if err := rows.Scan(&did, &board, &name, &payment, &number, &day, &month); err != nil {
+				return note{}, false, err
+			}
+			n, ok := g.dueNote(dueDate(month, 0, day), "La cuota de "+name, fmt.Sprintf("Cuota %d · %s", number, copFormat(payment)),
+				fmt.Sprintf("debt:%d", did), note{boardID: board, debt: nullID(did)})
+			return n, ok, nil
+		})
 }
-
-// noPending is the SQL for a month (alias m) that has fixed expenses and none is Pendiente.
-const noPending = `EXISTS (SELECT 1 FROM fixed_expenses f WHERE f.month_id=m.id AND f.status<>'N/A')
-	AND NOT EXISTS (SELECT 1 FROM fixed_expenses f WHERE f.month_id=m.id AND f.status='Pendiente')`
 
 func monthLabel(year, month int) string {
 	return monthNames[month-1] + " " + strconv.Itoa(year)
@@ -353,81 +375,44 @@ func monthLabel(year, month int) string {
 
 // readyToClose announces the open months, up to the current one, with nothing Pendiente left.
 func (g *generator) readyToClose() error {
-	rows, err := g.tx.QueryContext(g.ctx, `SELECT m.id,m.board_id,m.year,m.month FROM months m
-		WHERE m.closed_at IS NULL AND m.year*12+m.month<=? AND `+noPending, g.local.Year()*12+int(g.local.Month()))
-	if err != nil {
-		return err
-	}
-	var notes []note
-	for rows.Next() {
-		var mid, board int64
-		var year, month int
-		if err := rows.Scan(&mid, &board, &year, &month); err != nil {
-			rows.Close()
-			return err
-		}
-		label := monthLabel(year, month)
-		notes = append(notes, note{kind: NotifReadyToClose, severity: "info", board: board, month: id(mid),
-			key: "ready:" + strconv.FormatInt(mid, 10), title: "Ya puedes cerrar " + label, detail: "No quedan gastos fijos pendientes"})
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	for _, n := range notes {
-		if err := g.add(n); err != nil {
-			return err
-		}
-	}
-	return nil
+	return g.collect(`SELECT m.id,m.board_id,m.year,m.month FROM months m
+		WHERE m.closed_at IS NULL AND m.year*12+m.month<=? AND `+noPending, []any{g.local.Year()*12 + int(g.local.Month())},
+		func(rows *sql.Rows) (note, bool, error) {
+			var mid, board int64
+			var year, month int
+			if err := rows.Scan(&mid, &board, &year, &month); err != nil {
+				return note{}, false, err
+			}
+			return note{kind: NotifReadyToClose, severity: SevInfo, boardID: board, month: nullID(mid), key: "ready:" + strconv.FormatInt(mid, 10),
+				title: "Ya puedes cerrar " + monthLabel(year, month), detail: "No quedan gastos fijos pendientes"}, true, nil
+		})
 }
 
 // closures announces the months closed in the last week, to everyone who can edit the board.
 func (g *generator) closures() error {
-	rows, err := g.tx.QueryContext(g.ctx, `SELECT id,board_id,year,month,closed_at,COALESCE(close_destination,'') FROM months WHERE closed_at>=?`,
-		g.now.Add(-notifRecentClosure).UTC().Format(time.DateTime))
-	if err != nil {
-		return err
-	}
-	var notes []note
-	for rows.Next() {
-		var mid, board int64
-		var year, month int
-		var closedAt, dest string
-		if err := rows.Scan(&mid, &board, &year, &month, &closedAt, &dest); err != nil {
-			rows.Close()
-			return err
-		}
-		detail := ""
-		if dest != "" {
-			detail = "Destino: " + dest
-		}
-		notes = append(notes, note{kind: NotifMonthClosed, severity: "info", board: board, month: id(mid),
-			key: fmt.Sprintf("closed:%d:%s", mid, closedAt), title: "Se cerró " + monthLabel(year, month), detail: detail})
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	for _, n := range notes {
-		if err := g.add(n); err != nil {
-			return err
-		}
-	}
-	return nil
+	return g.collect(`SELECT id,board_id,year,month,closed_at,COALESCE(close_destination,'') FROM months WHERE closed_at>=?`,
+		[]any{g.now.Add(-notifRecentClosure).UTC().Format(time.DateTime)},
+		func(rows *sql.Rows) (note, bool, error) {
+			var mid, board int64
+			var year, month int
+			var closedAt, dest string
+			if err := rows.Scan(&mid, &board, &year, &month, &closedAt, &dest); err != nil {
+				return note{}, false, err
+			}
+			detail := ""
+			if dest != "" {
+				detail = "Destino: " + dest
+			}
+			return note{kind: NotifMonthClosed, severity: SevInfo, boardID: board, month: nullID(mid), key: fmt.Sprintf("closed:%d:%s", mid, closedAt),
+				title: "Se cerró " + monthLabel(year, month), detail: detail}, true, nil
+		})
 }
 
 // sweep deletes the notices that no longer apply: the expense was paid, changed or deleted, the cuota was paid, the
-// month was closed or reopened, access to the board ended, or a closure is old.
+// month was closed or reopened, access to the board ended, the person is no longer a regular active account, or the
+// notice is old. A "ready to close" row stays while its month is open (it is hidden while something is Pendiente, see
+// Account.visible), so dismissing it sticks.
 func (g *generator) sweep() error {
-	column := "email"
-	if g.byUsername {
-		column = "username"
-	}
 	stale := []struct {
 		sql  string
 		args []any
@@ -437,13 +422,15 @@ func (g *generator) sweep() error {
 		{`DELETE FROM notifications WHERE kind IN ('due_soon','due_today') AND expense_id IS NOT NULL AND NOT EXISTS
 			(SELECT 1 FROM fixed_expenses f JOIN months m ON m.id=f.month_id
 			 WHERE f.id=notifications.expense_id AND f.status='Pendiente' AND m.closed_at IS NULL AND f.due_date=notifications.due_on)`, nil},
+		// What was read or dismissed more than 30 days after its due day cannot come back: only today and tomorrow are announced.
+		{`DELETE FROM notifications WHERE kind IN ('due_soon','due_today') AND due_on<? AND (read_at IS NOT NULL OR dismissed_at IS NOT NULL)`,
+			[]any{g.local.Add(-notifReadKeep).Format(time.DateOnly)}},
 		{`DELETE FROM notifications WHERE kind='ready_to_close' AND NOT EXISTS
-			(SELECT 1 FROM months m WHERE m.id=notifications.month_id AND m.closed_at IS NULL AND ` + noPending + `)`, nil},
+			(SELECT 1 FROM months m WHERE m.id=notifications.month_id AND m.closed_at IS NULL)`, nil},
 		{`DELETE FROM notifications WHERE kind='month_closed' AND (created_at<? OR NOT EXISTS
 			(SELECT 1 FROM months m WHERE m.id=notifications.month_id AND m.closed_at IS NOT NULL))`, []any{g.now.Add(-notifReadKeep).Unix()}},
-		{`DELETE FROM notifications WHERE NOT EXISTS (SELECT 1 FROM boards b WHERE b.id=notifications.board_id AND (b.user_id=notifications.user_id
-			OR EXISTS (SELECT 1 FROM board_shares s JOIN users u ON u.id=notifications.user_id AND s.grantee=u.` + column + `
-			WHERE s.board_id=b.id AND (s.mode='edit' OR notifications.kind='shared'))))`, nil},
+		{`DELETE FROM notifications WHERE NOT ` + canSee("notifications", "notifications.user_id", g.byUsername), nil},
+		{`DELETE FROM notifications WHERE user_id IN (SELECT id FROM users WHERE role<>'user' OR active=0)`, nil},
 	}
 	for _, st := range stale {
 		if _, err := g.tx.ExecContext(g.ctx, st.sql, st.args...); err != nil {

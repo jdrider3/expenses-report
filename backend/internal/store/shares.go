@@ -95,7 +95,7 @@ func (a *Account) Unshare(ctx context.Context, board, share int64) error {
 		}
 		// Their notifications of this board go with the share (they are also hidden on every read, see Account.visible).
 		if _, err := tx.ExecContext(ctx, `DELETE FROM notifications WHERE board_id=?1 AND user_id IN
-			(SELECT u.id FROM users u JOIN board_shares s ON s.id=?2 AND s.board_id=?1 AND s.grantee=u.`+a.shareColumn()+`)`, board, share); err != nil {
+			(SELECT u.id FROM users u JOIN board_shares s ON s.id=?2 AND s.board_id=?1 AND s.grantee=u.`+shareColumn(a.ByUsername)+`)`, board, share); err != nil {
 			return fmt.Errorf("remove notifications: %w", err)
 		}
 		return checkRows(tx.ExecContext(ctx, `DELETE FROM board_shares WHERE id=? AND board_id=?`, share, board))

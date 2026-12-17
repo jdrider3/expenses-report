@@ -55,6 +55,12 @@ describe('NotificationBell', () => {
     expect(screen.getByRole('button', { name: 'Avisos, 2 sin leer' })).toBeInTheDocument()
   })
 
+  it('recounts when the inbox is opened', async () => {
+    renderBell()
+    await userEvent.click(await screen.findByRole('button', { name: 'Avisos' }))
+    expect(api.notificationCount).toHaveBeenCalledTimes(2)
+  })
+
   it('opens the inbox and closes it again', async () => {
     renderBell()
     await userEvent.click(await screen.findByRole('button', { name: 'Avisos' }))

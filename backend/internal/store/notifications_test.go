@@ -154,9 +154,11 @@ func TestEditorsGetTheSameNoticesAsTheOwnerAndViewersOnlyTheShare(t *testing.T) 
 	f.at(t, "2026-03-09")
 	f.generate(t)
 	for name, a := range map[string]*Account{"owner": f.alice, "editor": f.bob} {
-		if hasKind(t, a, NotifDueSoon) == nil {
-			t.Errorf("%s misses the payment notice: %v", name, titles(t, a))
-		}
+		t.Run(name, func(t *testing.T) {
+			if hasKind(t, a, NotifDueSoon) == nil {
+				t.Errorf("misses the payment notice: %v", titles(t, a))
+			}
+		})
 	}
 	if got := titles(t, f.carol); len(got) != 1 || !strings.HasPrefix(got[0], NotifShared) {
 		t.Fatalf("viewer sees %v, want only the share", got)
@@ -289,9 +291,11 @@ func TestReadyToCloseAndMonthClosed(t *testing.T) {
 		t.Fatal("a closed month is no longer ready to close")
 	}
 	for name, a := range map[string]*Account{"owner": f.alice, "editor": f.bob} {
-		if n := hasKind(t, a, NotifMonthClosed); n == nil || n.Title != "Se cerró marzo 2026" || n.Detail != "Destino: Ahorro" {
-			t.Errorf("%s: %+v", name, n)
-		}
+		t.Run(name, func(t *testing.T) {
+			if n := hasKind(t, a, NotifMonthClosed); n == nil || n.Title != "Se cerró marzo 2026" || n.Detail != "Destino: Ahorro" {
+				t.Errorf("got %+v", n)
+			}
+		})
 	}
 	if err := sc.ReopenMonth(ctxS, f.month); err != nil {
 		t.Fatal(err)
@@ -399,7 +403,7 @@ func TestReadDismissAndAgeing(t *testing.T) {
 		t.Fatalf("dismissed item came back: %d", len(got))
 	}
 	// Read items leave the inbox after 30 days.
-	f.exec(t, `UPDATE notifications SET read_at=? WHERE user_id=?`, time.Now().Add(-31*24*time.Hour).Unix(), f.aliceID)
+	f.exec(t, `UPDATE notifications SET read_at=? WHERE user_id=?`, f.s.Now().Add(-31*24*time.Hour).Unix(), f.aliceID)
 	if got, _ := f.alice.Notifications(ctxS); len(got) != 0 {
 		t.Fatalf("old read items are still shown: %v", got)
 	}
@@ -440,9 +444,11 @@ func TestBogotaDecidesWhatTodayIs(t *testing.T) {
 
 func TestCopFormat(t *testing.T) {
 	for in, want := range map[int]string{0: "$ 0", 999: "$ 999", 1000: "$ 1.000", 1800000: "$ 1.800.000", 12345678: "$ 12.345.678"} {
-		if got := copFormat(in); got != want {
-			t.Errorf("copFormat(%d)=%q want %q", in, got, want)
-		}
+		t.Run(want, func(t *testing.T) {
+			if got := copFormat(in); got != want {
+				t.Errorf("copFormat(%d)=%q want %q", in, got, want)
+			}
+		})
 	}
 }
 
@@ -454,5 +460,140 @@ func TestInactiveOwnersAreNotNotified(t *testing.T) {
 	var n int
 	if err := f.s.DB.QueryRow(`SELECT COUNT(*) FROM notifications`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("rows %d (%v)", n, err)
+	}
+}
+
+func TestADismissedReadyNoticeStaysDismissedWhenTheMonthIsReadyAgain(t *testing.T) {
+	f := newNotifFixture(t)
+	f.exec(t, `UPDATE fixed_expenses SET status='Pagado' WHERE id=?`, f.expense)
+	f.at(t, "2026-03-15")
+	f.generate(t)
+	n := hasKind(t, f.alice, NotifReadyToClose)
+	if n == nil {
+		t.Fatal("expected a ready notice")
+	}
+	if err := f.alice.DismissNotification(ctxS, n.ID); err != nil {
+		t.Fatal(err)
+	}
+	// Something is Pendiente again, and later it is not: the dismissed notice must not return.
+	f.exec(t, `UPDATE fixed_expenses SET status='Pendiente' WHERE id=?`, f.expense)
+	f.generate(t)
+	f.exec(t, `UPDATE fixed_expenses SET status='Pagado' WHERE id=?`, f.expense)
+	f.generate(t)
+	if hasKind(t, f.alice, NotifReadyToClose) != nil {
+		t.Fatal("a dismissed notice came back")
+	}
+}
+
+func TestAReadyNoticeIsHiddenWhileSomethingIsPendingAgain(t *testing.T) {
+	f := newNotifFixture(t)
+	f.exec(t, `UPDATE fixed_expenses SET status='Pagado' WHERE id=?`, f.expense)
+	f.at(t, "2026-03-15")
+	f.generate(t)
+	f.exec(t, `UPDATE fixed_expenses SET status='Pendiente' WHERE id=?`, f.expense)
+	// Hidden at once, before the generator runs again.
+	if hasKind(t, f.alice, NotifReadyToClose) != nil {
+		t.Fatal("the month is no longer ready to close")
+	}
+	if n, _ := f.alice.UnreadNotifications(ctxS); n != 0 {
+		t.Fatalf("unread %d", n)
+	}
+	f.exec(t, `UPDATE fixed_expenses SET status='Pagado' WHERE id=?`, f.expense)
+	if hasKind(t, f.alice, NotifReadyToClose) == nil {
+		t.Fatal("ready again")
+	}
+}
+
+func TestChangingAShareRefreshesItsText(t *testing.T) {
+	f := newNotifFixture(t)
+	f.generate(t)
+	if n := hasKind(t, f.carol, NotifShared); n == nil || !strings.Contains(n.Detail, "solo puedes verlo") {
+		t.Fatalf("before: %+v", n)
+	}
+	share(t, f.alice, f.board, "carol@example.com", AccessEdit)
+	f.generate(t)
+	if n := hasKind(t, f.carol, NotifShared); n == nil || !strings.Contains(n.Detail, "puedes editarlo") {
+		t.Fatalf("after: %+v", n)
+	}
+	if got := titles(t, f.carol); len(got) != 1 {
+		t.Fatalf("the notice must be refreshed, not repeated: %v", got)
+	}
+}
+
+func TestReadingOrDismissingWithoutAccessIsNotFound(t *testing.T) {
+	f := newNotifFixture(t)
+	f.at(t, "2026-03-09")
+	f.generate(t)
+	n := hasKind(t, f.bob, NotifDueSoon)
+	if n == nil {
+		t.Fatal("expected a notice")
+	}
+	f.exec(t, `DELETE FROM board_shares WHERE grantee='bob@example.com'`)
+	for name, call := range map[string]func() error{
+		"read":    func() error { return f.bob.MarkNotificationRead(ctxS, n.ID) },
+		"dismiss": func() error { return f.bob.DismissNotification(ctxS, n.ID) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := call(); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("got %v", err)
+			}
+		})
+	}
+}
+
+func TestOldHandledDueNoticesAreDeletedButRecentOnesStay(t *testing.T) {
+	f := newNotifFixture(t)
+	f.at(t, "2026-03-09")
+	f.generate(t)
+	f.exec(t, `UPDATE notifications SET read_at=1 WHERE kind='due_soon'`)
+	f.generate(t)
+	var n int
+	if err := f.s.DB.QueryRow(`SELECT COUNT(*) FROM notifications WHERE kind='due_soon'`).Scan(&n); err != nil || n == 0 {
+		t.Fatalf("a recent read notice must stay: %d (%v)", n, err)
+	}
+	// Forty days after the due day, still unpaid: what was read is gone and nothing new is announced.
+	f.at(t, "2026-04-19")
+	f.generate(t)
+	if err := f.s.DB.QueryRow(`SELECT COUNT(*) FROM notifications WHERE kind IN ('due_soon','due_today')`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("old handled notices remain: %d (%v)", n, err)
+	}
+}
+
+func TestNoticesGoWhenTheOwnerBecomesAnAdminOrIsDeactivated(t *testing.T) {
+	for name, change := range map[string]func(*notifFixture, *testing.T){
+		"role change": func(f *notifFixture, t *testing.T) {
+			admin := RoleAdmin
+			actor := Actor{ID: f.carolID, Name: "root"}
+			if _, err := f.s.AdminUpdateUser(ctxS, actor, f.aliceID, UserUpdate{Role: &admin, Email: new(string)}); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"deactivated": func(f *notifFixture, t *testing.T) { f.exec(t, `UPDATE users SET active=0 WHERE id=?`, f.aliceID) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newNotifFixture(t)
+			f.at(t, "2026-03-09")
+			f.generate(t)
+			change(f, t)
+			f.generate(t)
+			var n int
+			if err := f.s.DB.QueryRow(`SELECT COUNT(*) FROM notifications WHERE user_id=?`, f.aliceID).Scan(&n); err != nil || n != 0 {
+				t.Fatalf("alice keeps %d rows (%v)", n, err)
+			}
+		})
+	}
+}
+
+func TestChangingTheRoleDeletesTheNoticesAtOnce(t *testing.T) {
+	f := newNotifFixture(t)
+	f.at(t, "2026-03-09")
+	f.generate(t)
+	admin := RoleAdmin
+	if _, err := f.s.AdminUpdateUser(ctxS, Actor{ID: f.carolID, Name: "root"}, f.aliceID, UserUpdate{Role: &admin, Email: new(string)}); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := f.s.DB.QueryRow(`SELECT COUNT(*) FROM notifications WHERE user_id=?`, f.aliceID).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("alice keeps %d rows without a generator run (%v)", n, err)
 	}
 }

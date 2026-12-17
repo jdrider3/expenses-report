@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { notice } from '../test/fixtures'
 import { groupOf, inTab, kindIcon, notificationPath, timeAgo } from './notifications'
 
-// Noon on a Wednesday, local time.
-const now = new Date(2026, 2, 11, 12, 0, 0).getTime()
-const secs = (d: Date) => Math.floor(d.getTime() / 1000)
+// Noon in Bogotá (UTC-5) on Wednesday 11 March 2026, whatever zone the tests run in.
+const now = Date.UTC(2026, 2, 11, 17, 0, 0)
+const secs = (ms: number) => Math.floor(ms / 1000)
 const ago = (ms: number) => Math.floor((now - ms) / 1000)
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -50,8 +50,9 @@ describe('groupOf', () => {
     expect(groupOf(createdAt, now)).toBe(group)
   })
 
-  it('goes by the calendar day, not by 24 hours', () => {
-    expect(groupOf(secs(new Date(2026, 2, 10, 23, 59)), now)).toBe('Esta semana')
+  it('goes by the calendar day in Bogotá, not by 24 hours or the browser zone', () => {
+    expect(groupOf(secs(Date.UTC(2026, 2, 11, 4, 30)), now)).toBe('Esta semana') // 23:30 on the 10th in Bogotá
+    expect(groupOf(secs(Date.UTC(2026, 2, 11, 5, 30)), now)).toBe('Hoy') // 00:30 on the 11th in Bogotá
   })
 })
 
