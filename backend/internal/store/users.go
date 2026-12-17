@@ -55,12 +55,7 @@ type UserUpdate struct {
 	Active *bool
 }
 
-func (s *Store) now() time.Time {
-	if s.Now != nil {
-		return s.Now()
-	}
-	return time.Now()
-}
+func (s *Store) now() time.Time { return nowFrom(s.Now) }
 
 func validEmail(e string) bool { return len(e) <= 254 && emailRe.MatchString(e) }
 
@@ -255,7 +250,6 @@ func updateUser(ctx context.Context, tx *sql.Tx, id int64, in UserUpdate) (befor
 		if _, err := tx.ExecContext(ctx, `DELETE FROM board_shares WHERE grantee=? OR grantee=?`, cur.Email, cur.Username); err != nil {
 			return nil, nil, fmt.Errorf("remove shares: %w", err)
 		}
-		// Notices are for regular accounts: the new role starts from an empty inbox.
 		if _, err := tx.ExecContext(ctx, `DELETE FROM notifications WHERE user_id=?`, id); err != nil {
 			return nil, nil, fmt.Errorf("remove notifications: %w", err)
 		}

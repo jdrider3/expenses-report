@@ -199,7 +199,7 @@ func (s *Scope) CloseMonth(ctx context.Context, id int64, destination string) er
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("close month: %w", err)
 	}
-	signal(s.wake)
+	s.wakeUp()
 	return nil
 }
 
@@ -238,7 +238,7 @@ func (s *Scope) ReopenMonth(ctx context.Context, id int64) error {
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("reopen month: %w", err)
 	}
-	signal(s.wake)
+	s.wakeUp()
 	return nil
 }
 

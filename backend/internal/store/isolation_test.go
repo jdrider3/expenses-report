@@ -271,7 +271,6 @@ func TestAUserCannotChangeTheSavingsOfAnotherUsersMonth(t *testing.T) {
 	}
 }
 
-// A notification is reachable only by its own user and only while they still have its board.
 func TestAUserOnlySeesTheirOwnNotifications(t *testing.T) {
 	d, err := db.Open(":memory:")
 	if err != nil {
@@ -295,7 +294,7 @@ func TestAUserOnlySeesTheirOwnNotifications(t *testing.T) {
 		return id
 	}
 	mine = insert(aliceID, "a")
-	planted = insert(bobID, "b") // bob's own row, but of alice's board: bob has no access to it
+	planted = insert(bobID, "b") // bob's own row, but of a board bob has no access to
 
 	ctx := context.Background()
 	bob := s.As(bobID)

@@ -10,7 +10,6 @@ interface Props {
   onDismiss: (n: AppNotification) => void
 }
 
-// One row of the inbox: the whole card is a link to where it can be handled, with a separate button to dismiss it.
 export default function NotificationItem({ notification: n, now, onOpen, onDismiss }: Props) {
   return (
     <li className="mb-2 flex items-start gap-1 rounded-2xl bg-primary-container/30 p-1 hover:bg-primary-container/50">

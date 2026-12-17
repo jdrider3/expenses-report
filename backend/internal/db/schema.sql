@@ -176,9 +176,7 @@ CREATE TABLE IF NOT EXISTS debt_entries (
   prev_next_month TEXT NOT NULL
 );
 
--- In-app notifications: one row per notice and account. The hourly generator (store/notifications.go) inserts them,
--- and dedupe_key keeps it from adding the same notice twice (a dismissed row stays so it does not come back).
--- Whoever lost access to the board never sees its rows (checked on every read), and the generator deletes them.
+-- A dismissed row stays so that dedupe_key keeps the generator from adding it again.
 CREATE TABLE IF NOT EXISTS notifications (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

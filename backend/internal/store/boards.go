@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"finanzas/internal/db"
@@ -33,13 +32,12 @@ type Account struct {
 	// ByUsername says shares name people by username (no Google or Microsoft login) rather than by email.
 	ByUsername bool
 	uid        int64
-	now        func() time.Time // the store's clock; nil means time.Now
-	wake       func()           // see Store.Wake; may be nil
+	env
 }
 
 // As returns the boards of the user with that id.
 func (s *Store) As(userID int64) *Account {
-	return &Account{DB: s.DB, uid: userID, now: s.now, wake: s.nudge}
+	return &Account{DB: s.DB, uid: userID, env: s.env()}
 }
 
 // sharedWithMe joins the shares (s) that name the user (u, bound to the first parameter). Only the column of the
@@ -66,7 +64,7 @@ func (a *Account) Board(ctx context.Context, id int64) (*Scope, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open board: %w", err)
 	}
-	return &Scope{DB: a.DB, board: id, ReadOnly: access.String == AccessView, wake: a.wake}, nil
+	return &Scope{DB: a.DB, board: id, ReadOnly: access.String == AccessView, env: a.env}, nil
 }
 
 // ListBoards returns the user's own boards and then the ones shared with them, each group oldest first. A user without

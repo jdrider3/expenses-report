@@ -18,7 +18,6 @@ func TestNotificationRoutes(t *testing.T) {
 		t.Fatalf("empty count: %d %s", w.Code, w.Body)
 	}
 
-	// An expense due today, in Bogotá's calendar.
 	month := createMonth(t, h, 2026, 3)
 	if _, err := s.DB.Exec(`DELETE FROM fixed_expenses WHERE month_id=?`, month.Month.ID); err != nil {
 		t.Fatal(err)
@@ -34,7 +33,7 @@ func TestNotificationRoutes(t *testing.T) {
 
 	w := do(t, h, "GET", "/api/notifications", "")
 	list := decodeBody[[]store.Notification](t, w)
-	if w.Code != 200 || len(list) != 1 || list[0].Kind != store.NotifDueToday || list[0].Severity != "danger" ||
+	if w.Code != 200 || len(list) != 1 || list[0].Kind != store.NotifDueToday || list[0].Severity != store.SevDanger ||
 		list[0].Title != "Arriendo vence hoy" || list[0].BoardName != "Personal" || list[0].MonthID == nil || list[0].Read {
 		t.Fatalf("inbox: %d %s", w.Code, w.Body)
 	}
@@ -69,7 +68,7 @@ func TestNotificationsOfAnotherUserAreNotFound(t *testing.T) {
 	}
 	var nid int64
 	if err := s.DB.QueryRow(`INSERT INTO notifications(user_id,board_id,kind,severity,title,dedupe_key,created_at) VALUES(?,?,?,?,?,?,?) RETURNING id`,
-		other.ID, boards[0].ID, "shared", "info", "x", "k", 1).Scan(&nid); err != nil {
+		other.ID, boards[0].ID, store.NotifShared, store.SevInfo, "x", "k", 1).Scan(&nid); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct{ method, path string }{

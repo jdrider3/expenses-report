@@ -7,7 +7,6 @@ import (
 	"time"
 )
 
-// notifFixture is alice's board with one open month and one fixed expense, shared with bob and carol (a viewer).
 type notifFixture struct {
 	s                 *Store
 	alice, bob, carol *Account
@@ -16,7 +15,6 @@ type notifFixture struct {
 	month, expense    int64
 }
 
-// at pins the clock at noon in Bogotá on that date.
 func (f *notifFixture) at(t *testing.T, date string) {
 	t.Helper()
 	d, err := time.ParseInLocation(time.DateOnly, date, bogota)
@@ -95,7 +93,7 @@ func TestExpenseDueTomorrowIsAmberAndDueTodayIsRed(t *testing.T) {
 	f.at(t, "2026-03-09")
 	f.generate(t)
 	n := hasKind(t, f.alice, NotifDueSoon)
-	if n == nil || n.Severity != "warning" || !strings.Contains(n.Title, "Arriendo vence mañana") || !strings.Contains(n.Detail, "$ 1.800.000") {
+	if n == nil || n.Severity != SevWarning || !strings.Contains(n.Title, "Arriendo vence mañana") || !strings.Contains(n.Detail, "$ 1.800.000") {
 		t.Fatalf("day before: %+v", n)
 	}
 	if n.MonthID == nil || *n.MonthID != f.month || n.BoardID != f.board {
@@ -107,7 +105,7 @@ func TestExpenseDueTomorrowIsAmberAndDueTodayIsRed(t *testing.T) {
 	if hasKind(t, f.alice, NotifDueSoon) != nil {
 		t.Fatalf("the amber notice must give way to the red one: %v", titles(t, f.alice))
 	}
-	if n := hasKind(t, f.alice, NotifDueToday); n == nil || n.Severity != "danger" {
+	if n := hasKind(t, f.alice, NotifDueToday); n == nil || n.Severity != SevDanger {
 		t.Fatalf("due day: %+v", n)
 	}
 }
@@ -189,7 +187,6 @@ func TestSharingWritesNothingAndAnswersTheSameForAnyone(t *testing.T) {
 	if err := f.s.DB.QueryRow(`SELECT COUNT(*) FROM notifications`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("sharing must not write notifications, got %d (%v)", n, err)
 	}
-	// Whoever signs up later still receives the notice of what was shared with their address.
 	late := f.s.As(newUser(t, f.s, "dave"))
 	f.generate(t)
 	if hasKind(t, late, NotifShared) == nil {
@@ -215,7 +212,7 @@ func TestRevokingAShareHidesAndDeletesTheNotifications(t *testing.T) {
 	f := newNotifFixture(t)
 	f.at(t, "2026-03-09")
 	f.generate(t)
-	// Hidden at once, even if the share is removed behind the store's back and nothing has been swept yet.
+	// Removed behind the store's back, so nothing has been swept yet.
 	f.exec(t, `DELETE FROM board_shares WHERE grantee='bob@example.com'`)
 	if got := titles(t, f.bob); len(got) != 0 {
 		t.Fatalf("after losing access bob still sees %v", got)
@@ -275,7 +272,7 @@ func TestReadyToCloseAndMonthClosed(t *testing.T) {
 	f.exec(t, `UPDATE fixed_expenses SET status='Pagado' WHERE id=?`, f.expense)
 	f.at(t, "2026-03-15")
 	f.generate(t)
-	if n := hasKind(t, f.bob, NotifReadyToClose); n == nil || n.Title != "Ya puedes cerrar marzo 2026" || n.Severity != "info" {
+	if n := hasKind(t, f.bob, NotifReadyToClose); n == nil || n.Title != "Ya puedes cerrar marzo 2026" || n.Severity != SevInfo {
 		t.Fatalf("ready: %+v", n)
 	}
 	sc, err := f.alice.Board(ctxS, f.board)
@@ -285,7 +282,7 @@ func TestReadyToCloseAndMonthClosed(t *testing.T) {
 	if err := sc.CloseMonth(ctxS, f.month, DestAhorro); err != nil {
 		t.Fatal(err)
 	}
-	f.s.Now = nil // the close time is the database's clock
+	f.s.Now = nil // closed_at comes from the database's clock
 	f.generate(t)
 	if hasKind(t, f.alice, NotifReadyToClose) != nil {
 		t.Fatal("a closed month is no longer ready to close")
@@ -332,47 +329,76 @@ func TestOldClosuresAreNotAnnounced(t *testing.T) {
 	}
 }
 
-func TestDebtCuotaDueTomorrowAndToday(t *testing.T) {
-	f := newNotifFixture(t)
-	sc, _ := f.alice.Board(ctxS, f.board)
+func (f *notifFixture) addDueDebt(t *testing.T) (*Scope, int64) {
+	t.Helper()
+	sc, err := f.alice.Board(ctxS, f.board)
+	if err != nil {
+		t.Fatal(err)
+	}
 	id := addDebt(t, sc, sampleDebt())
 	f.exec(t, `UPDATE debts SET due_day=10, next_month='2026-03', payment=640000 WHERE id=?`, id)
-	f.at(t, "2026-03-09")
-	f.generate(t)
-	n := hasKind(t, f.bob, NotifDueSoon)
-	// The expense due on the 10th also gives a notice: look for the debt's.
-	list, _ := f.bob.Notifications(ctxS)
-	var debt *Notification
+	return sc, id
+}
+
+func debtNotice(t *testing.T, a *Account) *Notification {
+	t.Helper()
+	list, err := a.Notifications(ctxS)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for i := range list {
 		if list[i].DebtID != nil {
-			debt = &list[i]
+			return &list[i]
 		}
 	}
-	if n == nil || debt == nil || debt.Title != "La cuota de Carro vence mañana" || debt.Detail != "Cuota 3 · $ 640.000" || *debt.DebtID != id {
-		t.Fatalf("debt notice: %+v (%v)", debt, titles(t, f.bob))
+	return nil
+}
+
+func TestDebtCuotaNotices(t *testing.T) {
+	for _, tc := range []struct {
+		date, title, kind, severity string
+	}{
+		{"2026-03-06", "", "", ""},
+		{"2026-03-07", "La cuota de Carro vence en 3 días", NotifDueSoon, SevWarning},
+		{"2026-03-09", "La cuota de Carro vence mañana", NotifDueSoon, SevWarning},
+		{"2026-03-10", "La cuota de Carro vence hoy", NotifDueToday, SevDanger},
+		{"2026-03-11", "", "", ""},
+	} {
+		t.Run(tc.date, func(t *testing.T) {
+			f := newNotifFixture(t)
+			_, id := f.addDueDebt(t)
+			f.at(t, tc.date)
+			f.generate(t)
+			for name, a := range map[string]*Account{"owner": f.alice, "editor": f.bob} {
+				n := debtNotice(t, a)
+				if tc.title == "" {
+					if n != nil {
+						t.Errorf("%s: unexpected %+v", name, n)
+					}
+					continue
+				}
+				if n == nil || n.Title != tc.title || n.Kind != tc.kind || n.Severity != tc.severity || n.Detail != "Cuota 3 · $ 640.000" || *n.DebtID != id {
+					t.Errorf("%s: got %+v", name, n)
+				}
+			}
+		})
 	}
+}
+
+func TestPayingTheCuotaRemovesItsNotice(t *testing.T) {
+	f := newNotifFixture(t)
+	sc, id := f.addDueDebt(t)
 	f.at(t, "2026-03-10")
 	f.generate(t)
-	list, _ = f.alice.Notifications(ctxS)
-	var today *Notification
-	for i := range list {
-		if list[i].DebtID != nil && list[i].Kind == NotifDueToday {
-			today = &list[i]
-		}
+	if debtNotice(t, f.alice) == nil {
+		t.Fatal("expected a notice")
 	}
-	if today == nil || today.Severity != "danger" {
-		t.Fatalf("due day: %v", titles(t, f.alice))
-	}
-	// Paying the cuota moves the next due month on, and the notice goes.
 	if err := sc.PayInstallment(ctxS, id, 3, debtToday); err != nil {
 		t.Fatal(err)
 	}
 	f.generate(t)
-	list, _ = f.alice.Notifications(ctxS)
-	for _, n := range list {
-		if n.DebtID != nil {
-			t.Fatalf("paid cuota still notified: %+v", n)
-		}
+	if n := debtNotice(t, f.alice); n != nil {
+		t.Fatalf("paid cuota still notified: %+v", n)
 	}
 }
 
@@ -397,12 +423,10 @@ func TestReadDismissAndAgeing(t *testing.T) {
 	if got, _ := f.alice.Notifications(ctxS); len(got) != len(list)-1 {
 		t.Fatalf("dismissed item still listed: %d of %d", len(got), len(list))
 	}
-	// A dismissed notice is not added again.
 	f.generate(t)
 	if got, _ := f.alice.Notifications(ctxS); len(got) != len(list)-1 {
 		t.Fatalf("dismissed item came back: %d", len(got))
 	}
-	// Read items leave the inbox after 30 days.
 	f.exec(t, `UPDATE notifications SET read_at=? WHERE user_id=?`, f.s.Now().Add(-31*24*time.Hour).Unix(), f.aliceID)
 	if got, _ := f.alice.Notifications(ctxS); len(got) != 0 {
 		t.Fatalf("old read items are still shown: %v", got)
@@ -475,7 +499,6 @@ func TestADismissedReadyNoticeStaysDismissedWhenTheMonthIsReadyAgain(t *testing.
 	if err := f.alice.DismissNotification(ctxS, n.ID); err != nil {
 		t.Fatal(err)
 	}
-	// Something is Pendiente again, and later it is not: the dismissed notice must not return.
 	f.exec(t, `UPDATE fixed_expenses SET status='Pendiente' WHERE id=?`, f.expense)
 	f.generate(t)
 	f.exec(t, `UPDATE fixed_expenses SET status='Pagado' WHERE id=?`, f.expense)
@@ -491,7 +514,6 @@ func TestAReadyNoticeIsHiddenWhileSomethingIsPendingAgain(t *testing.T) {
 	f.at(t, "2026-03-15")
 	f.generate(t)
 	f.exec(t, `UPDATE fixed_expenses SET status='Pendiente' WHERE id=?`, f.expense)
-	// Hidden at once, before the generator runs again.
 	if hasKind(t, f.alice, NotifReadyToClose) != nil {
 		t.Fatal("the month is no longer ready to close")
 	}
@@ -551,7 +573,6 @@ func TestOldHandledDueNoticesAreDeletedButRecentOnesStay(t *testing.T) {
 	if err := f.s.DB.QueryRow(`SELECT COUNT(*) FROM notifications WHERE kind='due_soon'`).Scan(&n); err != nil || n == 0 {
 		t.Fatalf("a recent read notice must stay: %d (%v)", n, err)
 	}
-	// Forty days after the due day, still unpaid: what was read is gone and nothing new is announced.
 	f.at(t, "2026-04-19")
 	f.generate(t)
 	if err := f.s.DB.QueryRow(`SELECT COUNT(*) FROM notifications WHERE kind IN ('due_soon','due_today')`).Scan(&n); err != nil || n != 0 {
@@ -598,8 +619,9 @@ func TestChangingTheRoleDeletesTheNoticesAtOnce(t *testing.T) {
 	}
 }
 
-// signalled reports whether a signal is waiting, and takes it.
-func signalled(s *Store) bool {
+func drain(s *Store) { woken(s) }
+
+func woken(s *Store) bool {
 	select {
 	case <-s.Wake():
 		return true
@@ -611,27 +633,27 @@ func signalled(s *Store) bool {
 func TestSharingAnswersTheSameSignalForAnyoneAndSignalsCollapse(t *testing.T) {
 	s, alice, _, board := sharing(t)
 	newUser(t, s, "erin")
-	signalled(s) // drop anything left by the setup
+	drain(s)
 	for _, who := range []string{"nobody@example.com", "erin@example.com"} {
 		t.Run(who, func(t *testing.T) {
 			share(t, alice, board, who, AccessEdit)
-			if !signalled(s) {
+			if !woken(s) {
 				t.Fatal("no signal after sharing")
 			}
-			if signalled(s) {
+			if woken(s) {
 				t.Fatal("one share must leave one signal")
 			}
 		})
 	}
 	share(t, alice, board, "a@example.com", AccessView)
 	share(t, alice, board, "b@example.com", AccessView)
-	if !signalled(s) || signalled(s) {
+	if !woken(s) || woken(s) {
 		t.Fatal("two shares in a row collapse into one signal")
 	}
 	if _, err := alice.ShareBoard(ctxS, board, "not an email", AccessView); err == nil {
 		t.Fatal("expected an invalid share")
 	}
-	if signalled(s) {
+	if woken(s) {
 		t.Fatal("a refused share must not signal")
 	}
 }
@@ -643,89 +665,93 @@ func TestClosingAndReopeningAMonthSignalTheGenerator(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	signalled(f.s)
+	drain(f.s)
 	if err := sc.CloseMonth(ctxS, f.month, DestAhorro); err != nil {
 		t.Fatal(err)
 	}
-	if !signalled(f.s) {
+	if !woken(f.s) {
 		t.Fatal("no signal after closing")
 	}
 	if err := sc.CloseMonth(ctxS, f.month, DestAhorro); err == nil {
 		t.Fatal("expected a conflict closing twice")
 	}
-	if signalled(f.s) {
+	if woken(f.s) {
 		t.Fatal("a refused close must not signal")
 	}
 	if err := sc.ReopenMonth(ctxS, f.month); err != nil {
 		t.Fatal(err)
 	}
-	if !signalled(f.s) {
+	if !woken(f.s) {
 		t.Fatal("no signal after reopening")
 	}
 }
 
 func TestAnAccountOrScopeWithoutAStoreCanStillAct(t *testing.T) {
 	_, alice, _, board := sharing(t)
-	bare := &Account{DB: alice.DB, uid: alice.uid} // not made by Store.As: nothing to signal
+	bare := &Account{DB: alice.DB, uid: alice.uid}
 	if _, err := bare.ShareBoard(ctxS, board, "x@example.com", AccessView); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestPaymentsAreAnnouncedFromThreeDaysBeforeAndTheTextCountsDown(t *testing.T) {
-	f := newNotifFixture(t)
-	sc, _ := f.alice.Board(ctxS, f.board)
-	debt := addDebt(t, sc, sampleDebt())
-	f.exec(t, `UPDATE debts SET due_day=10, next_month='2026-03' WHERE id=?`, debt)
-
-	// Everything is due on the 10th. Each step is the next day, on the same database.
-	steps := []struct {
+func TestPaymentsAreAnnouncedFromThreeDaysBefore(t *testing.T) {
+	for _, tc := range []struct {
 		date, kind, severity, expense, cuota string
 		count                                int
 	}{
-		{"2026-03-06", "", "", "", "", 0}, // four days before: too early
+		{"2026-03-06", "", "", "", "", 0},
 		{"2026-03-07", NotifDueSoon, SevWarning, "Arriendo vence en 3 días", "La cuota de Carro vence en 3 días", 2},
 		{"2026-03-08", NotifDueSoon, SevWarning, "Arriendo vence en 2 días", "La cuota de Carro vence en 2 días", 2},
 		{"2026-03-09", NotifDueSoon, SevWarning, "Arriendo vence mañana", "La cuota de Carro vence mañana", 2},
 		{"2026-03-10", NotifDueToday, SevDanger, "Arriendo vence hoy", "La cuota de Carro vence hoy", 2},
-	}
-	firstSeen := map[int64]int64{} // id -> createdAt on the 7th
-	for _, st := range steps {
-		t.Run(st.date, func(t *testing.T) {
-			f.at(t, st.date)
+	} {
+		t.Run(tc.date, func(t *testing.T) {
+			f := newNotifFixture(t)
+			f.addDueDebt(t)
+			f.at(t, tc.date)
 			f.generate(t)
 			list, err := f.alice.Notifications(ctxS)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(list) != st.count {
-				t.Fatalf("%d notices, want %d: %v", len(list), st.count, titles(t, f.alice))
+			if len(list) != tc.count {
+				t.Fatalf("%d notices, want %d: %v", len(list), tc.count, titles(t, f.alice))
 			}
 			for _, n := range list {
-				want := st.expense
+				want := tc.expense
 				if n.DebtID != nil {
-					want = st.cuota
+					want = tc.cuota
 				}
-				if n.Title != want || n.Kind != st.kind || n.Severity != st.severity {
-					t.Errorf("got %+v, want %q %s %s", n, want, st.kind, st.severity)
-				}
-				switch st.date {
-				case "2026-03-07":
-					firstSeen[n.ID] = n.CreatedAt
-					if err := f.alice.MarkNotificationRead(ctxS, n.ID); err != nil {
-						t.Fatal(err)
-					}
-				case "2026-03-08", "2026-03-09":
-					// The same notice: it keeps its place and its read state while its text counts down.
-					if created, ok := firstSeen[n.ID]; !ok || created != n.CreatedAt || !n.Read {
-						t.Errorf("not the notice of the 7th, or it lost its state: %+v", n)
-					}
-				case "2026-03-10":
-					if n.Read {
-						t.Errorf("the red notice of the due day is new and unread: %+v", n)
-					}
+				if n.Title != want || n.Kind != tc.kind || n.Severity != tc.severity {
+					t.Errorf("got %+v, want %q %s %s", n, want, tc.kind, tc.severity)
 				}
 			}
 		})
+	}
+}
+
+func TestTheCountdownKeepsTheNoticeItsPlaceAndItsReadState(t *testing.T) {
+	f := newNotifFixture(t)
+	f.at(t, "2026-03-07")
+	f.generate(t)
+	first := hasKind(t, f.alice, NotifDueSoon)
+	if first == nil {
+		t.Fatal("expected the first warning")
+	}
+	if err := f.alice.MarkNotificationRead(ctxS, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, date := range []string{"2026-03-08", "2026-03-09"} {
+		f.at(t, date)
+		f.generate(t)
+		n := hasKind(t, f.alice, NotifDueSoon)
+		if n == nil || n.ID != first.ID || n.CreatedAt != first.CreatedAt || !n.Read || n.Title == first.Title {
+			t.Fatalf("%s: got %+v after %+v", date, n, first)
+		}
+	}
+	f.at(t, "2026-03-10")
+	f.generate(t)
+	if n := hasKind(t, f.alice, NotifDueToday); n == nil || n.Read {
+		t.Fatalf("the red notice of the due day is new and unread: %+v", n)
 	}
 }

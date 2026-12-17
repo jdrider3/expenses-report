@@ -5,12 +5,10 @@ import NotificationPanel from './NotificationPanel'
 
 export const POLL_MS = 60_000
 
-// The bell of the top bar: the unread count (asked again every minute) and the inbox panel it opens.
 export default function NotificationBell() {
   const [unread, setUnread] = useState(0)
   const [open, setOpen] = useState(false)
 
-  // A failed count keeps the last number: a notice a minute late is fine, and the panel reports its own errors.
   const refresh = useCallback(() => { api.notificationCount().then((r) => setUnread(r.unread), () => {}) }, [])
   useEffect(() => {
     refresh()

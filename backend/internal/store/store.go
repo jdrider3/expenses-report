@@ -21,30 +21,43 @@ var ErrConflict = errors.New("conflict")
 type Store struct {
 	DB *sql.DB
 	// Now is the clock used for session expiry; tests replace it. Nil means time.Now.
-	Now func() time.Time
-	// wake carries "run the notification generator now" signals, see Wake. One is enough: more collapse into it.
-	wake chan struct{}
+	Now     func() time.Time
+	wakeups chan struct{}
 }
 
-func New(d *sql.DB) *Store { return &Store{DB: d, wake: make(chan struct{}, 1)} }
+func New(d *sql.DB) *Store { return &Store{DB: d, wakeups: make(chan struct{}, 1)} }
 
-// Wake delivers a signal after a board was shared or a month was closed or reopened, so the notification generator
-// does not wait for its next hourly run. The signal is sent whether or not the person shared with has an account and
-// never blocks, so what the owner sees takes the same time for everyone.
-func (s *Store) Wake() <-chan struct{} { return s.wake }
+// Wake receives a signal when a board is shared or a month is closed or reopened. It is sent for any grantee and never
+// blocks, so sharing takes the same time whether or not the person has an account.
+func (s *Store) Wake() <-chan struct{} { return s.wakeups }
 
-func (s *Store) nudge() {
+func (s *Store) wakeUp() {
 	select {
-	case s.wake <- struct{}{}:
-	default: // one is already waiting
+	case s.wakeups <- struct{}{}:
+	default:
 	}
 }
 
-// signal calls nudge if there is something to call (an Account or Scope not made by the Store has nothing).
-func signal(nudge func()) {
-	if nudge != nil {
-		nudge()
+type env struct {
+	clock func() time.Time
+	wake  func()
+}
+
+func (s *Store) env() env { return env{clock: s.now, wake: s.wakeUp} }
+
+func (e env) now() time.Time { return nowFrom(e.clock) }
+
+func (e env) wakeUp() {
+	if e.wake != nil {
+		e.wake()
 	}
+}
+
+func nowFrom(clock func() time.Time) time.Time {
+	if clock != nil {
+		return clock()
+	}
+	return time.Now()
 }
 
 // Ping reports whether the database answers.
@@ -58,7 +71,7 @@ type Scope struct {
 	ReadOnly bool
 	DB       *sql.DB
 	board    int64
-	wake     func() // see Store.Wake; may be nil
+	env
 }
 
 func inList(v string, allowed ...string) bool {

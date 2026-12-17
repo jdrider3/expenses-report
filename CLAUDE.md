@@ -59,6 +59,10 @@ Every change must ship with unit tests, in both the backend and the frontend. A 
 
 ## Standards and best practices
 
+### Comments (both sides)
+- Write no comments by default: names, types and tests say what the code does, and nobody reviews prose that restates it. Add one only where it is absolutely necessary because the code is weird or unusual: a workaround, an invariant the code cannot express, or why something that looks wrong is right.
+- No doc comment on every function, no section banners, no comments that narrate a test. Keep numbers and behaviour out of comments (they go stale; refer to the constant instead). When you change code, update or delete the comment next to it.
+
 ### Go (backend)
 - Keep the layering strict: SQL only in `store`, HTTP concerns only in `api`, and business calculations in pure functions like `summary.Calculate`. `api` must not touch `*sql.DB`.
 - Always run `gofmt`/`go vet ./...` before finishing; keep imports grouped (stdlib, then third-party, then `finanzas/...`).

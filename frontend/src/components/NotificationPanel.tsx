@@ -6,12 +6,9 @@ import NotificationItem from './NotificationItem'
 
 interface Props {
   onClose: () => void
-  /** Called after something was read or dismissed, so the bell can recount. */
   onChange: () => void
 }
 
-// The inbox: a panel down the right edge (a native modal <dialog>, so focus stays inside and Esc closes it) with a
-// tab per kind of notice, items grouped by day, and every item a link to where it can be handled.
 export default function NotificationPanel({ onClose, onChange }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const [items, setItems] = useState<AppNotification[] | null>(null)

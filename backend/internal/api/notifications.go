@@ -6,8 +6,6 @@ import (
 	"finanzas/internal/store"
 )
 
-// notificationRoutes registers the inbox. It belongs to the person, not to a board: it gathers what happens in every
-// board they can edit. Reading never writes, and each answer only holds the signed-in user's own notifications.
 func (a *API) notificationRoutes(mux *http.ServeMux) {
 	route := func(pattern string, h func(w http.ResponseWriter, r *http.Request, acc *store.Account)) {
 		mux.HandleFunc(pattern, a.requireRole(store.RoleUser, func(w http.ResponseWriter, r *http.Request, u *store.User) {

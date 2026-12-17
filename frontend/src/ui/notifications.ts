@@ -12,7 +12,7 @@ const KINDS: Record<NotificationKind, { icon: string; tab: Exclude<NotificationT
   shared: { icon: PATHS.share, tab: 'Tableros' },
 }
 
-// Literal class names so Tailwind finds them: amber for the day before, red for the due day, calm for the rest.
+// Literal class names so Tailwind finds them.
 export const SEVERITY_TONE: Record<NotificationSeverity, string> = {
   info: 'bg-primary-container text-primary',
   warning: 'bg-warn/20 text-warn',
@@ -23,7 +23,6 @@ export const kindIcon = (kind: NotificationKind) => KINDS[kind].icon
 
 export const inTab = (n: AppNotification, tab: NotificationTab) => tab === 'Todos' || KINDS[n.kind].tab === tab
 
-// Where an item leads: the debt, the month, or the board itself.
 export function notificationPath(n: AppNotification): string {
   if (n.debtId) return `/tableros/${n.boardId}/deudas/${n.debtId}`
   if (n.monthId) return `/tableros/${n.boardId}/meses/${n.monthId}`
@@ -35,8 +34,7 @@ export const GROUPS: NotificationGroup[] = ['Hoy', 'Esta semana', 'Antes']
 
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
-// The calendar day in Bogotá, as in the server's generator, whatever zone the browser is in. Colombia has no daylight
-// saving time, so it is a fixed offset from UTC.
+// The calendar day in Bogotá, as in the server's generator, whatever zone the browser is in (no daylight saving time).
 const dayOf = (ms: number) => Math.floor((ms - 5 * HOUR) / DAY)
 
 export function groupOf(createdAt: number, now: number): NotificationGroup {
@@ -45,7 +43,6 @@ export function groupOf(createdAt: number, now: number): NotificationGroup {
   return age < 7 ? 'Esta semana' : 'Antes'
 }
 
-// "hace 3 h", "ayer": how long ago an item was created.
 export function timeAgo(createdAt: number, now: number): string {
   const minutes = Math.floor((now - createdAt * 1000) / 60000)
   if (minutes < 1) return 'ahora'

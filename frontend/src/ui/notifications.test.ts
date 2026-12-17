@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { notice } from '../test/fixtures'
 import { groupOf, inTab, kindIcon, notificationPath, timeAgo } from './notifications'
 
-// Noon in Bogotá (UTC-5) on Wednesday 11 March 2026, whatever zone the tests run in.
+// Noon in Bogotá (UTC-5), whatever zone the tests run in.
 const now = Date.UTC(2026, 2, 11, 17, 0, 0)
 const secs = (ms: number) => Math.floor(ms / 1000)
 const ago = (ms: number) => Math.floor((now - ms) / 1000)
