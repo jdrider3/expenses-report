@@ -147,6 +147,59 @@ test('the savings goal is set from its sheet', async ({ page }) => {
   await expect(panel(page)).toContainText('% de la meta')
 })
 
+test('a month is created from the list and opened', async ({ page }) => {
+  const { id } = await post<{ id: number }>('/api/boards', { name: `Nuevo ${Date.now()}`, icon: 'home' })
+  const before = new Date(NOW.getFullYear(), NOW.getMonth() - 1, 1)
+  await post(`/api/boards/${id}/months`, {
+    year: before.getFullYear(), month: before.getMonth() + 1, copyPrevious: false,
+    frequency: 'Mensual', aporte1: 1_000_000, aporte2: 0, savingsBase: 0,
+  })
+
+  await page.goto(`/tableros/${id}`)
+  await expectPhoneLayout(page)
+  await page.getByRole('button', { name: 'Crear', exact: true }).click()
+  await expect(page).toHaveURL(/\/meses\/\d+$/)
+  await expect(tab(page, 'Diarios')).toHaveAttribute('aria-selected', 'true')
+})
+
+test('a payment notice opens the fixed expenses of the month on screen', async ({ page }) => {
+  const other = await newBoard('Avisos')
+  const concept = `Internet ${Date.now()}`
+  await post(`/api/boards/${other.id}/fixed-expenses`, {
+    monthId: other.month, category: 'Servicios', concept, dueDate: today, amount: 90_000, status: 'Pendiente',
+  })
+  await page.goto(`/tableros/${other.id}/meses/${other.month}`)
+  await expect(tab(page, 'Diarios')).toHaveAttribute('aria-selected', 'true')
+
+  const inbox = page.getByRole('dialog', { name: 'Avisos' })
+  const notice = inbox.getByRole('link', { name: new RegExp(concept) })
+  await expect(async () => {
+    await page.reload()
+    await bar(page).getByRole('button', { name: /^Avisos/ }).click()
+    await expect(notice).toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 20_000 })
+  await notice.click()
+  await expect(tab(page, 'Fijos')).toHaveAttribute('aria-selected', 'true')
+  await expect(row(page, concept)).toBeVisible()
+})
+
+test('a view-only board shows its month without ways to change it', async ({ browser }) => {
+  const other = await newBoard('Solo ver')
+  await post(`/api/boards/${other.id}/variable-expenses`, { monthId: other.month, date: today, concept: 'Pan de prueba', category: 'Comida', amount: 8_000 })
+  const shared = await api.put(`/api/boards/${other.id}/shares`, { data: { email: bob.username, mode: 'view' } })
+  expect(shared.ok()).toBeTruthy()
+
+  const context = await browser.newContext({ ...PHONE, baseURL: APP_URL, storageState: stateFile('bob') })
+  const page = await context.newPage()
+  await page.goto(`/tableros/${other.id}/meses/${other.month}`)
+  await expect(page.getByRole('tablist')).toBeVisible()
+  await expectPhoneLayout(page)
+  await expect(page.getByRole('button', { name: /^Agregar|^Cerrar mes/ })).toHaveCount(0)
+  await row(page, 'Pan de prueba').click()
+  await expect(sheet(page, 'Pan de prueba').getByRole('button')).toHaveCount(1)
+  await context.close()
+})
+
 test('a month is closed and reopened from the end of its page', async ({ page }) => {
   const other = await newBoard('Cierre')
   await page.goto(`/tableros/${other.id}`)

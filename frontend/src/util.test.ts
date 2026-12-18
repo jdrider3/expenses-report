@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MONTH_NAMES, daysUntil, errorMessage, formatCOP, formatGrouped, formatSigned, formatDateTime, formatMonthYear, formatShortDate, fundLevel, localDate, monthElapsed, monthLabel, spendPace, today, toInt, withRunningBalance } from './util'
 
 const plain = (s: string) => s.replace(/\s/g, ' ')
@@ -178,5 +178,19 @@ describe('daysUntil', () => {
 describe('formatGrouped', () => {
   it('groups thousands with dots and no currency symbol', () => {
     expect([0, 999, 1000, 12345, 1250000, 1234567890].map(formatGrouped)).toEqual(['0', '999', '1.000', '12.345', '1.250.000', '1.234.567.890'])
+  })
+})
+
+describe('today', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+  })
+
+  it('is the local date in the evening, when UTC is already on the next one', () => {
+    vi.stubEnv('TZ', 'America/Bogota')
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2027-01-01T01:30:00Z'))
+    expect(today()).toBe('2026-12-31')
   })
 })

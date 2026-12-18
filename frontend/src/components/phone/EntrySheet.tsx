@@ -28,13 +28,15 @@ interface Props {
   locked: boolean
   onClose: () => void
   /** After something was saved or deleted; change is set when a status changed. */
-  onSaved: (change?: Change) => void
+  onSaved: (change?: Change) => Promise<unknown>
 }
 
 // One entry of the month: its status, changed only through a button that says what it will do, and its amount and date.
 export function EntrySheet({ entry, locked, onClose, onSaved }: Props) {
-  const [amount, setAmount] = useState(entry.e.amount)
-  const [date, setDate] = useState(dateOf(entry) ?? '')
+  const [amountEdit, setAmount] = useState<number | null>(null)
+  const [dateEdit, setDate] = useState<string | null>(null)
+  const amount = amountEdit ?? entry.e.amount
+  const date = dateEdit ?? dateOf(entry) ?? ''
   const [error, setError] = useState('')
   const [busy, run] = useBusy()
   const { ask, dialog } = useConfirm()
@@ -48,7 +50,7 @@ export function EntrySheet({ entry, locked, onClose, onSaved }: Props) {
     return run(async () => {
       try {
         await work()
-        onSaved(change)
+        await onSaved(change)
         onClose()
       } catch (err) {
         setError(errorMessage(err))

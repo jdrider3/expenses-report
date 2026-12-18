@@ -64,7 +64,9 @@ export function SavingsTab({ s, onChange }: { s: Summary; onChange?: (changes: S
           </div>
           <p>
             {s.porcentajeMeta}% de la meta.{' '}
-            {s.ahorroPosible >= s.metaAhorro ? 'Con lo que llevas la alcanzas.' : `Te faltan ${formatCOP(s.metaAhorro - s.ahorroPosible)}.`}
+            {s.ahorroPosible >= s.metaAhorro
+              ? `Con lo que llevas la alcanzas${s.ahorroPosible > s.metaAhorro ? ` y te sobran ${formatCOP(s.ahorroPosible - s.metaAhorro)}` : ''}.`
+              : `Te faltan ${formatCOP(s.metaAhorro - s.ahorroPosible)}.`}
           </p>
         </>
       )}
