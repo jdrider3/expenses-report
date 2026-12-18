@@ -74,6 +74,8 @@ type FixedExpense struct {
 	DueDate  string `json:"dueDate"`
 	Amount   int    `json:"amount"`
 	Status   string `json:"status"`
+	// DebtID marks a debt's cuota: only its status can change here.
+	DebtID int64 `json:"debtId,omitempty"`
 }
 
 type Income struct {
@@ -123,6 +125,8 @@ type FixedTemplate struct {
 	DueDay        int    `json:"dueDay"`
 	DefaultAmount int    `json:"defaultAmount"`
 	Active        bool   `json:"active"`
+	// DebtID marks an entry that stands for a debt: it has no stored plantilla and is changed in the debt.
+	DebtID int64 `json:"debtId,omitempty"`
 }
 
 type IncomeTemplate struct {

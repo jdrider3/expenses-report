@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api'
 import { fixed, summary } from '../test/fixtures'
@@ -109,5 +110,34 @@ describe('FixedExpensesTable', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
       expect(api.saveFixed).not.toHaveBeenCalled()
     })
+  })
+})
+
+describe('FixedExpensesTable with a cuota of a debt', () => {
+  const cuota = fixed({ id: 3, concept: 'Carro', category: 'Deudas', amount: 640_000, debtId: 9 })
+  const show = () => {
+    render(
+      <MemoryRouter>
+        <FixedExpensesTable monthId={1} year={2026} month={12} rows={[cuota]} summary={summary()} onChange={onChange} />
+      </MemoryRouter>,
+    )
+    return within(screen.getByText('Carro').closest('tr') as HTMLElement)
+  }
+
+  it('lets only the status change, and points to the debt', () => {
+    const row = show()
+    expect(row.queryByLabelText('Monto')).not.toBeInTheDocument()
+    expect(row.queryByLabelText('Fecha')).not.toBeInTheDocument()
+    expect(row.queryByRole('button', { name: 'Eliminar' })).not.toBeInTheDocument()
+    expect(row.getByRole('link', { name: 'Se cambia en Deudas' })).toHaveAttribute('href', expect.stringContaining('/deudas/9'))
+    expect(row.getAllByRole('option').map((o) => o.textContent)).toEqual(['Pendiente', 'Pagado'])
+  })
+
+  it('says why a payment was refused', async () => {
+    vi.mocked(api.saveFixed).mockRejectedValue(new Error('primero paga la cuota de Noviembre 2026'))
+    const row = show()
+    await userEvent.selectOptions(row.getByLabelText('Estado'), 'Pagado')
+    expect(await screen.findByRole('alert')).toHaveTextContent('primero paga la cuota de Noviembre 2026')
+    expect(onChange).not.toHaveBeenCalled()
   })
 })

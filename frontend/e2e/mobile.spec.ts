@@ -362,6 +362,19 @@ test('a payment is confirmed before it is recorded, and undone', async ({ page }
   await expect(history).toHaveCount(0)
 })
 
+test('a debt cuota is in the fixed expenses, and paying it there pays the debt', async ({ page }) => {
+  const name = `Cuota ${Date.now()}`
+  const debtPage = await newDebt(name)
+  await page.goto(`/tableros/${board}/meses/${monthId}`)
+  await tab(page, 'Fijos').click()
+  await row(page, name).click()
+  await sheet(page, name).getByRole('button', { name: /^Marcar como pagado/ }).click()
+  await expect(row(page, name)).toContainText('Pagado')
+
+  await page.goto(debtPage)
+  await expect(page.getByRole('region', { name: 'Historial' })).toContainText('Cuota 5')
+})
+
 test('an abono is recorded and undone from the history', async ({ page }) => {
   await page.goto(await newDebt(`Nevera ${Date.now()}`))
   await page.getByRole('button', { name: 'Abono extraordinario' }).click()

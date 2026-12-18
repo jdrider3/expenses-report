@@ -270,6 +270,9 @@ func run(ctx context.Context, addr, dbPath string, getenv func(string) string) e
 		return err
 	}
 	s := store.New(d)
+	if err := s.SyncDebts(ctx); err != nil {
+		return err
+	}
 
 	a := &api.API{S: s, BaseURL: baseURL, TrustedProxies: proxies, SecureCookies: strings.HasPrefix(baseURL, "https://"), MaxUsers: maxUsers}
 	if maxUsers > 0 {

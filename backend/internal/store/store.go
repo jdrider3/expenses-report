@@ -273,6 +273,10 @@ func (s *Scope) CreateMonthWithSavings(ctx context.Context, year, month int, cop
 		}
 	}
 
+	if err := syncDebts(ctx, tx, func(m string) bool { return m == fmt.Sprintf("%04d-%02d", year, month) }, boardDebts, s.board); err != nil {
+		return 0, err
+	}
+
 	// Saldo carried over from a closed previous month.
 	if err := applyCarryTo(tx, s.board, id, year, month); err != nil {
 		return 0, err
@@ -348,13 +352,13 @@ func getMonth(q queryer, board, id int64) (*MonthDetail, error) {
 	var sumFixed, sumInc []summary.Item
 	var sumContrib, sumVar []int
 
-	rows, err := q.Query(`SELECT id,month_id,category,concept,due_date,amount,status FROM fixed_expenses WHERE month_id=? ORDER BY due_date,id`, id)
+	rows, err := q.Query(`SELECT id,month_id,category,concept,due_date,amount,status,COALESCE(debt_id,0) FROM fixed_expenses WHERE month_id=? ORDER BY due_date,id`, id)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var e FixedExpense
-		if err := rows.Scan(&e.ID, &e.MonthID, &e.Category, &e.Concept, &e.DueDate, &e.Amount, &e.Status); err != nil {
+		if err := rows.Scan(&e.ID, &e.MonthID, &e.Category, &e.Concept, &e.DueDate, &e.Amount, &e.Status, &e.DebtID); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -448,6 +452,15 @@ func (s *Scope) SaveFixed(e *FixedExpense) error {
 			e.ID, _ = res.LastInsertId()
 			return nil
 		}
+		var debt int64
+		var month, status string
+		if err := tx.QueryRow(`SELECT COALESCE(f.debt_id,0),f.status,`+monthKey+` FROM fixed_expenses f JOIN months m ON m.id=f.month_id WHERE f.id=?`, e.ID).
+			Scan(&debt, &status, &month); err != nil {
+			return fmt.Errorf("read fixed expense: %w", err)
+		}
+		if debt != 0 {
+			return s.setCuotaStatus(context.Background(), tx, debt, month, status, e.Status)
+		}
 		return checkRows(tx.Exec(`UPDATE fixed_expenses SET category=?,concept=?,due_date=?,amount=?,status=? WHERE id=?`,
 			e.Category, e.Concept, e.DueDate, e.Amount, e.Status, e.ID))
 	}))
@@ -455,6 +468,13 @@ func (s *Scope) SaveFixed(e *FixedExpense) error {
 
 func (s *Scope) DeleteFixed(id int64) error {
 	return s.afterWrite(s.inOpenMonth("fixed_expenses", id, 0, func(tx *sql.Tx) error {
+		var linked bool
+		if err := tx.QueryRow(`SELECT debt_id IS NOT NULL FROM fixed_expenses WHERE id=?`, id).Scan(&linked); err != nil {
+			return fmt.Errorf("read fixed expense: %w", err)
+		}
+		if linked {
+			return fmt.Errorf("%w: la cuota de una deuda se cambia desde Deudas", ErrConflict)
+		}
 		return checkRows(tx.Exec(`DELETE FROM fixed_expenses WHERE id=?`, id))
 	}))
 }
@@ -592,7 +612,19 @@ func (s *Scope) ListFixedTemplates() ([]FixedTemplate, error) {
 		}
 		out = append(out, t)
 	}
-	return out, rows.Err()
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, err
+	}
+	debts, err := s.ListDebts(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range debts.Debts {
+		if !d.Paid {
+			out = append(out, FixedTemplate{DebtID: d.ID, Category: DebtCategory, Concept: d.Name, DueDay: d.DueDay, DefaultAmount: d.NextPayment, Active: true})
+		}
+	}
+	return out, nil
 }
 
 func (s *Scope) SaveFixedTemplate(t *FixedTemplate) error {

@@ -171,3 +171,12 @@ describe('the recurring items on a phone', () => {
     }
   })
 })
+
+describe('PhoneTemplates with a debt', () => {
+  it('leads to the debt instead of opening a sheet', async () => {
+    vi.mocked(api.listFixedTemplates).mockResolvedValue([FIXED, { id: 0, debtId: 9, category: 'Deudas', concept: 'Carro', dueDay: 15, defaultAmount: 640_000, active: true }])
+    await setup()
+    await tab('Fijos')
+    expect(screen.getByRole('link', { name: /Carro/ })).toHaveAttribute('href', expect.stringContaining('/deudas/9'))
+  })
+})

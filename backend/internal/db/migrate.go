@@ -25,6 +25,8 @@ var columnMigrations = []struct{ table, column, def string }{
 	{"users", "tour_done", "INTEGER NOT NULL DEFAULT 0"},
 	// For databases moved to boards before boards had an icon.
 	{"boards", "icon", "TEXT NOT NULL DEFAULT 'personal'"},
+	// Set on the fixed expense that is a debt's cuota of that month.
+	{"fixed_expenses", "debt_id", "INTEGER REFERENCES debts(id) ON DELETE SET NULL"},
 }
 
 // fillMonthGoals gives every month the savings goal of its board, as it was when goals were not yet per month.
