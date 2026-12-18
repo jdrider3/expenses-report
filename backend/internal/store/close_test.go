@@ -9,7 +9,7 @@ import (
 )
 
 // settledMonth creates a month whose only rows are one Recibido income, one Pagado fixed expense
-// and one Otros gasto, so its Saldo is income - fixed - spent.
+// and one of the Gastos del día a día, so its Saldo is income - fixed - spent.
 func settledMonth(t *testing.T, s *Scope, year, month, income, fixed, spent int) int64 {
 	t.Helper()
 	id := newMonth(t, s, year, month)

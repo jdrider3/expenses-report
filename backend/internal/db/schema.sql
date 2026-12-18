@@ -122,7 +122,7 @@ CREATE TABLE IF NOT EXISTS variable_expenses (
   amount INTEGER NOT NULL DEFAULT 0
 );
 
--- Each board's default budget for Otros gastos, copied into each new month (one row per board, created on first save).
+-- Each board's default budget for Gastos del día a día, copied into each new month (one row per board, created on first save).
 -- Quincenal: two contributions (aporte1, aporte2). Mensual: one contribution (aporte1).
 CREATE TABLE IF NOT EXISTS fund_settings (
   board_id INTEGER PRIMARY KEY REFERENCES boards(id) ON DELETE CASCADE,

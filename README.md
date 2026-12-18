@@ -22,7 +22,7 @@ npm install
 npm run dev
 ```
 
-## Plantillas iniciales
+## Plan Mensual inicial
 Con una base nueva, la cuenta dueña recibe ejemplos genéricos. Para usar las tuyas, crea `backend/data/seed.json`
 (ignorado por Git) antes del primer arranque:
 
