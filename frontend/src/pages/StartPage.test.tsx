@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api'
@@ -28,6 +28,14 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 describe('StartPage', () => {
   it('is the list of months on a wide screen', () => {
     setup()
+    expect(screen.getByText('lista de meses')).toBeInTheDocument()
+    expect(api.listMonths).not.toHaveBeenCalled()
+  })
+
+  it('does not leave the list when a wide screen becomes a phone', () => {
+    const screenSize = stubScreen(false)
+    setup()
+    act(() => screenSize.set(true))
     expect(screen.getByText('lista de meses')).toBeInTheDocument()
     expect(api.listMonths).not.toHaveBeenCalled()
   })
