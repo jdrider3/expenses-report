@@ -24,7 +24,11 @@ interface Props {
   savingsForm: ReactNode
   onAdd: (kind: 'income' | 'fixed') => void
   onReload: () => Promise<unknown>
+  chosen: TemplatesTab
+  onChoose: (tab: TemplatesTab) => void
 }
+
+export type TemplatesTab = (typeof TABS)[number]['id']
 
 function Row({ template, sub, onOpen }: { template: Template; sub: string; onOpen: () => void }) {
   const { defaultAmount, active } = template.tpl
@@ -48,10 +52,9 @@ function Row({ template, sub, onOpen }: { template: Template; sub: string; onOpe
 const list = (rows: ReactNode[], empty: string | false) =>
   rows.length > 0 ? <ul className="space-y-2">{rows}</ul> : empty && <p className="px-2 py-4 text-zinc-500">{empty}</p>
 
-export function PhoneTemplates({ loading, loaded, incomes, fixed, fundForm, savingsForm, onAdd, onReload }: Props) {
+export function PhoneTemplates({ loading, loaded, incomes, fixed, fundForm, savingsForm, onAdd, onReload, chosen, onChoose }: Props) {
   const readOnly = useReadOnly()
   const tour = useTour()
-  const [chosen, setChosen] = useState<(typeof TABS)[number]['id']>('ingresos')
   const [open, setOpen] = useState<Template | null>(null)
   const guided = isPlantillasStep(tour.step)
   const tab = isPlantillasStep(tour.step) ? TABS[tour.step].id : chosen
@@ -59,7 +62,7 @@ export function PhoneTemplates({ loading, loaded, incomes, fixed, fundForm, savi
   return (
     <>
       <div data-tour={tab} className="space-y-2 overflow-clip rounded-3xl bg-page p-1">
-        <Tabs label="Secciones del Plan Mensual" tabs={TABS} selected={tab} panelId="templates-panel" onSelect={setChosen} locked={guided} />
+        <Tabs label="Secciones del Plan Mensual" tabs={TABS} selected={tab} panelId="templates-panel" onSelect={onChoose} locked={guided} />
         <div role="tabpanel" id="templates-panel" aria-labelledby={`tab-${tab}`} className="space-y-2">
           {loading && (tab === 'ingresos' || tab === 'fijos') && <p className="px-2 py-4 text-zinc-500">Cargando…</p>}
           {tab === 'ingresos' && list(incomes.map((tpl) => (

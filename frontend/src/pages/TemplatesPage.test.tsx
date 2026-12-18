@@ -1,9 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, type FixedTemplate, type IncomeTemplate } from '../api'
 import { moneyValue } from '../test/format'
 import TemplatesPage from './TemplatesPage'
+import { stubScreen } from '../test/screen'
+import { act } from '@testing-library/react'
 
 vi.mock('../api', () => ({
   api: {
@@ -200,5 +202,24 @@ describe('TemplatesPage', () => {
       await userEvent.click(await sec.findByRole('button', { name: 'Guardar presupuesto' }))
       expect(await sec.findByRole('alert')).toHaveTextContent('aportes inválidos')
     })
+  })
+})
+
+describe('TemplatesPage when the screen changes width', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('keeps the chosen tab and a half-filled add sheet', async () => {
+    const device = stubScreen(true)
+    render(<TemplatesPage />)
+    await userEvent.click(await screen.findByRole('tab', { name: 'Fijos' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Agregar gasto fijo' }))
+    await userEvent.type(screen.getByLabelText('Concepto'), 'Gimnasio')
+
+    act(() => device.set(false))
+    expect(screen.getByLabelText('Concepto')).toHaveValue('Gimnasio')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    act(() => device.set(true))
+    expect(screen.getByRole('tab', { name: 'Fijos' })).toHaveAttribute('aria-selected', 'true')
   })
 })

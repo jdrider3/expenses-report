@@ -8,7 +8,7 @@ import { EntityBadge } from '../ui/EntityBadge'
 import { ProgressBar } from '../ui/ProgressBar'
 import { Section, TableWrap, Th } from '../ui/Section'
 import { btn, t } from '../ui/styles'
-import { useIsPhone } from '../ui/useIsPhone'
+import { useLayoutIsPhone } from '../ui/useIsPhone'
 import { useReadOnly } from '../ui/readOnly'
 import { useBoardPath } from '../ui/useBoardPath'
 import { useBusy } from '../ui/useBusy'
@@ -25,7 +25,7 @@ function Debt({ id }: { id: number }) {
   const nav = useNavigate()
   const boardPath = useBoardPath()
   const readOnly = useReadOnly()
-  const phone = useIsPhone()
+  const phone = useLayoutIsPhone()
   const [detail, setDetail] = useState<DebtDetail | null>(null)
   const [dialogOpen, setDialogOpen] = useState<'edit' | 'abono' | null>(null)
   const [error, setError] = useState('')

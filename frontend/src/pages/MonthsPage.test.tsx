@@ -7,6 +7,7 @@ import { moneyValue } from '../test/format'
 import { monthDetail } from '../test/fixtures'
 import { stubScreen } from '../test/screen'
 import MonthsPage from './MonthsPage'
+import { act } from '@testing-library/react'
 
 vi.mock('../api', () => ({ api: { listMonths: vi.fn(), createMonth: vi.fn(), deleteMonth: vi.fn(), getFundSettings: vi.fn(), getSavingsSettings: vi.fn() } }))
 
@@ -214,5 +215,21 @@ describe('MonthsPage on a phone', () => {
     vi.mocked(api.listMonths).mockResolvedValue([])
     setup()
     expect(await screen.findByRole('button', { name: 'Crear' })).toBeInTheDocument()
+  })
+})
+
+describe('MonthsPage when the screen narrows', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('keeps a form that is being filled in', async () => {
+    const device = stubScreen(false)
+    const now = new Date()
+    vi.mocked(api.listMonths).mockResolvedValue([{ id: 9, year: now.getFullYear(), month: now.getMonth() + 1, savingsBase: 0 }])
+    setup()
+    await screen.findByRole('link', { name: /\d{4}/ })
+    await userEvent.selectOptions(screen.getByLabelText('Mes'), '1')
+
+    act(() => device.set(true))
+    expect(screen.getByLabelText('Mes')).toHaveValue('1')
   })
 })

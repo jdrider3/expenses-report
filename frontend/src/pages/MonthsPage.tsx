@@ -9,7 +9,7 @@ import { useReadOnly } from '../ui/readOnly'
 import { useBoardPath } from '../ui/useBoardPath'
 import { useBusy } from '../ui/useBusy'
 import { useConfirm } from '../ui/useConfirm'
-import { useIsPhone } from '../ui/useIsPhone'
+import { useLayoutIsPhone } from '../ui/useIsPhone'
 import { Coachmark } from '../ui/Coachmark'
 import { STEP, useTour } from '../ui/tour'
 
@@ -32,7 +32,7 @@ export default function MonthsPage() {
   const { ask, dialog } = useConfirm()
   const tour = useTour()
   const [loaded, setLoaded] = useState(false)
-  const phone = useIsPhone()
+  const phone = useLayoutIsPhone()
   // null until the button is used: the form is open while the current month is still to be created.
   const [creating, setCreating] = useState<boolean | null>(null)
   const hasCurrent = months.some((m) => m.year === now.getFullYear() && m.month === now.getMonth() + 1)
@@ -81,7 +81,7 @@ export default function MonthsPage() {
       )}
       {showForm && <section data-tour="crear-mes" className="rounded-3xl bg-white/80 p-4">
         <h2 className="mb-3 text-base font-medium text-primary">Crear mes</h2>
-        <form onSubmit={create} className="flex flex-wrap items-end gap-4 max-md:flex-col max-md:items-stretch max-md:[&_input:not([type=checkbox])]:w-full max-md:[&_select]:w-full">
+        <form onSubmit={create} onChange={() => setCreating(true)} className="flex flex-wrap items-end gap-4 max-md:flex-col max-md:items-stretch max-md:[&_input:not([type=checkbox])]:w-full max-md:[&_select]:w-full">
           <label className="flex flex-col gap-1 text-xs text-zinc-500">
             Año
             <input type="number" className={`${field} w-28 text-sm text-zinc-900`} value={year} onChange={(e) => setYear(+e.target.value)} />

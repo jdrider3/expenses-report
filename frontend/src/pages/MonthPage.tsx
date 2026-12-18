@@ -10,7 +10,7 @@ import ContributionsCard from '../components/ContributionsCard'
 import OtherExpensesTable from '../components/OtherExpensesTable'
 import { CloseMonthDialog } from '../components/CloseMonthDialog'
 import { CloseReportView } from '../components/CloseReportView'
-import { PhoneMonth } from '../components/phone/PhoneMonth'
+import { type MonthTab, PhoneMonth } from '../components/phone/PhoneMonth'
 import type { SavingsChanges } from '../components/phone/SavingsTab'
 import { useReadOnly } from '../ui/readOnly'
 import { Section } from '../ui/Section'
@@ -18,7 +18,7 @@ import { btn } from '../ui/styles'
 import { useBoardPath } from '../ui/useBoardPath'
 import { useBusy } from '../ui/useBusy'
 import { useCrumb } from '../ui/crumb'
-import { useIsPhone } from '../ui/useIsPhone'
+import { useLayoutIsPhone } from '../ui/useIsPhone'
 import { Coachmark } from '../ui/Coachmark'
 import { STEP, useTour } from '../ui/tour'
 
@@ -36,7 +36,8 @@ function Month({ id }: { id: number }) {
   const [busy, run] = useBusy()
   const boardPath = useBoardPath()
   const readOnly = useReadOnly()
-  const phone = useIsPhone()
+  const phone = useLayoutIsPhone()
+  const [tab, setTab] = useState<MonthTab>()
 
   useCrumb(d ? monthLabel(d.month.year, d.month.month) : '')
 
@@ -96,7 +97,7 @@ function Month({ id }: { id: number }) {
     return (
       <>
         <PhoneMonth month={d} busy={busy} error={actionError} onReload={load} onSavings={saveOnPhone}
-          onCloseMonth={() => setClosing(true)} onReopen={reopen} />
+          onCloseMonth={() => setClosing(true)} onReopen={reopen} savedTab={tab} onTab={setTab} />
         {overlays}
       </>
     )

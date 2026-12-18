@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { Icon, PATHS } from './icons'
-import { useIsPhone } from './useIsPhone'
+import { useHoldLayout, useLayoutIsPhone } from './useIsPhone'
 
 interface Props {
   title: string
@@ -19,7 +19,8 @@ interface Props {
 export function Modal({ title, onClose, dismissable = true, docked = false, full = false, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
-  const phone = useIsPhone()
+  const phone = useLayoutIsPhone()
+  useHoldLayout()
 
   useEffect(() => {
     if (!ref.current?.open) ref.current?.showModal()

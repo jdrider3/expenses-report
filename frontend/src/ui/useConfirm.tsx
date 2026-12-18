@@ -1,5 +1,6 @@
 import { DOCKED } from './Modal'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useHoldLayout } from './useIsPhone'
 
 interface Wording { title?: string; confirmLabel?: string }
 interface Pending extends Wording { message: string; resolve: (ok: boolean) => void }
@@ -15,6 +16,8 @@ export function useConfirm() {
     (message: string, wording: Wording = {}) => new Promise<boolean>((resolve) => setPending({ message, resolve, ...wording })),
     [],
   )
+
+  useHoldLayout(Boolean(pending))
 
   useEffect(() => {
     if (pending && !ref.current?.open) ref.current?.showModal()

@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { api, type MonthDetail } from '../../api'
 import { EntryDialog, type EntryValues } from '../../ui/EntryDialog'
@@ -76,9 +76,11 @@ interface Props {
   onSavings: (changes: SavingsChanges) => Promise<void>
   onCloseMonth: () => void
   onReopen: () => void
+  savedTab?: MonthTab
+  onTab?: (tab: MonthTab) => void
 }
 
-export function PhoneMonth({ month: d, busy, error, onReload, onSavings, onCloseMonth, onReopen }: Props) {
+export function PhoneMonth({ month: d, busy, error, onReload, onSavings, onCloseMonth, onReopen, savedTab, onTab }: Props) {
   const { month, summary: s } = d
   const readOnly = useReadOnly()
   const boardPath = useBoardPath()
@@ -88,7 +90,8 @@ export function PhoneMonth({ month: d, busy, error, onReload, onSavings, onClose
   const current = month.year === now.getFullYear() && month.month === now.getMonth() + 1
   const location = useLocation()
   const asked = (location.state as { tab?: MonthTab } | null)?.tab
-  const [tab, setTab] = useState<MonthTab>(asked ?? (current ? 'diarios' : 'fijos'))
+  const [tab, setTab] = useState<MonthTab>(savedTab ?? asked ?? (current ? 'diarios' : 'fijos'))
+  useEffect(() => { onTab?.(tab) }, [tab, onTab])
   const [seen, setSeen] = useState(location.key)
   if (location.key !== seen) {
     setSeen(location.key)

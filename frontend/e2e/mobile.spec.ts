@@ -423,6 +423,23 @@ test('turning the phone sideways keeps what was being typed', async ({ page }) =
   await expect(name).toHaveValue('Lavadora')
 })
 
+test('turning the phone sideways keeps an add sheet and the chosen tab', async ({ page }) => {
+  await page.goto(`/tableros/${board}/meses/${monthId}`)
+  await tab(page, 'Ingresos').click()
+  await page.getByRole('button', { name: 'Agregar ingreso' }).click()
+  const source = sheet(page, 'Nuevo ingreso').getByLabel('Fuente')
+  await source.fill('Venta')
+
+  await page.setViewportSize({ width: PHONE.viewport.height, height: PHONE.viewport.width })
+  await expect(page.locator('aside')).toBeAttached()
+  await expect(source).toHaveValue('Venta')
+
+  await sheet(page, 'Nuevo ingreso').getByRole('button', { name: 'Cancelar' }).click()
+  await expect(page.getByRole('tab')).toHaveCount(0)
+  await page.setViewportSize(PHONE.viewport)
+  await expect(tab(page, 'Ingresos')).toHaveAttribute('aria-selected', 'true')
+})
+
 test('the board selector switches boards from the top bar', async ({ page }) => {
   await page.goto(`/tableros/${board}/deudas`)
   await topBar(page).getByRole('button', { name: /^Tablero:/ }).click()

@@ -1,11 +1,13 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api'
 import { fixed, income, monthDetail, summary } from '../test/fixtures'
 import { money } from '../test/format'
 import MonthPage from './MonthPage'
+import { stubScreen } from '../test/screen'
+import { act } from '@testing-library/react'
 
 vi.mock('../api', () => ({ api: { getMonth: vi.fn(), closeMonth: vi.fn(), reopenMonth: vi.fn(), setSavings: vi.fn() } }))
 
@@ -214,5 +216,26 @@ describe('MonthPage', () => {
     setup()
     expect(await screen.findByRole('alert')).toHaveTextContent('Error: no encontrado')
     expect(screen.getByRole('link', { name: 'Volver' })).toHaveAttribute('href', '/')
+  })
+})
+
+describe('MonthPage when the screen changes width', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('keeps an open add sheet and what was typed, then follows once it is closed', async () => {
+    const device = stubScreen(true)
+    vi.mocked(api.getMonth).mockResolvedValue(monthDetail())
+    setup()
+    await userEvent.click(await screen.findByRole('tab', { name: 'Ingresos' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Agregar ingreso' }))
+    await userEvent.type(screen.getByLabelText('Fuente'), 'Venta')
+
+    act(() => device.set(false))
+    expect(screen.getByLabelText('Fuente')).toHaveValue('Venta')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+    act(() => device.set(true))
+    expect(screen.getByRole('tab', { name: 'Ingresos' })).toHaveAttribute('aria-selected', 'true')
   })
 })
