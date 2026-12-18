@@ -30,6 +30,10 @@ export function notificationPath(n: AppNotification): string {
   return `/tableros/${n.boardId}`
 }
 
+// Payment and closing notices are about the fixed expenses, which on a phone sit behind their own tab.
+export const notificationState = (n: AppNotification) =>
+  n.monthId && n.kind !== 'month_closed' ? { tab: 'fijos' as const } : undefined
+
 export type NotificationGroup = 'Hoy' | 'Esta semana' | 'Antes'
 export const GROUPS: NotificationGroup[] = ['Hoy', 'Esta semana', 'Antes']
 

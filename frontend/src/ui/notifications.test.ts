@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { notice } from '../test/fixtures'
-import { groupOf, inTab, kindIcon, notificationPath, timeAgo } from './notifications'
+import { groupOf, inTab, kindIcon, notificationPath, notificationState, timeAgo } from './notifications'
 
 // Noon in Bogotá (UTC-5), whatever zone the tests run in.
 const now = Date.UTC(2026, 2, 11, 17, 0, 0)
@@ -67,5 +67,16 @@ describe('timeAgo', () => {
     [ago(4 * DAY), 'hace 4 días'],
   ])('says %s', (createdAt, text) => {
     expect(timeAgo(createdAt, now)).toBe(text)
+  })
+})
+
+describe('notificationState', () => {
+  it.each([
+    [{ kind: 'due_today', monthId: 3 }, { tab: 'fijos' }],
+    [{ kind: 'ready_to_close', monthId: 3 }, { tab: 'fijos' }],
+    [{ kind: 'month_closed', monthId: 3 }, undefined],
+    [{ kind: 'shared', monthId: undefined }, undefined],
+  ] as const)('asks for the tab of %o', (over, state) => {
+    expect(notificationState(notice(over))).toEqual(state)
   })
 })

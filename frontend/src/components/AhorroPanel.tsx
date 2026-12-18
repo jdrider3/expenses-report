@@ -5,9 +5,9 @@ import { useReadOnly } from '../ui/readOnly'
 import { Section } from '../ui/Section'
 import { formatCOP } from '../util'
 
-const savingsWarning = (max: number) =>
+export const savingsWarning = (max: number) =>
   `El ahorro fijo se descuenta del saldo de este mes: cambiarlo cambia el saldo y el avance hacia la meta. No puede superar ${formatCOP(max)}, lo que queda de los ingresos tras los gastos fijos y el presupuesto de Otros gastos.`
-const GOAL_WARNING = 'La meta es de este mes: cambiarla cambia su avance. Los demás meses y la meta de Plantillas no cambian.'
+export const GOAL_WARNING = 'La meta es de este mes: cambiarla cambia su avance. Los demás meses y la meta de Plantillas no cambian.'
 
 // How far the month gets toward the savings goal. The fixed Ahorro is already set aside; what is left of the Saldo
 // can go to the goal too, so every peso spent in Otros gastos lowers the percent. All numbers come from the backend.

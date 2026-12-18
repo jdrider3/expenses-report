@@ -20,7 +20,7 @@ function Pill({ flow, label, children }: { flow: Flow; label: string; children: 
 const FORMULA = 'ingresos − gastos fijos − otros gastos − ahorro fijo'
 
 // The saldo with its calculation one click away: hovering gives the formula, clicking shows it with the month's numbers.
-function SaldoValue({ s }: { s: Summary }) {
+export function SaldoValue({ s }: { s: Summary }) {
   const [open, setOpen] = useState(false)
   useEffect(() => {
     if (!open) return
