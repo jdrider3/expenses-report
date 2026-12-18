@@ -1,6 +1,6 @@
 {
   "$schema": "https://biomejs.dev/schemas/latest/schema.json",
-  "files": { "includes": ["src/**/*.ts", "src/**/*.tsx"] },
+  "files": { "includes": ["src/**/*.ts", "src/**/*.tsx", "e2e/**/*.ts", "playwright.config.ts"] },
   "linter": {
     "enabled": true,
     "rules": {

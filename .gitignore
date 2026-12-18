@@ -2,6 +2,9 @@ backend/data/*.db*
 frontend/node_modules
 frontend/dist
 frontend/coverage
+frontend/test-results
+frontend/playwright-report
+frontend/e2e/.auth
 backend/coverage.out
 backend/bin/
 # Datos reales locales (base y semilla)

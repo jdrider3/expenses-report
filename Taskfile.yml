@@ -102,6 +102,19 @@ tasks:
     cmds:
       - npm run lint
 
+  e2e-install:
+    desc: Download the browser the end-to-end tests use (once)
+    dir: frontend
+    cmds:
+      - npx playwright install chromium
+
+  e2e:
+    desc: End-to-end tests (Playwright) against a throwaway backend; stop `task deploy` first (port 4173)
+    dir: frontend
+    cmds:
+      - npm run e2e:types
+      - npm run e2e
+
   fe-build:
     desc: Frontend type-check and production build
     dir: frontend

@@ -22,6 +22,7 @@ Frontend (run from `frontend/`):
 - `npm run test:coverage` (what CI runs; fails below 80% statements, branches, functions or lines, configured in `vite.config.ts`)
 - `npm run lint` (Biome, config in `biome.json`; typescript-eslint doesn't support TypeScript 7 yet, so ESLint isn't used)
 - `npm run build` (runs `tsc --noEmit`, which also type-checks the tests, then `vite build`)
+- `npm run e2e` (Playwright, see `docs/e2e-testing.md`; first `npx playwright install chromium`)
 
 ## Architecture
 
@@ -56,6 +57,7 @@ Every change must ship with unit tests, in both the backend and the frontend. A 
 
 - **Backend:** any new or changed behavior in `store`, `summary` or `api` gets a Go test in the same package, run with `go test ./...`. Bug fixes start with a test that fails before the fix.
 - **Frontend:** any new or changed component, hook or helper gets a test with Vitest and React Testing Library, next to the file as `*.test.ts(x)`. Test behavior the user sees (rendered text, interactions, calls to `api.ts`, which is mocked), not implementation details. Setup lives in `vite.config.ts` (jsdom) and `src/test/` (`setup.ts` polyfills `<dialog>`, `fixtures.ts` builds API objects, `format.ts` normalizes the non-breaking space in currency text). Mock `../api` with `vi.mock` and use `screen.getByRole`/`within(row)` queries.
+- **End to end:** `frontend/e2e/` has Playwright specs (Chromium) that drive the built site against a throwaway backend. They do not run on pull requests: the `End-to-end` workflow runs them after each push to `main` and on demand (`workflow_dispatch`), and `task e2e` runs them locally. Run them before merging a change to a flow they cover; a new flow worth proving in a real browser gets a spec. Setup, rules and debugging are in `docs/e2e-testing.md`.
 - **A change touching both sides** needs tests on both sides. If one side has nothing testable (for example a Tailwind class tweak), say so explicitly in the PR description instead of silently skipping.
 - Don't delete or weaken an existing test to make a change pass; fix the code or update the test with a stated reason.
 
