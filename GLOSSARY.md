@@ -5,7 +5,7 @@ Monthly household income and expense tracking for a couple, replacing a spreadsh
 ## Language
 
 **Gastos del día a día**:
-Day-to-day spending recorded with a date, concept and category, charged against the Fondo común. On a phone, where space is short, it is labelled "Diario".
+Day-to-day spending recorded with a date, concept and category, charged against the Fondo común. On a phone, where space is short, it is labelled "Día a día".
 _Avoid_: Otros gastos, Diarios, gastos puntuales, gastos variables, variable expenses
 
 **Plan Mensual**:

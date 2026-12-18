@@ -49,7 +49,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 describe('the month on a phone', () => {
   it('opens the current month on the daily expenses, with the saldo and no tables', async () => {
     await setup()
-    expect(selected()).toHaveTextContent('Diario')
+    expect(selected()).toHaveTextContent('Día a día')
     expect(screen.getByRole('region', { name: 'Resumen del mes' })).toHaveTextContent(money(3_900_000))
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
     expect(screen.getByRole('tabpanel')).toHaveTextContent(/Quincena 1: .*Quincena 2: /)
@@ -108,12 +108,12 @@ describe('the month on a phone', () => {
 
   it('moves between tabs with the arrow keys, around both ends', async () => {
     await setup()
-    tab('Diario').focus()
+    tab('Día a día').focus()
     await userEvent.keyboard('{ArrowLeft}')
     expect(tab('Ahorro')).toHaveFocus()
     expect(selected()).toHaveTextContent('Ahorro')
     await userEvent.keyboard('{ArrowRight}a')
-    expect(selected()).toHaveTextContent('Diario')
+    expect(selected()).toHaveTextContent('Día a día')
   })
 
   it('shows each entry with its status as a label, not as a control', async () => {

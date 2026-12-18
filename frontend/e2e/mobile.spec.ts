@@ -66,7 +66,7 @@ const sheet = (page: Page, name: string) => page.getByRole('dialog', { name, exa
 test('a board opens on the current month, and its name opens the list', async ({ page }) => {
   await page.goto(`/tableros/${board}`)
   await expect(page).toHaveURL(new RegExp(`/meses/${monthId}$`))
-  await expect(tab(page, 'Diario')).toHaveAttribute('aria-selected', 'true')
+  await expect(tab(page, 'Día a día')).toHaveAttribute('aria-selected', 'true')
   await expectPhoneLayout(page)
 
   await page.getByRole('link', { name: /ver todos los meses/ }).click()
@@ -81,7 +81,7 @@ test('a board opens on the current month, and its name opens the list', async ({
 
 test('every tab of the month fits the screen', async ({ page }) => {
   await page.goto(`/tableros/${board}`)
-  for (const [name, content] of [['Diario', 'Mercado de prueba'], ['Fijos', 'Arriendo de prueba'], ['Ingresos', 'Salario de prueba'], ['Ahorro', 'Ahorro posible']]) {
+  for (const [name, content] of [['Día a día', 'Mercado de prueba'], ['Fijos', 'Arriendo de prueba'], ['Ingresos', 'Salario de prueba'], ['Ahorro', 'Ahorro posible']]) {
     await tab(page, name).click()
     await expect(panel(page)).toContainText(content)
     await expectPhoneLayout(page)
@@ -158,7 +158,7 @@ test('a month is created from the list and opened', async ({ page }) => {
   await expectPhoneLayout(page)
   await page.getByRole('button', { name: 'Crear', exact: true }).click()
   await expect(page).toHaveURL(/\/meses\/\d+$/)
-  await expect(tab(page, 'Diario')).toHaveAttribute('aria-selected', 'true')
+  await expect(tab(page, 'Día a día')).toHaveAttribute('aria-selected', 'true')
 })
 
 test('a payment notice opens the fixed expenses of the month on screen', async ({ page }) => {
@@ -168,7 +168,7 @@ test('a payment notice opens the fixed expenses of the month on screen', async (
     monthId: other.month, category: 'Servicios', concept, dueDate: today, amount: 90_000, status: 'Pendiente',
   })
   await page.goto(`/tableros/${other.id}/meses/${other.month}`)
-  await expect(tab(page, 'Diario')).toHaveAttribute('aria-selected', 'true')
+  await expect(tab(page, 'Día a día')).toHaveAttribute('aria-selected', 'true')
 
   const inbox = page.getByRole('dialog', { name: 'Avisos' })
   const notice = inbox.getByRole('link', { name: new RegExp(concept) })
@@ -319,7 +319,7 @@ test('the first-run guide walks the tabs to the first month', async ({ page }) =
     await expect(guide('Crea tu primer mes')).toBeVisible()
     await page.getByRole('button', { name: 'Crear', exact: true }).click()
     await guide('Así llevas tu mes').getByRole('button', { name: 'Entendido' }).click()
-    await expect(tab(page, 'Diario')).toBeVisible()
+    await expect(tab(page, 'Día a día')).toBeVisible()
   } finally {
     await setTourDone(true)
   }

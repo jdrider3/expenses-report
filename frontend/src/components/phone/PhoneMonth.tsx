@@ -21,7 +21,7 @@ import { Tabs } from './Tabs'
 import { UndoBar } from './UndoBar'
 
 const TABS = [
-  { id: 'diarios', label: 'Diario' },
+  { id: 'diarios', label: 'Día a día' },
   { id: 'fijos', label: 'Fijos' },
   { id: 'ingresos', label: 'Ingresos' },
   { id: 'ahorro', label: 'Ahorro' },
@@ -138,7 +138,7 @@ export function PhoneMonth({ month: d, busy, error, onReload, onSavings, onClose
   const flows = [
     ['▲ Ingresos', s.ingresosEsperados],
     ['▼ Gastos fijos', s.gastosFijos],
-    ['▼ Diario', s.gastadoFondo],
+    ['▼ Día a día', s.gastadoFondo],
     ['→ Ahorro fijo', s.ahorroFijo],
   ] as const
 
