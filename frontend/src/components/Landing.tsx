@@ -19,7 +19,7 @@ import { btn } from '../ui/styles'
 // The screenshots show invented data and lenders: never replace them with captures of a real account.
 // phone: one part of the same screen, because the whole of it is unreadable on a narrow display.
 const FEATURES = [
-  { title: 'Tu saldo del mes, de un vistazo', text: 'Ingresos, gastos fijos, otros gastos y ahorro en una sola pantalla.', wide: month, phone: monthPhone },
+  { title: 'Tu saldo del mes, de un vistazo', text: 'Ingresos, gastos fijos, gastos del día a día y ahorro en una sola pantalla.', wide: month, phone: monthPhone },
   { title: 'Lo que se repite se registra solo', text: 'Define una sola vez tus gastos fijos, ingresos y meta de ahorro. Cada mes nuevo ya los incluye.', wide: templates, phone: templatesPhone },
   { title: 'Un presupuesto que te avisa', text: 'Quincenal o mensual. Si estás gastando muy rápido, te enteras a tiempo.', wide: otros, phone: otrosPhone },
   { title: 'Registra un gasto en segundos', text: 'Solo necesitas el concepto, la categoría, la fecha y el monto.', wide: dialog, phone: dialogPhone },

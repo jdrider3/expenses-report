@@ -43,7 +43,7 @@ export const toInt = (v: string) => {
   return Number.isFinite(n) ? n : 0
 }
 
-// Otros gastos budget level, by the share of the budget still available.
+// Gastos del día a día budget level, by the share of the budget still available.
 export type FundLevel = 'none' | 'ok' | 'warn' | 'neg' | 'over'
 
 export function fundLevel(available: number, budget: number): FundLevel {

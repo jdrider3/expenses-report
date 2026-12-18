@@ -3,13 +3,13 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { useBoardPath } from './useBoardPath'
 
-// The first-run guide: four steps on Recurrentes (ingresos, gastos fijos, presupuesto, ahorro), one on Meses (create
+// The first-run guide: four steps on Plan Mensual (ingresos, gastos fijos, presupuesto, ahorro), one on Meses (create
 // the first month) and one on the month that was just created. The step lives in sessionStorage, under the account's
 // own key so nobody inherits another person's place, and a reload keeps it; whether the guide is closed for good
 // lives in the account (users.tour_done).
 export const STEP = { ingresos: 0, fijos: 1, presupuesto: 2, ahorro: 3, crearMes: 4, mes: 5 } as const
 export const TOTAL_STEPS = Object.keys(STEP).length
-/** Steps drawn over Recurrentes: the first four. */
+/** Steps drawn over Plan Mensual: the first four. */
 export const isPlantillasStep = (step: number | null): step is number => step !== null && step <= STEP.ahorro
 
 /** What a step lights up: the `tour` prop of a Section (or a data-tour attribute) with the same name. */

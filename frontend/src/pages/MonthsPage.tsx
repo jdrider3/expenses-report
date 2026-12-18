@@ -44,7 +44,7 @@ export default function MonthsPage() {
   useEffect(() => { load() }, [load])
   // A board with no months, for someone who never closed the first-run guide, starts with it.
   useEffect(() => { if (loaded && months.length === 0 && tour.shouldStart) tour.start() }, [loaded, months.length, tour.shouldStart, tour.start])
-  // The plantilla holds the default budget for Otros gastos; the user can still adjust it per month.
+  // The plantilla holds the default budget for Gastos del día a día; the user can still adjust it per month.
   useEffect(() => { api.getFundSettings().then(setFund).catch((e) => setError(e.message)) }, [])
   // Same for the starting Ahorro of the month.
   useEffect(() => { api.getSavingsSettings().then((s) => setSavingsDefault(s.defaultBase)).catch((e) => setError(e.message)) }, [])
@@ -108,7 +108,7 @@ export default function MonthsPage() {
             <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={copyPrevious} onChange={(e) => setCopyPrevious(e.target.checked)} />
             <span>
               Copiar montos del mes anterior
-              <span className="block text-xs text-zinc-500">Si lo desmarcas, se usan los montos de las plantillas. El presupuesto para Otros gastos y el ahorro fijo arrancan con el valor de la plantilla; el presupuesto queda fijo al crear el mes y el ahorro fijo se puede cambiar mientras esté abierto.</span>
+              <span className="block text-xs text-zinc-500">Si lo desmarcas, se usan los montos del Plan Mensual. El presupuesto para Gastos del día a día y el ahorro fijo arrancan con el valor del Plan Mensual; el presupuesto queda fijo al crear el mes y el ahorro fijo se puede cambiar mientras esté abierto.</span>
             </span>
           </label>
         </form>
@@ -138,7 +138,7 @@ export default function MonthsPage() {
           step={STEP.crearMes} target="crear-mes" title="Crea tu primer mes"
           onBack={() => tour.go(STEP.ahorro)} onSkip={() => { void tour.finish() }}
         >
-          <p>Ya tienes tus recurrentes listos. Elige el año y el mes: el presupuesto y el ahorro fijo vienen de lo que acabas de configurar y puedes ajustarlos aquí. Cuando estés listo, pulsa <strong>Crear</strong>.</p>
+          <p>Ya tienes tu Plan Mensual listo. Elige el año y el mes: el presupuesto y el ahorro fijo vienen de lo que acabas de configurar y puedes ajustarlos aquí. Cuando estés listo, pulsa <strong>Crear</strong>.</p>
         </Coachmark>
       )}
     </main>

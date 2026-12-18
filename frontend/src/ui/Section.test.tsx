@@ -42,8 +42,8 @@ describe('Section', () => {
   })
 
   it('applies the extra className to the card', () => {
-    render(<Section title="Otros gastos" className="lg:col-span-12">x</Section>)
-    expect(screen.getByRole('region', { name: 'Otros gastos' })).toHaveClass('lg:col-span-12')
+    render(<Section title="Gastos del día a día" className="lg:col-span-12">x</Section>)
+    expect(screen.getByRole('region', { name: 'Gastos del día a día' })).toHaveClass('lg:col-span-12')
   })
 })
 

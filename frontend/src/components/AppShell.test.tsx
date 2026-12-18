@@ -29,7 +29,7 @@ describe('AppShell', () => {
   it.each([
     ['/tableros/1', 'Meses'],
     ['/tableros/1/meses/3', 'Meses'],
-    ['/tableros/1/plantillas', 'Recurrentes'],
+    ['/tableros/1/plantillas', 'Plan Mensual'],
     ['/tableros/1/deudas/4', 'Deudas'],
   ])('marks the feature at %s', (path, name) => {
     renderAt(path)
@@ -41,7 +41,7 @@ describe('AppShell', () => {
   it('keeps the rail inside the open board', () => {
     renderAt('/tableros/2/deudas')
     expect(rail().getByRole('link', { name: 'Meses' })).toHaveAttribute('href', '/tableros/2')
-    expect(rail().getByRole('link', { name: 'Recurrentes' })).toHaveAttribute('href', '/tableros/2/plantillas')
+    expect(rail().getByRole('link', { name: 'Plan Mensual' })).toHaveAttribute('href', '/tableros/2/plantillas')
   })
 
   it('ends the breadcrumb with what the page names, linking back to its feature', () => {
@@ -87,7 +87,7 @@ describe('AppShell on a phone', () => {
   it('has no way back on the start page of a feature', () => {
     stubScreen(true)
     renderAt('/tableros/1/plantillas')
-    expect(screen.getByRole('banner')).toHaveTextContent('Recurrentes')
+    expect(screen.getByRole('banner')).toHaveTextContent('Plan Mensual')
     expect(screen.queryByRole('link', { name: /^Volver/ })).not.toBeInTheDocument()
   })
 

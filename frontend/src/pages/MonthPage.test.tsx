@@ -111,7 +111,7 @@ describe('MonthPage', () => {
     setup()
     await screen.findByRole('heading', { level: 1 })
     expect(screen.getByRole('region', { name: 'Resumen del mes' })).toBeInTheDocument()
-    for (const name of ['Gastos fijos y personales', 'Ingresos', 'Presupuesto para Otros gastos', 'Otros gastos']) {
+    for (const name of ['Gastos fijos y personales', 'Ingresos', 'Presupuesto para Gastos del día a día', 'Gastos del día a día']) {
       expect(screen.getByRole('region', { name })).toBeInTheDocument()
     }
   })

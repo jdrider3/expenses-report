@@ -54,7 +54,7 @@ describe('Gastos fijos: categories and compact columns', () => {
   })
 })
 
-describe('Otros gastos: category tag', () => {
+describe('Gastos del día a día: category tag', () => {
   it('shows a colored badge and the category name in the Categoría column', () => {
     render(
       <OtherExpensesTable

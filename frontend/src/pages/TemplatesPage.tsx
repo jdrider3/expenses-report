@@ -114,8 +114,8 @@ export default function TemplatesPage() {
 
   const heading = (
     <div>
-      <h1 className="text-2xl font-medium">Gastos e ingresos recurrentes</h1>
-      <p className="mt-1 text-zinc-600">Se copian a cada mes nuevo. Cambiarlos no modifica meses ya creados.</p>
+      <h1 className="text-2xl font-medium">Plan Mensual</h1>
+      <p className="mt-1 text-zinc-600">Tus ingresos y gastos de cada mes se copian a cada mes nuevo. Cambiarlos no modifica meses ya creados.</p>
       {tour.eligible && tour.step === null && !readOnly && (
         <button type="button" className="mt-2 text-sm text-primary underline" onClick={tour.start}>Ver guía de nuevo</button>
       )}
@@ -125,7 +125,7 @@ export default function TemplatesPage() {
   const fundForm = (
     <>
       <p className="px-4 pb-1 text-xs text-zinc-500">
-        Presupuesto disponible para Otros gastos. Se propone al crear cada mes y queda fijo en ese mes.
+        Presupuesto disponible para Gastos del día a día. Se propone al crear cada mes y queda fijo en ese mes.
       </p>
       {fund && (
         <form
@@ -236,7 +236,7 @@ export default function TemplatesPage() {
         )}
       </Section>
 
-      <Section title="Presupuesto para Otros gastos" tour="presupuesto">
+      <Section title="Presupuesto para Gastos del día a día" tour="presupuesto">
         {fundForm}
       </Section>
 

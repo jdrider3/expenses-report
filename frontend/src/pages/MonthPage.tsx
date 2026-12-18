@@ -81,7 +81,7 @@ function Month({ id }: { id: number }) {
     <>
       {tour.step === STEP.mes && (
         <Coachmark step={STEP.mes} target="mes" title="Así llevas tu mes" onNext={() => { void tour.finish() }} nextLabel="Entendido" onSkip={() => { void tour.finish() }}>
-          <p>Aquí ves tu saldo y tu ahorro. Marca los gastos fijos como pagados cuando los pagues y agrega tus gastos del día en <strong>{phone ? 'Diarios' : 'Otros gastos'}</strong>.</p>
+          <p>Aquí ves tu saldo y tu ahorro. Marca los gastos fijos como pagados cuando los pagues y agrega tus gastos del día en <strong>{phone ? 'Diario' : 'Gastos del día a día'}</strong>.</p>
         </Coachmark>
       )}
       {closing && (

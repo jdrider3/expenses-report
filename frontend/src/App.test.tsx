@@ -87,7 +87,7 @@ describe('App: what each role sees', () => {
     renderApp('/')
     expect(await screen.findByText('pantalla de meses')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Meses' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Recurrentes' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Plan Mensual' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Usuarios' })).not.toBeInTheDocument()
   })
 
@@ -115,7 +115,7 @@ describe('App: what each role sees', () => {
     expect(await screen.findByText('pantalla de usuarios')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Usuarios' })).toHaveAttribute('href', '/usuarios')
     expect(screen.queryByRole('link', { name: 'Meses' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Recurrentes' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Plan Mensual' })).not.toBeInTheDocument()
   })
 
   it.each(['/plantillas', '/meses/3', '/'])('keeps the admin away from the financial page %s', async (path) => {

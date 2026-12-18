@@ -718,7 +718,7 @@ func TestAShortfallLowersTheFixedAhorroAndClosesWithIt(t *testing.T) {
 
 func TestTheFixedAhorroHasACeiling(t *testing.T) {
 	s := newStore(t)
-	id := settledMonth(t, s, 2026, 1, 1000, 300, 0) // 700 can be saved at most (no budget for Otros gastos)
+	id := settledMonth(t, s, 2026, 1, 1000, 300, 0) // 700 can be saved at most (no budget for Gastos del día a día)
 	for _, c := range []struct {
 		name  string
 		value int

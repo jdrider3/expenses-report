@@ -17,7 +17,7 @@ function Pill({ flow, label, children }: { flow: Flow; label: string; children: 
   )
 }
 
-const FORMULA = 'ingresos − gastos fijos − otros gastos − ahorro fijo'
+const FORMULA = 'ingresos − gastos fijos − gastos del día a día − ahorro fijo'
 
 // The saldo with its calculation one click away: hovering gives the formula, clicking shows it with the month's numbers.
 export function SaldoValue({ s }: { s: Summary }) {
@@ -31,7 +31,7 @@ export function SaldoValue({ s }: { s: Summary }) {
   const rows: [string, string][] = [
     ['Ingresos esperados', formatCOP(s.ingresosEsperados)],
     ['− Gastos fijos', formatCOP(s.gastosFijos)],
-    ['− Otros gastos', formatCOP(s.gastadoFondo)],
+    ['− Gastos del día a día', formatCOP(s.gastadoFondo)],
     ['− Ahorro fijo', formatCOP(s.ahorroFijo)],
   ]
   return (
@@ -80,7 +80,7 @@ export default function SummaryBox({ s }: { s: Summary }) {
       <div className="flex flex-wrap gap-3">
         <Pill flow="in" label="Ingresos esperados">{SIGN.in} {formatCOP(s.ingresosEsperados)}</Pill>
         <Pill flow="out" label="Gastos fijos">{SIGN.out} {formatCOP(s.gastosFijos)}</Pill>
-        <Pill flow="out" label="Otros gastos">{SIGN.out} {formatCOP(s.gastadoFondo)}</Pill>
+        <Pill flow="out" label="Gastos del día a día">{SIGN.out} {formatCOP(s.gastadoFondo)}</Pill>
       </div>
     </section>
   )

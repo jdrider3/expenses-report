@@ -59,7 +59,7 @@ export function PhoneTemplates({ loading, loaded, incomes, fixed, fundForm, savi
   return (
     <>
       <div data-tour={tab} className="space-y-2 overflow-clip rounded-3xl bg-page p-1">
-        <Tabs label="Secciones de recurrentes" tabs={TABS} selected={tab} panelId="templates-panel" onSelect={setChosen} locked={guided} />
+        <Tabs label="Secciones del Plan Mensual" tabs={TABS} selected={tab} panelId="templates-panel" onSelect={setChosen} locked={guided} />
         <div role="tabpanel" id="templates-panel" aria-labelledby={`tab-${tab}`} className="space-y-2">
           {loading && (tab === 'ingresos' || tab === 'fijos') && <p className="px-2 py-4 text-zinc-500">Cargando…</p>}
           {tab === 'ingresos' && list(incomes.map((tpl) => (
@@ -68,8 +68,8 @@ export function PhoneTemplates({ loading, loaded, incomes, fixed, fundForm, savi
           {tab === 'fijos' && list(fixed.map((tpl) => (
             <Row key={tpl.id} template={{ kind: 'fixed', tpl }} sub={`${tpl.category || 'Sin categoría'} · día ${tpl.dueDay}`}
               onOpen={() => setOpen({ kind: 'fixed', tpl })} />
-          )), loaded && 'Sin gastos fijos recurrentes.')}
-          {tab === 'presupuesto' && <section aria-label="Presupuesto para Otros gastos" className="rounded-3xl bg-white py-3">{fundForm}</section>}
+          )), loaded && 'Sin gastos fijos en el plan.')}
+          {tab === 'presupuesto' && <section aria-label="Presupuesto para Gastos del día a día" className="rounded-3xl bg-white py-3">{fundForm}</section>}
           {tab === 'ahorro' && <section aria-label="Ahorro" className="rounded-3xl bg-white py-3">{savingsForm}</section>}
         </div>
       </div>

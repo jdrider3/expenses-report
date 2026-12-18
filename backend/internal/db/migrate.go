@@ -21,7 +21,7 @@ var columnMigrations = []struct{ table, column, def string }{
 	{"incomes", "carry_from_month_id", "INTEGER"},
 	// The Microsoft identity linked to an account, like google_sub.
 	{"users", "microsoft_sub", "TEXT"},
-	// Whether the person has finished or skipped the first-run guide of the Recurrentes page.
+	// Whether the person has finished or skipped the first-run guide of the Plan Mensual page.
 	{"users", "tour_done", "INTEGER NOT NULL DEFAULT 0"},
 	// For databases moved to boards before boards had an icon.
 	{"boards", "icon", "TEXT NOT NULL DEFAULT 'personal'"},

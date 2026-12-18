@@ -26,7 +26,7 @@ type Summary struct {
 	// AhorroPosible is what could go to the goal: the fixed Ahorro plus what is left of the Saldo, never below 0.
 	AhorroPosible int `json:"ahorroPosible"`
 	// AhorroMaximo is the most the fixed Ahorro can be for the month to add up: what is left of the expected income
-	// after the fixed expenses and the budget for Otros gastos, never below 0.
+	// after the fixed expenses and the budget for Gastos del día a día, never below 0.
 	AhorroMaximo int `json:"ahorroMaximo"`
 	// PorcentajeMeta is AhorroPosible as a rounded percent of the goal. It may exceed 100; 0 without a goal.
 	PorcentajeMeta int `json:"porcentajeMeta"`

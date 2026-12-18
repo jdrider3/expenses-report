@@ -47,7 +47,7 @@ function AmountField({ id, label, ariaLabel, value, onChange }: { id: string; la
   )
 }
 
-// Steps 0-3 of the first-run guide, over the Recurrentes page. Each one has a form that saves for real, so what the
+// Steps 0-3 of the first-run guide, over the Plan Mensual page. Each one has a form that saves for real, so what the
 // person adds shows in the table behind it, and Siguiente waits until there is something there.
 export function PlantillasTour(p: Props) {
   const tour = useTour()
@@ -76,7 +76,7 @@ export function PlantillasTour(p: Props) {
     const { value: fund, saved } = p.fund
     const ready = saved || (!!fund && (fund.aporte1 > 0 || fund.aporte2 > 0))
     return (
-      <Coachmark {...frame} target="presupuesto" title="Presupuesto para Otros gastos" nextDisabled={!ready} nextHint="Guarda el presupuesto para continuar (puede ser 0).">
+      <Coachmark {...frame} target="presupuesto" title="Presupuesto para Gastos del día a día" nextDisabled={!ready} nextHint="Guarda el presupuesto para continuar (puede ser 0).">
         <p>Cuánto separas para los gastos del día a día: mercado, salidas, imprevistos. Quincenal o mensual.</p>
         {fund && (
           <SettingForm setting={p.fund} submitLabel="Guardar presupuesto">

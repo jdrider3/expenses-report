@@ -44,7 +44,7 @@ describe('CloseReportView', () => {
     expect(screen.queryByText(/seguían pendientes/)).not.toBeInTheDocument()
   })
 
-  it('flags an exceeded Otros gastos budget and a negative saldo', () => {
+  it('flags an exceeded Gastos del día a día budget and a negative saldo', () => {
     render(<CloseReportView report={report({ summary: summary({ disponibleFondo: -1, saldoMes: -300_000 }), destination: 'Siguiente' })} />)
     expect(screen.getByText(/Excedido/)).toBeInTheDocument()
     expect(screen.getByText(money(-300_000))).toHaveClass('text-neg')

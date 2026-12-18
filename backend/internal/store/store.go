@@ -141,7 +141,7 @@ func (s *Scope) DeleteMonth(id int64) error {
 
 // CreateMonth creates a month from the active templates. If copyPrevious is set,
 // amounts come from the most recent earlier month (matched by template id).
-// fund is the budget for Otros gastos: Quincenal creates two contributions, Mensual one.
+// fund is the budget for Gastos del día a día: Quincenal creates two contributions, Mensual one.
 // The contributions are set here and never edited afterwards.
 func (s *Scope) CreateMonth(year, month int, copyPrevious bool, fund FundSettings) (int64, error) {
 	return s.CreateMonthWithSavings(context.Background(), year, month, copyPrevious, fund, nil)
@@ -296,14 +296,14 @@ func (s *Scope) CreateMonthWithSavings(ctx context.Context, year, month int, cop
 }
 
 // savingsFit refuses a fixed Ahorro that the month's income could never cover together with its fixed expenses and the
-// budget for Otros gastos: there is a ceiling, and the message gives the numbers behind it.
+// budget for Gastos del día a día: there is a ceiling, and the message gives the numbers behind it.
 func savingsFit(q queryer, board, month int64) error {
 	d, err := getMonth(q, board, month)
 	if err != nil {
 		return err
 	}
 	if s := d.Summary; s.AhorroPlaneado > s.AhorroMaximo {
-		return fmt.Errorf("%w: el ahorro fijo no puede superar %s, lo que queda de los ingresos (%s) después de los gastos fijos (%s) y del presupuesto para Otros gastos (%s). Baja el ahorro fijo (también el de Plantillas) o agrega ingresos",
+		return fmt.Errorf("%w: el ahorro fijo no puede superar %s, lo que queda de los ingresos (%s) después de los gastos fijos (%s) y del presupuesto para Gastos del día a día (%s). Baja el ahorro fijo (también el del Plan Mensual) o agrega ingresos",
 			ErrInvalid, pesos(s.AhorroMaximo), pesos(s.IngresosEsperados), pesos(s.GastosFijos), pesos(s.PresupuestoFondo))
 	}
 	return nil
@@ -511,7 +511,7 @@ func (s *Scope) DeleteVariable(id int64) error {
 	})
 }
 
-// ---------- Fund settings (plantilla of the budget for Otros gastos) ----------
+// ---------- Fund settings (plantilla of the budget for Gastos del día a día) ----------
 
 // normalized validates the settings; an empty frequency means Quincenal, and Mensual ignores Aporte2.
 func (f FundSettings) normalized() (FundSettings, error) {
