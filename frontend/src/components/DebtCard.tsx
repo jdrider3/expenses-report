@@ -51,7 +51,7 @@ export function DebtCard({ debt, showEntity = true }: { debt: Debt; showEntity?:
       <div className="flex items-center gap-3">
         <DebtBadge name={debt.name} />
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-base font-medium">
+          <h3 className="truncate text-base font-medium max-md:whitespace-normal">
             <Link className="text-primary after:absolute after:inset-0 after:rounded-3xl hover:underline" to={boardPath(`/deudas/${debt.id}`)}>
               {debt.name}
             </Link>

@@ -8,7 +8,7 @@ import { fixed, income, monthDetail, summary, variable } from '../../test/fixtur
 import { money } from '../../test/format'
 import { stubScreen } from '../../test/screen'
 import { ReadOnlyContext } from '../../ui/readOnly'
-import { TOAST_MS } from './PhoneMonth'
+import { TOAST_MS } from './UndoBar'
 
 vi.mock('../../api', () => ({
   api: {

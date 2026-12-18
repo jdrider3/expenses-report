@@ -5,12 +5,14 @@ interface Props {
   onClose: () => void
   /** Whether Esc closes it. Turn it off for a dialog whose content cannot be shown again (a temporary password). */
   dismissable?: boolean
+  /** Sits at the bottom edge on a phone, like a sheet. */
+  docked?: boolean
   children: ReactNode
 }
 
 // Native <dialog> as a modal (focus trap and Esc come for free), titled for assistive technology. Mount it when it is
 // needed and unmount it from onClose.
-export function Modal({ title, onClose, dismissable = true, children }: Props) {
+export function Modal({ title, onClose, dismissable = true, docked = false, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
 
@@ -23,7 +25,7 @@ export function Modal({ title, onClose, dismissable = true, children }: Props) {
       ref={ref}
       aria-labelledby={titleId}
       onCancel={(e) => { e.preventDefault(); if (dismissable) onClose() }}
-      className="m-auto w-[min(92vw,28rem)] rounded-3xl bg-white p-6 text-zinc-900 shadow-xl backdrop:bg-black/40"
+      className={`m-auto w-[min(92vw,28rem)] rounded-3xl bg-white p-6 text-zinc-900 shadow-xl backdrop:bg-black/40 ${docked ? 'max-md:mx-0 max-md:mb-0 max-md:w-full max-md:max-w-full max-md:rounded-b-none' : ''}`}
     >
       <h2 id={titleId} className="text-lg font-medium text-primary">{title}</h2>
       {children}

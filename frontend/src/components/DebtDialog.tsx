@@ -67,8 +67,8 @@ export function DebtDialog({ title, initial, onSubmit, onClose }: Props) {
   )
 
   return (
-    <Modal title={title} onClose={onClose}>
-      <form onSubmit={submit} className="mt-4 grid max-h-[70vh] grid-cols-2 gap-3 overflow-y-auto p-1">
+    <Modal title={title} onClose={onClose} docked>
+      <form onSubmit={submit} className="mt-4 grid max-h-[70vh] grid-cols-1 gap-3 sm:grid-cols-2 overflow-y-auto p-1">
         <label className={modalLabel}>
           Nombre
           <input required maxLength={200} className={field} value={values.name} onChange={(e) => set({ name: e.target.value })} />
@@ -109,14 +109,14 @@ export function DebtDialog({ title, initial, onSubmit, onClose }: Props) {
         </label>
         {money('payment', 'Valor de la cuota')}
         {money('insurance', 'Seguros y otros cargos')}
-        <p className="col-span-2 text-xs text-zinc-500">
+        <p className="col-span-full text-xs text-zinc-500">
           Los seguros son opcionales y hacen parte de la cuota. Si no los separas, se cuentan como abono a capital y la tabla puede terminar un poco antes.
         </p>
         {count('nextNumber', 'Cuota actual (la próxima a pagar)', 1)}
         {count('totalCuotas', 'Total de cuotas', 1, 600)}
         <DaySlider aria-label="Día de pago" caption="Día de pago" value={values.dueDay} onChange={(dueDay) => set({ dueDay })} />
-        {error && <p role="alert" className="col-span-2 text-sm text-neg">{error}</p>}
-        <div className="col-span-2 flex justify-end gap-2">
+        {error && <p role="alert" className="col-span-full text-sm text-neg">{error}</p>}
+        <div className="col-span-full flex justify-end gap-2">
           <button type="button" className={modalCancel} onClick={onClose}>Cancelar</button>
           <button type="submit" disabled={busy} className={btn.filled}>Guardar</button>
         </div>

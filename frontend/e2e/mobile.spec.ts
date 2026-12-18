@@ -228,16 +228,80 @@ test('the bottom bar reaches Recurrentes, Deudas and back', async ({ page }) => 
   await expect(page).toHaveURL(new RegExp(`/meses/${monthId}$`))
 })
 
-test('a debt shows its amortization table and the way back', async ({ page }) => {
+async function newDebt(name: string) {
+  const { debt } = await post<{ debt: { id: number } }>(`/api/boards/${board}/debts`, {
+    name, entity: 'Banco Ejemplo', originalAmount: 12_000_000, balance: 9_000_000, rate: 1.5, rateType: 'MV',
+    payment: 300_000, insurance: 10_000, nextNumber: 5, totalCuotas: 48, dueDay: 5,
+  })
+  return `/tableros/${board}/deudas/${debt.id}`
+}
+
+test('a debt has one line per cuota, each with its parts behind a tap', async ({ page }) => {
   await page.goto(`/tableros/${board}/deudas`)
+  await expectPhoneLayout(page)
   await page.getByRole('link', { name: 'Crédito de prueba' }).click()
 
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Crédito de prueba')
-  await expect(page.getByRole('region', { name: 'Tabla de amortización' })).toBeVisible()
+  const cuotas = page.getByRole('region', { name: 'Tabla de amortización' })
+  await expect(page.getByRole('table')).toHaveCount(0)
+  await cuotas.getByRole('button', { name: /^Cuota 13 / }).click()
+  await expect(cuotas.getByText('Saldo después')).toBeVisible()
+  await expectPhoneLayout(page)
+  await cuotas.getByRole('button', { name: /restantes$/ }).click()
+  await expect(cuotas.getByRole('button', { name: /^Cuota 20 / })).toBeVisible()
   await expectPhoneLayout(page)
 
   await topBar(page).getByRole('link', { name: 'Volver a Deudas' }).click()
   await expect(page).toHaveURL(/\/deudas$/)
+})
+
+test('a payment is confirmed before it is recorded, and undone', async ({ page }) => {
+  await page.goto(await newDebt(`Moto ${Date.now()}`))
+  await page.getByRole('button', { name: 'Registrar pago' }).click()
+  await sheet(page, 'Registrar pago').getByRole('button', { name: /^Confirmar pago/ }).click()
+  const history = page.getByRole('region', { name: 'Historial' })
+  await expect(history).toContainText('Cuota 5')
+
+  await page.getByRole('button', { name: 'Deshacer', exact: true }).click()
+  await expect(history).toHaveCount(0)
+})
+
+test('an abono is recorded and undone from the history', async ({ page }) => {
+  await page.goto(await newDebt(`Nevera ${Date.now()}`))
+  await page.getByRole('button', { name: 'Abono extraordinario' }).click()
+  const form = sheet(page, 'Abono extraordinario')
+  await form.getByLabel('Valor del abono').fill('500000')
+  await form.getByRole('button', { name: 'Guardar' }).click()
+  const history = page.getByRole('region', { name: 'Historial' })
+  await expect(history).toContainText('Abono extraordinario')
+
+  await history.getByRole('button', { name: 'Deshacer último' }).click()
+  await page.getByRole('dialog', { name: 'Deshacer el último movimiento' }).getByRole('button', { name: 'Deshacer' }).click()
+  await expect(history).toHaveCount(0)
+})
+
+test('a debt is added, edited and deleted', async ({ page }) => {
+  const name = `Sofá ${Date.now()}`
+  await page.goto(`/tableros/${board}/deudas`)
+  await page.getByRole('button', { name: 'Agregar deuda' }).click()
+  const add = sheet(page, 'Nueva deuda')
+  await add.getByLabel('Nombre').fill(name)
+  await add.getByLabel('Monto original').fill('2000000')
+  await add.getByLabel('Saldo actual').fill('2000000')
+  await add.getByLabel('Tasa de interés (%)').fill('0')
+  await add.getByLabel('Valor de la cuota').fill('200000')
+  await add.getByRole('button', { name: 'Guardar' }).click()
+
+  await page.getByRole('link', { name }).click()
+  await page.getByRole('button', { name: 'Editar deuda' }).click()
+  await sheet(page, 'Editar deuda').getByLabel('Nombre').fill(`${name} nuevo`)
+  await sheet(page, 'Editar deuda').getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${name} nuevo`)
+  await expectPhoneLayout(page)
+
+  await page.getByRole('button', { name: 'Eliminar deuda' }).click()
+  await page.getByRole('dialog', { name: 'Confirmar eliminación' }).getByRole('button', { name: 'Eliminar' }).click()
+  await expect(page).toHaveURL(/\/deudas$/)
+  await expect(page.getByRole('link', { name: `${name} nuevo` })).toHaveCount(0)
 })
 
 test('the inbox opens from the bottom bar and closes again', async ({ page }) => {
