@@ -13,7 +13,7 @@ import NotificationBell from './NotificationBell'
 // The app's features, in the order of the rail. A new feature is one more entry here (its route goes in App.tsx).
 // segment is the part of the address after the board; months are the start page, so theirs also covers "meses".
 const FEATURES = [
-  { segment: '', to: '/', label: 'Meses', d: PATHS.event },
+  { segment: '', to: '/', list: '/meses', label: 'Meses', d: PATHS.event },
   { segment: 'plantillas', to: '/plantillas', label: 'Recurrentes', d: PATHS.repeat },
   { segment: 'deudas', to: '/deudas', label: 'Deudas', d: PATHS.payments },
 ]
@@ -47,7 +47,7 @@ export default function AppShell({ selector, children }: Props) {
           {selector ? (
             <>
               {item && (
-                <Link to={boardPath(feature.to)} aria-label={`Volver a ${feature.label}`} className="grid size-11 shrink-0 place-items-center rounded-full text-primary">
+                <Link to={boardPath(feature.list ?? feature.to)} aria-label={`Volver a ${feature.label}`} className="grid size-11 shrink-0 place-items-center rounded-full text-primary">
                   <Icon d={PATHS.chevronRight} className="size-6 rotate-180" />
                 </Link>
               )}

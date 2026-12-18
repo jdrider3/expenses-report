@@ -81,7 +81,7 @@ describe('AppShell on a phone', () => {
     stubScreen(true)
     renderAt('/tableros/1/meses/3', 'Diciembre 2026')
     expect(screen.getByRole('banner')).toHaveTextContent('Meses')
-    expect(screen.getByRole('link', { name: 'Volver a Meses' })).toHaveAttribute('href', '/tableros/1')
+    expect(screen.getByRole('link', { name: 'Volver a Meses' })).toHaveAttribute('href', '/tableros/1/meses')
   })
 
   it('has no way back on the start page of a feature', () => {

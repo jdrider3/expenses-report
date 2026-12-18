@@ -8,6 +8,7 @@ import DebtsPage from './pages/DebtsPage'
 import LoginPage from './pages/LoginPage'
 import MonthPage from './pages/MonthPage'
 import MonthsPage from './pages/MonthsPage'
+import StartPage from './pages/StartPage'
 import TemplatesPage from './pages/TemplatesPage'
 import UsersPage from './pages/UsersPage'
 import { btn } from './ui/styles'
@@ -26,7 +27,8 @@ function Screens() {
   return (
     <Routes>
       <Route path="/tableros/:boardId" element={<BoardLayout />}>
-        <Route index element={<MonthsPage />} />
+        <Route index element={<StartPage />} />
+        <Route path="meses" element={<MonthsPage />} />
         <Route path="meses/:id" element={<MonthPage />} />
         <Route path="plantillas" element={<TemplatesPage />} />
         <Route path="deudas" element={<DebtsPage />} />

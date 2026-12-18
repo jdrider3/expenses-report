@@ -10,12 +10,15 @@ import ContributionsCard from '../components/ContributionsCard'
 import OtherExpensesTable from '../components/OtherExpensesTable'
 import { CloseMonthDialog } from '../components/CloseMonthDialog'
 import { CloseReportView } from '../components/CloseReportView'
+import { PhoneMonth } from '../components/phone/PhoneMonth'
+import type { SavingsChanges } from '../components/phone/SavingsTab'
 import { useReadOnly } from '../ui/readOnly'
 import { Section } from '../ui/Section'
 import { btn } from '../ui/styles'
 import { useBoardPath } from '../ui/useBoardPath'
 import { useBusy } from '../ui/useBusy'
 import { useCrumb } from '../ui/crumb'
+import { useIsPhone } from '../ui/useIsPhone'
 import { Coachmark } from '../ui/Coachmark'
 import { STEP, useTour } from '../ui/tour'
 
@@ -29,6 +32,7 @@ export default function MonthPage() {
   const [busy, run] = useBusy()
   const boardPath = useBoardPath()
   const readOnly = useReadOnly()
+  const phone = useIsPhone()
 
   useCrumb(d ? monthLabel(d.month.year, d.month.month) : '')
 
@@ -67,6 +71,31 @@ export default function MonthPage() {
         setActionError((err as Error).message)
       }
     })
+  }
+
+  const overlays = (
+    <>
+      {tour.step === STEP.mes && (
+        <Coachmark step={STEP.mes} target="mes" title="Así llevas tu mes" onNext={() => { void tour.finish() }} nextLabel="Entendido" onSkip={() => { void tour.finish() }}>
+          <p>Aquí ves tu saldo y tu ahorro. Marca los gastos fijos como pagados cuando los pagues y agrega tus gastos del día en <strong>{phone ? 'Diarios' : 'Otros gastos'}</strong>.</p>
+        </Coachmark>
+      )}
+      {closing && (
+        <CloseMonthDialog month={d} onCancel={() => setClosing(false)} onClosed={(next) => { setD(next); setClosing(false) }} />
+      )}
+    </>
+  )
+
+  if (phone) {
+    // Failures are shown by the sheet that asked.
+    const saveOnPhone = async (changes: SavingsChanges) => { setD(await api.setSavings(id, changes)) }
+    return (
+      <>
+        <PhoneMonth key={id} month={d} busy={busy} error={actionError} onReload={load} onSavings={saveOnPhone}
+          onCloseMonth={() => setClosing(true)} onReopen={reopen} />
+        {overlays}
+      </>
+    )
   }
 
   return (
@@ -112,14 +141,7 @@ export default function MonthPage() {
         <OtherExpensesTable className="xl:col-span-12" monthId={id} year={d.month.year} month={d.month.month} rows={d.variable} summary={d.summary} onChange={load} />
       </div>
       </fieldset>
-      {tour.step === STEP.mes && (
-        <Coachmark step={STEP.mes} target="mes" title="Así llevas tu mes" onNext={() => { void tour.finish() }} nextLabel="Entendido" onSkip={() => { void tour.finish() }}>
-          <p>Aquí ves tu saldo y tu ahorro. Marca los gastos fijos como pagados cuando los pagues y agrega tus gastos del día en <strong>Otros gastos</strong>.</p>
-        </Coachmark>
-      )}
-      {closing && (
-        <CloseMonthDialog month={d} onCancel={() => setClosing(false)} onClosed={(next) => { setD(next); setClosing(false) }} />
-      )}
+      {overlays}
     </main>
   )
 }

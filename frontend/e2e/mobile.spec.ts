@@ -5,7 +5,8 @@ const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch:
 
 test.use({ ...PHONE, storageState: stateFile('owner') })
 
-const NOW = new Date()
+// The browser runs on Bogotá time, so "the current month" has to be Bogotá's too.
+const NOW = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Bogota' }))
 let api: APIRequestContext
 let board: number
 
@@ -15,18 +16,28 @@ async function post<T>(url: string, data: unknown): Promise<T> {
   return (await res.json()) as T
 }
 
-test.beforeAll(async () => {
-  api = await request.newContext({ baseURL: APP_URL, storageState: stateFile('owner') })
-  board = (await post<{ id: number }>('/api/boards', { name: `Móvil ${Date.now()}`, icon: 'home' })).id
-  const base = `/api/boards/${board}`
-  const { month } = await post<{ month: { id: number } }>(`${base}/months`, {
+const today = `${NOW.getFullYear()}-${String(NOW.getMonth() + 1).padStart(2, '0')}-${String(NOW.getDate()).padStart(2, '0')}`
+
+async function newBoard(name: string) {
+  const { id } = await post<{ id: number }>('/api/boards', { name: `${name} ${Date.now()}`, icon: 'home' })
+  const { month } = await post<{ month: { id: number } }>(`/api/boards/${id}/months`, {
     year: NOW.getFullYear(), month: NOW.getMonth() + 1, copyPrevious: false,
     frequency: 'Mensual', aporte1: 1_200_000, aporte2: 0, savingsBase: 0,
   })
-  const day = `${NOW.getFullYear()}-${String(NOW.getMonth() + 1).padStart(2, '0')}-15`
-  await post(`${base}/incomes`, { monthId: month.id, source: 'Salario de prueba', amount: 5_200_000, status: 'Pendiente' })
-  await post(`${base}/fixed-expenses`, { monthId: month.id, category: 'Vivienda', concept: 'Arriendo de prueba', dueDate: day, amount: 1_500_000, status: 'Pendiente' })
-  await post(`${base}/variable-expenses`, { monthId: month.id, date: day, concept: 'Mercado de prueba', category: 'Comida', amount: 312_000 })
+  return { id, month: month.id }
+}
+
+let monthId: number
+
+test.beforeAll(async () => {
+  api = await request.newContext({ baseURL: APP_URL, storageState: stateFile('owner') })
+  const created = await newBoard('Móvil')
+  board = created.id
+  monthId = created.month
+  const base = `/api/boards/${board}`
+  await post(`${base}/incomes`, { monthId, source: 'Salario de prueba', amount: 5_200_000, status: 'Pendiente' })
+  await post(`${base}/fixed-expenses`, { monthId, category: 'Vivienda', concept: 'Arriendo de prueba', dueDate: today, amount: 1_500_000, status: 'Pendiente' })
+  await post(`${base}/variable-expenses`, { monthId, date: today, concept: 'Mercado de prueba', category: 'Comida', amount: 312_000 })
   await post(`${base}/debts`, {
     name: 'Crédito de prueba', entity: 'Banco Ejemplo', originalAmount: 24_000_000, balance: 18_400_000, rate: 16.5,
     rateType: 'EA', payment: 620_000, insurance: 18_000, nextNumber: 13, totalCuotas: 48, dueDay: 5,
@@ -48,28 +59,105 @@ async function expectPhoneLayout(page: Page) {
   expect(Math.round((box?.y ?? 0) + (box?.height ?? 0))).toBe(PHONE.viewport.height)
 }
 
-test('the list of months opens a month', async ({ page }) => {
+const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true })
+const panel = (page: Page) => page.getByRole('tabpanel')
+const row = (page: Page, name: string) => panel(page).getByRole('button', { name: new RegExp(name) })
+const sheet = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true })
+
+test('a board opens on the current month, and its name opens the list', async ({ page }) => {
   await page.goto(`/tableros/${board}`)
-  await expect(page.getByRole('heading', { name: 'Meses' })).toBeVisible()
-  await expect(bar(page).getByRole('link', { name: 'Meses' })).toHaveAttribute('aria-current', 'page')
+  await expect(page).toHaveURL(new RegExp(`/meses/${monthId}$`))
+  await expect(tab(page, 'Diarios')).toHaveAttribute('aria-selected', 'true')
   await expectPhoneLayout(page)
 
-  await page.getByRole('main').getByRole('listitem').getByRole('link').click()
-  await expect(page).toHaveURL(/\/meses\/\d+/)
-})
-
-test('the month page shows its money and the way back', async ({ page }) => {
-  await page.goto(`/tableros/${board}`)
-  await page.getByRole('main').getByRole('listitem').getByRole('link').click()
-
-  for (const name of ['Ingresos', 'Gastos fijos y personales', 'Otros gastos']) {
-    await expect(page.getByRole('region', { name, exact: true })).toBeVisible()
-  }
-  await expect(page.getByRole('cell', { name: 'Mercado de prueba' })).toBeVisible()
+  await page.getByRole('link', { name: /ver todos los meses/ }).click()
+  await expect(page.getByRole('heading', { name: 'Meses', exact: true })).toBeVisible()
   await expectPhoneLayout(page)
+  await page.getByRole('main').getByRole('listitem').getByRole('link').click()
+  await expect(page).toHaveURL(new RegExp(`/meses/${monthId}$`))
 
   await topBar(page).getByRole('link', { name: 'Volver a Meses' }).click()
-  await expect(page).toHaveURL(new RegExp(`/tableros/${board}$`))
+  await expect(page).toHaveURL(new RegExp(`/tableros/${board}/meses$`))
+})
+
+test('every tab of the month fits the screen', async ({ page }) => {
+  await page.goto(`/tableros/${board}`)
+  for (const [name, content] of [['Diarios', 'Mercado de prueba'], ['Fijos', 'Arriendo de prueba'], ['Ingresos', 'Salario de prueba'], ['Ahorro', 'Ahorro posible']]) {
+    await tab(page, name).click()
+    await expect(panel(page)).toContainText(content)
+    await expectPhoneLayout(page)
+  }
+})
+
+test('a fixed expense is marked paid from its sheet, and undone', async ({ page }) => {
+  await page.goto(`/tableros/${board}`)
+  await tab(page, 'Fijos').click()
+  await row(page, 'Arriendo de prueba').click()
+  await sheet(page, 'Arriendo de prueba').getByRole('button', { name: /^Marcar como pagado/ }).click()
+  await expect(row(page, 'Arriendo de prueba')).toContainText('Pagado')
+
+  await page.getByRole('button', { name: 'Deshacer' }).click()
+  await expect(row(page, 'Arriendo de prueba')).toContainText('Pendiente')
+})
+
+test('an income is marked received and stays so after a reload', async ({ page }) => {
+  const source = `Extra ${Date.now()}`
+  await page.goto(`/tableros/${board}`)
+  await tab(page, 'Ingresos').click()
+  await page.getByRole('button', { name: 'Agregar ingreso' }).click()
+  const add = sheet(page, 'Nuevo ingreso')
+  await add.getByLabel('Fuente').fill(source)
+  await add.getByLabel('Monto').fill('250000')
+  await add.getByRole('button', { name: 'Guardar' }).click()
+
+  await row(page, source).click()
+  await sheet(page, source).getByRole('button', { name: /^Marcar como recibido/ }).click()
+  await page.reload()
+  await tab(page, 'Ingresos').click()
+  await expect(row(page, source)).toContainText('Recibido')
+})
+
+test('a daily expense is added, edited and deleted', async ({ page }) => {
+  const concept = `Cine ${Date.now()}`
+  await page.goto(`/tableros/${board}`)
+  await page.getByRole('button', { name: 'Agregar gasto', exact: true }).click()
+  const add = sheet(page, 'Nuevo gasto')
+  await add.getByLabel('Concepto').fill(concept)
+  await add.getByLabel('Monto').fill('54000')
+  await add.getByRole('button', { name: 'Guardar' }).click()
+  await expect(row(page, concept)).toContainText('54.000')
+
+  await row(page, concept).click()
+  await sheet(page, concept).getByLabel('Monto').fill('61000')
+  await sheet(page, concept).getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(row(page, concept)).toContainText('61.000')
+
+  await row(page, concept).click()
+  await sheet(page, concept).getByRole('button', { name: 'Eliminar' }).click()
+  await page.getByRole('dialog', { name: 'Confirmar eliminación' }).getByRole('button', { name: 'Eliminar' }).click()
+  await expect(row(page, concept)).toHaveCount(0)
+})
+
+test('the savings goal is set from its sheet', async ({ page }) => {
+  await page.goto(`/tableros/${board}`)
+  await tab(page, 'Ahorro').click()
+  await page.getByRole('button', { name: 'Cambiar meta' }).click()
+  await sheet(page, 'Meta de ahorro').getByLabel('Monto').fill('3000000')
+  await sheet(page, 'Meta de ahorro').getByRole('button', { name: 'Guardar' }).click()
+  await expect(panel(page)).toContainText('% de la meta')
+})
+
+test('a month is closed and reopened from the end of its page', async ({ page }) => {
+  const other = await newBoard('Cierre')
+  await page.goto(`/tableros/${other.id}`)
+  await page.getByRole('button', { name: 'Cerrar mes' }).click()
+  await page.getByRole('dialog', { name: 'Cerrar mes' }).getByRole('button', { name: 'Cerrar mes' }).click()
+  await expect(page.getByRole('region', { name: 'Reporte de cierre' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Agregar gasto' })).toHaveCount(0)
+  await expectPhoneLayout(page)
+
+  await page.getByRole('button', { name: 'Reabrir mes' }).click()
+  await expect(page.getByRole('button', { name: 'Agregar gasto', exact: true })).toBeVisible()
 })
 
 test('the bottom bar reaches Recurrentes, Deudas and back', async ({ page }) => {
@@ -84,7 +172,7 @@ test('the bottom bar reaches Recurrentes, Deudas and back', async ({ page }) => 
   await expectPhoneLayout(page)
 
   await bar(page).getByRole('link', { name: 'Meses' }).click()
-  await expect(page.getByRole('heading', { name: 'Meses' })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/meses/${monthId}$`))
 })
 
 test('a debt shows its amortization table and the way back', async ({ page }) => {

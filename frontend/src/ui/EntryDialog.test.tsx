@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { stubScreen } from '../test/screen'
 import { EntryDialog, type EntryValues } from './EntryDialog'
 
 const setup = (over: Partial<Parameters<typeof EntryDialog>[0]> = {}) => {
@@ -98,5 +99,16 @@ describe('EntryDialog', () => {
     expect(dlg.getByRole('button', { name: 'Guardar' })).toBeDisabled()
     finish()
     await waitFor(() => expect(dlg.getByRole('button', { name: 'Guardar' })).toBeEnabled())
+  })
+})
+
+describe('EntryDialog on a phone', () => {
+  it('is a sheet from the bottom, closed by its button', async () => {
+    stubScreen(true)
+    const onClose = vi.fn()
+    render(<EntryDialog title="Nuevo gasto" nameLabel="Concepto" onSubmit={async () => {}} onClose={onClose} />)
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Nuevo gasto' })).getByRole('button', { name: 'Cerrar' }))
+    expect(onClose).toHaveBeenCalled()
+    vi.unstubAllGlobals()
   })
 })
