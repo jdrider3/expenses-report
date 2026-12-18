@@ -45,6 +45,9 @@ go test ./...
 ## Notas
 - Las cuentas nuevas empiezan con un tablero vacío: una guía de primer uso lleva a la persona por **Plan Mensual** (ingresos, gastos fijos, presupuesto y ahorro) y le hace crear su primer mes. Se puede saltar y volver a abrir con «Ver guía de nuevo».
 - **Crear mes** copia lo que está activo en el Plan Mensual; opcionalmente copia los montos del mes anterior.
+- **Deudas**: cada cuota pendiente aparece sola como gasto fijo, en el Plan Mensual y en cada mes desde el actual. Marcarla
+  como pagada en el mes es lo mismo que «Registrar pago» en la deuda, y se cambia solo desde Deudas. Si ya la habías
+  anotado a mano, bórrala para no contarla dos veces.
 - Saldo del mes = ingresos esperados − gastos fijos − gastos del día a día (lo realmente gastado). Los aportes al fondo común son
   solo informativos: fijan el presupuesto de Gastos del día a día (con alertas de color según lo que queda) pero no entran al saldo.
 - **Ahorro**: cada mes tiene un ahorro inicial (se propone desde **Plan Mensual**, donde también está la meta; se puede ajustar

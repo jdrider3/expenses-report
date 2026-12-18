@@ -7,7 +7,7 @@ import { DaySlider } from '../ui/DaySlider'
 import { MoneyInput } from '../ui/MoneyInput'
 import { btn, field } from '../ui/styles'
 import { useBusy } from '../ui/useBusy'
-import { errorMessage, toInt } from '../util'
+import { errorMessage, monthLabel, toInt } from '../util'
 
 interface Props {
   title: string
@@ -19,11 +19,21 @@ interface Props {
 
 const EMPTY: DebtInput = {
   name: '', entity: '', originalAmount: 0, balance: 0, rate: 0, rateType: 'EA',
-  payment: 0, insurance: 0, nextNumber: 1, totalCuotas: 12, dueDay: 1,
+  payment: 0, insurance: 0, nextNumber: 1, totalCuotas: 12, dueDay: 1, nextMonth: '',
 }
 
 type Amount = 'originalAmount' | 'balance' | 'payment' | 'insurance'
 type Count = 'nextNumber' | 'totalCuotas'
+
+// The next payment can be in this month or the next one; a debt being edited also keeps the month it has.
+function paymentMonths(current?: string) {
+  const now = new Date()
+  const options = [0, 1].map((ahead) => {
+    const d = new Date(now.getFullYear(), now.getMonth() + ahead, 1)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+  })
+  return current && !options.includes(current) ? [current, ...options] : options
+}
 
 export function DebtDialog({ title, initial, onSubmit, onClose }: Props) {
   const [values, setValues] = useState<DebtInput>(initial ?? EMPTY)
@@ -115,6 +125,17 @@ export function DebtDialog({ title, initial, onSubmit, onClose }: Props) {
         {count('nextNumber', 'Cuota actual (la próxima a pagar)', 1)}
         {count('totalCuotas', 'Total de cuotas', 1, 600)}
         <DaySlider aria-label="Día de pago" caption="Día de pago" value={values.dueDay} onChange={(dueDay) => set({ dueDay })} />
+        <label className={modalLabel}>
+          {initial ? 'Próximo pago' : 'Primer pago'}
+          <select className={field} value={values.nextMonth || paymentMonths()[0]} onChange={(e) => set({ nextMonth: e.target.value })}>
+            {paymentMonths(initial?.nextMonth).map((m) => (
+              <option key={m} value={m}>{monthLabel(Number(m.slice(0, 4)), Number(m.slice(5)))}</option>
+            ))}
+          </select>
+        </label>
+        <p className="col-span-full text-xs text-zinc-500">
+          La cuota aparece como gasto en Gastos fijos y en el Plan Mensual, así que no la agregues a mano.
+        </p>
         {error && <p role="alert" className="col-span-full text-sm text-neg">{error}</p>}
         <div className="col-span-full flex justify-end gap-2">
           <button type="button" className={modalCancel} onClick={onClose}>Cancelar</button>

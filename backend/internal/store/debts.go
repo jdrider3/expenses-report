@@ -36,6 +36,9 @@ type DebtInput struct {
 	NextNumber     int     `json:"nextNumber"`
 	TotalCuotas    int     `json:"totalCuotas"`
 	DueDay         int     `json:"dueDay"`
+	// NextMonth ("YYYY-MM") is the month the next cuota falls in. Empty means the current month for a new debt and
+	// no change for an existing one.
+	NextMonth string `json:"nextMonth"`
 }
 
 // Debt is a stored debt plus what its schedule says.
@@ -50,8 +53,6 @@ type Debt struct {
 	LastNumber  int    `json:"lastNumber"`
 	// Mismatch warns that the schedule ends more than one cuota away from TotalCuotas.
 	Mismatch bool `json:"mismatch"`
-
-	nextMonth string
 }
 
 // DebtRow is a remaining cuota with its due date.
@@ -146,13 +147,18 @@ func addMonth(month string) string {
 	return m.AddDate(0, 1, 0).Format(monthLayout)
 }
 
-// firstDueMonth is the month of the first due day on or after today.
-func firstDueMonth(today time.Time, day int) string {
-	month := today.Format(monthLayout)
-	if dueDate(month, 0, day) < today.Format(time.DateOnly) {
-		return addMonth(month)
+func monthOf(t time.Time) string { return t.In(bogota).Format(monthLayout) }
+
+// startMonth checks a month chosen for the next cuota: the current one or the one after it.
+func startMonth(month string, today time.Time) (string, error) {
+	current := monthOf(today)
+	switch month {
+	case "":
+		return current, nil
+	case current, addMonth(current):
+		return month, nil
 	}
-	return month
+	return "", invalid("el próximo pago debe ser este mes o el siguiente")
 }
 
 // describe fills what follows from the schedule and returns the remaining cuotas.
@@ -163,7 +169,7 @@ func (d *Debt) describe() ([]DebtRow, error) {
 	}
 	out := make([]DebtRow, len(rows))
 	for i, r := range rows {
-		out[i] = DebtRow{Date: dueDate(d.nextMonth, i, d.DueDay), Row: r}
+		out[i] = DebtRow{Date: dueDate(d.NextMonth, i, d.DueDay), Row: r}
 	}
 	d.Paid = len(out) == 0
 	if !d.Paid {
@@ -180,25 +186,32 @@ const debtColumns = `id,name,entity,original_amount,balance,rate,rate_type,payme
 func scanDebt(row interface{ Scan(...any) error }) (Debt, error) {
 	var d Debt
 	err := row.Scan(&d.ID, &d.Name, &d.Entity, &d.OriginalAmount, &d.Balance, &d.Rate, &d.RateType, &d.Payment,
-		&d.Insurance, &d.NextNumber, &d.TotalCuotas, &d.DueDay, &d.nextMonth)
+		&d.Insurance, &d.NextNumber, &d.TotalCuotas, &d.DueDay, &d.NextMonth)
 	if errors.Is(err, sql.ErrNoRows) {
 		return d, ErrNotFound
 	}
 	return d, err
 }
 
-// onDebt runs fn in a transaction on the user's debt with that id.
+func loadDebt(ctx context.Context, tx *sql.Tx, board, id int64) (Debt, error) {
+	return scanDebt(tx.QueryRowContext(ctx, `SELECT `+debtColumns+` FROM debts WHERE id=? AND board_id=?`, id, board))
+}
+
+// onDebt runs fn in a transaction on the user's debt with that id and then brings its fixed expenses up to date.
 func (s *Scope) onDebt(ctx context.Context, id int64, fn func(*sql.Tx, Debt) error) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	d, err := scanDebt(tx.QueryRowContext(ctx, `SELECT `+debtColumns+` FROM debts WHERE id=? AND board_id=?`, id, s.board))
+	d, err := loadDebt(ctx, tx, s.board, id)
 	if err != nil {
 		return err
 	}
 	if err := fn(tx, d); err != nil {
+		return err
+	}
+	if err := syncDebt(ctx, tx, s.board, id, fromMonth(monthOf(s.now()))); err != nil {
 		return err
 	}
 	return s.afterWrite(tx.Commit())
@@ -260,19 +273,34 @@ func (s *Scope) GetDebt(ctx context.Context, id int64) (*DebtDetail, error) {
 	return out, rows.Err()
 }
 
-// CreateDebt adds a debt. Its next cuota falls on the first due day on or after today.
+// CreateDebt adds a debt and puts its cuota in the open months from the current one on.
 func (s *Scope) CreateDebt(ctx context.Context, in DebtInput, today time.Time) (int64, error) {
 	if err := in.validate(); err != nil {
 		return 0, err
 	}
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO debts(board_id,name,entity,original_amount,balance,rate,rate_type,payment,insurance,next_number,total_installments,due_day,next_month)
+	month, err := startMonth(in.NextMonth, today)
+	if err != nil {
+		return 0, err
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("create debt: %w", err)
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `INSERT INTO debts(board_id,name,entity,original_amount,balance,rate,rate_type,payment,insurance,next_number,total_installments,due_day,next_month)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, s.board, in.Name, in.Entity, in.OriginalAmount, in.Balance, in.Rate, in.RateType,
-		in.Payment, in.Insurance, in.NextNumber, in.TotalCuotas, in.DueDay, firstDueMonth(today, in.DueDay))
+		in.Payment, in.Insurance, in.NextNumber, in.TotalCuotas, in.DueDay, month)
 	if err != nil {
 		return 0, fmt.Errorf("create debt: %w", err)
 	}
 	id, err := res.LastInsertId()
-	return id, s.afterWrite(err)
+	if err != nil {
+		return 0, fmt.Errorf("create debt: %w", err)
+	}
+	if err := syncDebt(ctx, tx, s.board, id, fromMonth(monthOf(today))); err != nil {
+		return 0, err
+	}
+	return id, s.afterWrite(tx.Commit())
 }
 
 // UpdateDebt corrects a debt. If anything that drives the schedule changes, the new values are the starting point
@@ -282,12 +310,27 @@ func (s *Scope) UpdateDebt(ctx context.Context, id int64, in DebtInput) error {
 		return err
 	}
 	return s.onDebt(ctx, id, func(tx *sql.Tx, old Debt) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE debts SET name=?,entity=?,original_amount=?,balance=?,rate=?,rate_type=?,payment=?,insurance=?,next_number=?,total_installments=?,due_day=?
+		month := old.NextMonth
+		if in.NextMonth != "" && in.NextMonth != old.NextMonth {
+			chosen, err := startMonth(in.NextMonth, s.now())
+			if err != nil {
+				return err
+			}
+			var paid string
+			if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(prev_next_month),'') FROM debt_entries WHERE debt_id=? AND kind='cuota'`, id).Scan(&paid); err != nil {
+				return fmt.Errorf("update debt: %w", err)
+			}
+			if chosen <= paid {
+				return invalid("la cuota de ese mes ya está pagada")
+			}
+			month = chosen
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE debts SET name=?,entity=?,original_amount=?,balance=?,rate=?,rate_type=?,payment=?,insurance=?,next_number=?,total_installments=?,due_day=?,next_month=?
 			WHERE id=?`, in.Name, in.Entity, in.OriginalAmount, in.Balance, in.Rate, in.RateType, in.Payment,
-			in.Insurance, in.NextNumber, in.TotalCuotas, in.DueDay, id); err != nil {
+			in.Insurance, in.NextNumber, in.TotalCuotas, in.DueDay, month, id); err != nil {
 			return fmt.Errorf("update debt: %w", err)
 		}
-		if old.terms() == in.terms() {
+		if old.terms() == in.terms() && old.NextMonth == month {
 			return nil
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE debt_entries SET locked=1 WHERE debt_id=?`, id); err != nil {
@@ -297,20 +340,34 @@ func (s *Scope) UpdateDebt(ctx context.Context, id int64, in DebtInput) error {
 	})
 }
 
-// DeleteDebt removes a debt and its history.
+// DeleteDebt removes a debt, its history and its unpaid fixed expenses. Paid ones stay as ordinary fixed expenses.
 func (s *Scope) DeleteDebt(ctx context.Context, id int64) error {
-	return s.afterWrite(checkRows(s.DB.ExecContext(ctx, `DELETE FROM debts WHERE id=? AND board_id=?`, id, s.board)))
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("delete debt: %w", err)
+	}
+	defer tx.Rollback()
+	if _, err := loadDebt(ctx, tx, s.board, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM fixed_expenses WHERE debt_id=? AND status='Pendiente'`, id); err != nil {
+		return fmt.Errorf("delete debt: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM debts WHERE id=?`, id); err != nil {
+		return fmt.Errorf("delete debt: %w", err)
+	}
+	return s.afterWrite(tx.Commit())
 }
 
 // record stores the entry with the state before it, then moves the debt to its new state.
 func record(ctx context.Context, tx *sql.Tx, before, after Debt, e DebtEntry) error {
 	if _, err := tx.ExecContext(ctx, `INSERT INTO debt_entries(debt_id,kind,date,number,amount,interest,strategy,prev_balance,prev_payment,prev_next_number,prev_total,prev_next_month)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, before.ID, e.Kind, e.Date, e.Number, e.Amount, e.Interest, e.Strategy,
-		before.Balance, before.Payment, before.NextNumber, before.TotalCuotas, before.nextMonth); err != nil {
+		before.Balance, before.Payment, before.NextNumber, before.TotalCuotas, before.NextMonth); err != nil {
 		return fmt.Errorf("record debt entry: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE debts SET balance=?,payment=?,next_number=?,total_installments=?,next_month=? WHERE id=?`,
-		after.Balance, after.Payment, after.NextNumber, after.TotalCuotas, after.nextMonth, before.ID); err != nil {
+		after.Balance, after.Payment, after.NextNumber, after.TotalCuotas, after.NextMonth, before.ID); err != nil {
 		return fmt.Errorf("move debt: %w", err)
 	}
 	return nil
@@ -322,26 +379,30 @@ var errDebtPaid = fmt.Errorf("%w: la deuda ya está pagada", ErrConflict)
 // one means it was already registered (a double click or another window).
 func (s *Scope) PayInstallment(ctx context.Context, id int64, number int, today time.Time) error {
 	return s.onDebt(ctx, id, func(tx *sql.Tx, d Debt) error {
-		rows, err := d.describe()
-		if err != nil {
-			return err
-		}
-		if len(rows) == 0 {
-			return errDebtPaid
-		}
-		if number != d.NextNumber {
+		if !d.Paid && d.Balance > 0 && number != d.NextNumber {
 			return fmt.Errorf("%w: esa cuota ya no es la siguiente; actualiza la página", ErrConflict)
 		}
-		next := rows[0]
-		after := d
-		after.Balance, after.NextNumber, after.nextMonth = next.Balance, d.NextNumber+1, addMonth(d.nextMonth)
-		// A schedule longer than the lender stated keeps its numbering valid.
-		if after.Balance > 0 {
-			after.TotalCuotas = max(d.TotalCuotas, after.NextNumber)
-		}
-		return record(ctx, tx, d, after, DebtEntry{
-			Kind: "cuota", Date: today.Format(time.DateOnly), Number: next.Number, Amount: next.Payment, Interest: next.Interest,
-		})
+		return payNext(ctx, tx, d, today)
+	})
+}
+
+func payNext(ctx context.Context, tx *sql.Tx, d Debt, today time.Time) error {
+	rows, err := d.describe()
+	if err != nil {
+		return err
+	}
+	if len(rows) == 0 {
+		return errDebtPaid
+	}
+	next := rows[0]
+	after := d
+	after.Balance, after.NextNumber, after.NextMonth = next.Balance, d.NextNumber+1, addMonth(d.NextMonth)
+	// A schedule longer than the lender stated keeps its numbering valid.
+	if after.Balance > 0 {
+		after.TotalCuotas = max(d.TotalCuotas, after.NextNumber)
+	}
+	return record(ctx, tx, d, after, DebtEntry{
+		Kind: "cuota", Date: today.Format(time.DateOnly), Number: next.Number, Amount: next.Payment, Interest: next.Interest,
 	})
 }
 
@@ -384,24 +445,39 @@ func (s *Scope) PayExtra(ctx context.Context, id int64, amount int, date, strate
 // UndoDebtEntry removes the latest entry and restores the debt as it was before it.
 func (s *Scope) UndoDebtEntry(ctx context.Context, id int64) error {
 	return s.onDebt(ctx, id, func(tx *sql.Tx, d Debt) error {
-		var entry int64
-		var locked bool
-		err := tx.QueryRowContext(ctx, `SELECT id,locked,prev_balance,prev_payment,prev_next_number,prev_total,prev_next_month
-			FROM debt_entries WHERE debt_id=? ORDER BY id DESC LIMIT 1`, id).
-			Scan(&entry, &locked, &d.Balance, &d.Payment, &d.NextNumber, &d.TotalCuotas, &d.nextMonth)
-		if errors.Is(err, sql.ErrNoRows) || (err == nil && locked) {
-			return fmt.Errorf("%w: no hay nada que deshacer", ErrConflict)
-		}
-		if err != nil {
-			return fmt.Errorf("read last entry: %w", err)
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE debts SET balance=?,payment=?,next_number=?,total_installments=?,next_month=? WHERE id=?`,
-			d.Balance, d.Payment, d.NextNumber, d.TotalCuotas, d.nextMonth, id); err != nil {
-			return fmt.Errorf("restore debt: %w", err)
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM debt_entries WHERE id=?`, entry); err != nil {
-			return fmt.Errorf("delete entry: %w", err)
-		}
-		return nil
+		return s.undoLast(ctx, tx, d)
 	})
+}
+
+func (s *Scope) undoLast(ctx context.Context, tx *sql.Tx, d Debt) error {
+	var entry int64
+	var locked bool
+	var kind string
+	err := tx.QueryRowContext(ctx, `SELECT id,kind,locked,prev_balance,prev_payment,prev_next_number,prev_total,prev_next_month
+		FROM debt_entries WHERE debt_id=? ORDER BY id DESC LIMIT 1`, d.ID).
+		Scan(&entry, &kind, &locked, &d.Balance, &d.Payment, &d.NextNumber, &d.TotalCuotas, &d.NextMonth)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && locked) {
+		return fmt.Errorf("%w: no hay nada que deshacer", ErrConflict)
+	}
+	if err != nil {
+		return fmt.Errorf("read last entry: %w", err)
+	}
+	if kind == "cuota" {
+		var closed bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM fixed_expenses f JOIN months m ON m.id=f.month_id
+			WHERE f.debt_id=? AND m.closed_at IS NOT NULL AND `+monthKey+`=?)`, d.ID, d.NextMonth).Scan(&closed); err != nil {
+			return fmt.Errorf("check closed month: %w", err)
+		}
+		if closed {
+			return fmt.Errorf("%w: ese pago está en un mes cerrado; reábrelo primero", ErrConflict)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE debts SET balance=?,payment=?,next_number=?,total_installments=?,next_month=? WHERE id=?`,
+		d.Balance, d.Payment, d.NextNumber, d.TotalCuotas, d.NextMonth, d.ID); err != nil {
+		return fmt.Errorf("restore debt: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM debt_entries WHERE id=?`, entry); err != nil {
+		return fmt.Errorf("delete entry: %w", err)
+	}
+	return nil
 }

@@ -5,6 +5,7 @@ import { FundFields } from '../components/FundFields'
 import { PhoneTemplates, type TemplatesTab } from '../components/phone/PhoneTemplates'
 import { PlantillasTour } from '../components/PlantillasTour'
 import { DaySlider } from '../ui/DaySlider'
+import { DebtLink } from '../ui/DebtLink'
 import { EntryDialog } from '../ui/EntryDialog'
 import type { EntryValues } from '../ui/EntryForm'
 import { PATHS, IconButton } from '../ui/icons'
@@ -36,6 +37,19 @@ function FixedRow({ tpl, onChange }: { tpl: FixedTemplate; onChange: () => void 
         {dirty && <IconButton label="Guardar" d={PATHS.check} tone="primary" onClick={async () => { await api.saveFixedTemplate(d); onChange() }} />}
         {!readOnly && <IconButton label="Eliminar" d={PATHS.trash} tone="danger" onClick={async () => { await api.deleteFixedTemplate(tpl.id); onChange() }} />}
       </td>
+    </tr>
+  )
+}
+
+function DebtRow({ tpl, debtId }: { tpl: FixedTemplate; debtId: number }) {
+  return (
+    <tr className={t.tr}>
+      <td className={t.td}>{tpl.category}</td>
+      <td className={t.td}>{tpl.concept}</td>
+      <td className={t.td}>{tpl.dueDay}</td>
+      <td className={`${t.td} text-right`}>{formatCOP(tpl.defaultAmount)}</td>
+      <td className={`${t.td} text-center`}>Sí</td>
+      <td className={`${t.td} text-right`}><DebtLink id={debtId} /></td>
     </tr>
   )
 }
@@ -227,7 +241,9 @@ export default function TemplatesPage() {
         <TableWrap>
           <table className={t.table}>
             <thead><tr><Th>Categoría</Th><Th>Concepto</Th><Th right>Día</Th><Th right>Monto</Th><Th>Activo</Th><Th /></tr></thead>
-            <tbody>{fixed.map((tpl) => <FixedRow key={`${tpl.id}-${JSON.stringify(tpl)}`} tpl={tpl} onChange={load} />)}</tbody>
+            <tbody>{fixed.map((tpl) => (tpl.debtId
+              ? <DebtRow key={`debt-${tpl.debtId}`} tpl={tpl} debtId={tpl.debtId} />
+              : <FixedRow key={`${tpl.id}-${JSON.stringify(tpl)}`} tpl={tpl} onChange={load} />))}</tbody>
           </table>
         </TableWrap>
         {!readOnly && (

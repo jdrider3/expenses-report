@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, type FixedTemplate, type IncomeTemplate } from '../api'
 import { moneyValue } from '../test/format'
@@ -221,5 +222,16 @@ describe('TemplatesPage when the screen changes width', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
     act(() => device.set(true))
     expect(screen.getByRole('tab', { name: 'Fijos' })).toHaveAttribute('aria-selected', 'true')
+  })
+})
+
+describe('TemplatesPage with a debt', () => {
+  it('shows its cuota without anything to edit', async () => {
+    vi.mocked(api.listFixedTemplates).mockResolvedValue([{ id: 0, debtId: 9, category: 'Deudas', concept: 'Carro', dueDay: 15, defaultAmount: 640_000, active: true }])
+    render(<MemoryRouter><TemplatesPage /></MemoryRouter>)
+    const row = within((await screen.findByText('Carro')).closest('tr') as HTMLElement)
+    expect(row.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(row.queryByRole('button')).not.toBeInTheDocument()
+    expect(row.getByRole('link', { name: 'Se cambia en Deudas' })).toBeInTheDocument()
   })
 })

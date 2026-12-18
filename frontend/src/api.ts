@@ -22,7 +22,7 @@ export type IncomeStatus = 'Pendiente' | 'Recibido' | 'N/A'
 export interface Month { id: number; year: number; month: number; savingsBase: number; closedAt?: string }
 // Plantilla for Ahorro: the default starting amount for new months and the goal.
 export interface SavingsSettings { defaultBase: number; goal: number }
-export interface FixedExpense { id: number; monthId: number; category: string; concept: string; dueDate: string; amount: number; status: FixedStatus }
+export interface FixedExpense { id: number; monthId: number; category: string; concept: string; dueDate: string; amount: number; status: FixedStatus; debtId?: number }
 // carry: the "Saldo del mes anterior" income created by closing the previous month.
 export interface Income { id: number; monthId: number; source: string; amount: number; status: IncomeStatus; carry: boolean }
 export interface Contribution { id: number; monthId: number; quincena: number; amount: number }
@@ -30,7 +30,7 @@ export interface VariableExpense { id: number; monthId: number; date: string; co
 // Budget for Gastos del día a día: Quincenal = two aportes, Mensual = one (aporte2 unused).
 export type FundFrequency = 'Quincenal' | 'Mensual'
 export interface FundSettings { frequency: FundFrequency; aporte1: number; aporte2: number }
-export interface FixedTemplate { id: number; category: string; concept: string; dueDay: number; defaultAmount: number; active: boolean }
+export interface FixedTemplate { id: number; category: string; concept: string; dueDay: number; defaultAmount: number; active: boolean; debtId?: number }
 export interface IncomeTemplate { id: number; source: string; defaultAmount: number; active: boolean }
 export type RateType = 'EA' | 'MV'
 // What an abono extraordinario reduces.
@@ -39,6 +39,8 @@ export type AbonoStrategy = 'plazo' | 'cuota'
 export interface DebtInput {
   name: string; entity: string; originalAmount: number; balance: number; rate: number; rateType: RateType
   payment: number; insurance: number; nextNumber: number; totalCuotas: number; dueDay: number
+  // "YYYY-MM" of the next cuota; empty means the current month for a new debt.
+  nextMonth: string
 }
 // nextPayment, nextDate, endDate and lastNumber are empty once paid. mismatch: the table ends away from totalCuotas.
 export interface Debt extends DebtInput {

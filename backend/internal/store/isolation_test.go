@@ -316,3 +316,39 @@ func TestAUserOnlySeesTheirOwnNotifications(t *testing.T) {
 		t.Fatalf("alice must keep hers: %v, %v", got, err)
 	}
 }
+
+func TestADebtReachesOnlyItsOwnBoard(t *testing.T) {
+	alice, bob := newPair(t)
+	alice.clock, bob.clock = debtNow, debtNow
+	hers, his := newMonth(t, alice, 2026, 1), newMonth(t, bob, 2026, 1)
+	id := addDebt(t, alice, sampleDebt())
+
+	d, err := bob.GetMonth(his)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range d.Fixed {
+		if e.DebtID != 0 {
+			t.Fatalf("bob sees %+v", e)
+		}
+	}
+	list, err := bob.ListFixedTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tpl := range list {
+		if tpl.DebtID != 0 {
+			t.Fatalf("bob's plantilla has %+v", tpl)
+		}
+	}
+	for _, e := range fixedOf(t, alice, hers) {
+		if e.DebtID == id {
+			e.Status = "Pagado"
+			if err := bob.SaveFixed(&e); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("bob pays alice's cuota: %v", err)
+			}
+			return
+		}
+	}
+	t.Fatal("alice has no cuota")
+}

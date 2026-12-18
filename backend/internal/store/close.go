@@ -235,6 +235,9 @@ func (s *Scope) ReopenMonth(ctx context.Context, id int64) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE months SET closed_at=NULL, close_destination=NULL, close_snapshot=NULL WHERE id=?`, id); err != nil {
 		return fmt.Errorf("reopen month: %w", err)
 	}
+	if err := syncDebts(ctx, tx, fromMonth(monthOf(s.now())), boardDebts, s.board); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("reopen month: %w", err)
 	}
