@@ -90,6 +90,7 @@ export function PhoneDebt({ detail, error, onPay, onUndo, onEdit, onAbono, onDel
   const { ask, dialog } = useConfirm()
   const next = schedule.find((r) => r.number === debt.nextNumber)
   const amount = next?.payment ?? debt.nextPayment
+  const paidIsLast = history[0]?.kind === 'cuota' && history[0].number === paid
 
   const confirm = () => {
     setPayError('')
@@ -206,7 +207,7 @@ export function PhoneDebt({ detail, error, onPay, onUndo, onEdit, onAbono, onDel
           </div>
         </Sheet>
       )}
-      {paid !== null && canUndo && <UndoBar key={paid} message={`Cuota ${paid} registrada`} onUndo={undo} onExpire={() => setPaid(null)} />}
+      {paid !== null && paidIsLast && canUndo && <UndoBar key={paid} message={`Cuota ${paid} registrada`} onUndo={undo} onExpire={() => setPaid(null)} />}
       {dialog}
     </main>
   )

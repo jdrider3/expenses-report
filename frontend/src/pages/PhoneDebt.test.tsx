@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, type DebtDetail } from '../api'
 import { CUOTAS_SHOWN } from '../components/phone/PhoneDebt'
@@ -81,6 +81,38 @@ describe('a debt on a phone', () => {
     await click('Deshacer')
     expect(api.undoDebtEntry).toHaveBeenCalledWith(1)
     expect(screen.queryByRole('region', { name: 'Historial' })).not.toBeInTheDocument()
+  })
+
+  it('stops offering to take back the payment once something else is recorded', async () => {
+    vi.mocked(api.payDebtInstallment).mockResolvedValue(PAID_ONCE)
+    vi.mocked(api.addDebtAbono).mockResolvedValue({
+      ...PAID_ONCE,
+      history: [{ id: 2, kind: 'abono', date: '2027-01-06', number: 0, amount: 500_000, interest: 0, strategy: 'plazo' }, ...PAID_ONCE.history],
+    })
+    await setup()
+    await click('Registrar pago')
+    await userEvent.click(sheet('Registrar pago').getByRole('button', { name: /Confirmar pago/ }))
+    await click('Abono extraordinario')
+    await userEvent.type(sheet('Abono extraordinario').getByLabelText('Valor del abono'), '500000')
+    await userEvent.click(sheet('Abono extraordinario').getByRole('button', { name: 'Guardar' }))
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('does not carry the undo bar over to another debt', async () => {
+    vi.mocked(api.getDebt).mockImplementation(async (id) => (id === 1 ? debtDetail({ schedule: [row(4)] }) : { ...PAID_ONCE, debt: debt({ id: 2, name: 'Moto' }) }))
+    vi.mocked(api.payDebtInstallment).mockResolvedValue(PAID_ONCE)
+    render(
+      <MemoryRouter initialEntries={['/deudas/1']}>
+        <Link to="/deudas/2">otra deuda</Link>
+        <Routes><Route path="/deudas/:id" element={<DebtPage />} /></Routes>
+      </MemoryRouter>,
+    )
+    await userEvent.click(await screen.findByRole('button', { name: 'Registrar pago' }))
+    await userEvent.click(sheet('Registrar pago').getByRole('button', { name: /Confirmar pago/ }))
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('link', { name: 'otra deuda' }))
+    await screen.findByRole('heading', { level: 1, name: 'Moto' })
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
   it('keeps the sheet open and says why a payment failed', async () => {

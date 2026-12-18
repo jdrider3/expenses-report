@@ -18,6 +18,10 @@ import { errorMessage, formatCOP } from '../util'
 
 export default function DebtPage() {
   const id = Number(useParams().id)
+  return <Debt key={id} id={id} />
+}
+
+function Debt({ id }: { id: number }) {
   const nav = useNavigate()
   const boardPath = useBoardPath()
   const readOnly = useReadOnly()
