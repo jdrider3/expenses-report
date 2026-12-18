@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { btn } from './styles'
 import { TOTAL_STEPS, type TourTarget } from './tour'
+import { useHoldLayout } from './useIsPhone'
 
 interface Props {
   step: number
@@ -29,6 +30,7 @@ function StepTitle({ children }: { children: ReactNode }) {
 // A step of the first-run guide: the page goes dark except for one section, which stays usable, and a card with the
 // explanation (and the form to try it) docks at the bottom of the screen, a sheet on a phone.
 export function Coachmark({ step, target, title, children, onBack, onNext, nextLabel = 'Siguiente', nextHint, nextDisabled = false, onSkip }: Props) {
+  useHoldLayout()
   useEffect(() => {
     let lifted: HTMLElement | null = null
     const find = () => {

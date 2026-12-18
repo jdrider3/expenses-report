@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { EntryForm, type EntryValues } from './EntryForm'
 import { Sheet } from './Sheet'
-import { useIsPhone } from './useIsPhone'
+import { useHoldLayout, useLayoutIsPhone } from './useIsPhone'
 
 export type { EntryValues }
 
@@ -23,7 +23,8 @@ interface Props {
 // Modal form for adding an expense or income. Mount it when needed and unmount it from onClose.
 export function EntryDialog({ title, nameLabel, withCategory = false, withDueDay = false, date, onSubmit, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
-  const phone = useIsPhone()
+  const phone = useLayoutIsPhone()
+  useHoldLayout()
 
   useEffect(() => {
     if (!ref.current?.open) ref.current?.showModal()

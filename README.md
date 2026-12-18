@@ -22,7 +22,7 @@ npm install
 npm run dev
 ```
 
-## Plantillas iniciales
+## Plan Mensual inicial
 Con una base nueva, la cuenta dueña recibe ejemplos genéricos. Para usar las tuyas, crea `backend/data/seed.json`
 (ignorado por Git) antes del primer arranque:
 
@@ -43,11 +43,11 @@ go test ./...
 ```
 
 ## Notas
-- Las cuentas nuevas empiezan con un tablero vacío: una guía de primer uso lleva a la persona por **Plantillas** (ingresos, gastos fijos, presupuesto y ahorro) y le hace crear su primer mes. Se puede saltar y volver a abrir con «Ver guía de nuevo».
-- **Crear mes** copia las plantillas activas; opcionalmente copia los montos del mes anterior.
-- Saldo del mes = ingresos esperados − gastos fijos − otros gastos (lo realmente gastado). Los aportes al fondo común son
-  solo informativos: fijan el presupuesto de Otros gastos (con alertas de color según lo que queda) pero no entran al saldo.
-- **Ahorro**: cada mes tiene un ahorro inicial (se propone desde **Plantillas**, donde también está la meta; se puede ajustar
+- Las cuentas nuevas empiezan con un tablero vacío: una guía de primer uso lleva a la persona por **Plan Mensual** (ingresos, gastos fijos, presupuesto y ahorro) y le hace crear su primer mes. Se puede saltar y volver a abrir con «Ver guía de nuevo».
+- **Crear mes** copia lo que está activo en el Plan Mensual; opcionalmente copia los montos del mes anterior.
+- Saldo del mes = ingresos esperados − gastos fijos − gastos del día a día (lo realmente gastado). Los aportes al fondo común son
+  solo informativos: fijan el presupuesto de Gastos del día a día (con alertas de color según lo que queda) pero no entran al saldo.
+- **Ahorro**: cada mes tiene un ahorro inicial (se propone desde **Plan Mensual**, donde también está la meta; se puede ajustar
   solo al crear el mes). El ahorro no forma parte del saldo.
 - **Cerrar mes**: no se puede mientras haya gastos fijos pendientes. Muestra el reporte y pide a dónde va el saldo final:
   a Ahorro (solo si es positivo) o al saldo del mes siguiente (aparece como el ingreso «Saldo del mes anterior»). Un mes

@@ -10,7 +10,7 @@ const setup = () => render(<ContributionsCard contributions={contributions} summ
 describe('ContributionsCard', () => {
   it('shows both quincenas and the fund budget from the summary', () => {
     setup()
-    const card = screen.getByRole('region', { name: 'Presupuesto para Otros gastos' })
+    const card = screen.getByRole('region', { name: 'Presupuesto para Gastos del día a día' })
     expect(within(card).getByText('Presupuesto quincena 1').closest('tr')).toHaveTextContent(formatCOP(1_650_000))
     expect(within(card).getByText('Presupuesto quincena 2').closest('tr')).toHaveTextContent(formatCOP(1_500_000))
     expect(card).toHaveTextContent(formatCOP(3_300_000))
@@ -48,9 +48,9 @@ describe('ContributionsCard', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
-  it('says it is the budget available for Otros gastos, fixed at creation', () => {
+  it('says it is the budget available for Gastos del día a día, fixed at creation', () => {
     setup()
-    expect(screen.getByText('Presupuesto disponible para Otros gastos. Definido al crear el mes; no cambia.')).toBeInTheDocument()
+    expect(screen.getByText('Presupuesto disponible para Gastos del día a día. Definido al crear el mes; no cambia.')).toBeInTheDocument()
   })
 
   it('shows a single monthly aporte when the month has one contribution', () => {

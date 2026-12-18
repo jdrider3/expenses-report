@@ -1,4 +1,4 @@
-import type { DebtEntry } from './api'
+import type { DebtEntry, Debt } from './api'
 const cop = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 })
 
 export const formatCOP = (n: number) => cop.format(n)
@@ -43,7 +43,7 @@ export const toInt = (v: string) => {
   return Number.isFinite(n) ? n : 0
 }
 
-// Otros gastos budget level, by the share of the budget still available.
+// Gastos del día a día budget level, by the share of the budget still available.
 export type FundLevel = 'none' | 'ok' | 'warn' | 'neg' | 'over'
 
 export function fundLevel(available: number, budget: number): FundLevel {
@@ -127,3 +127,10 @@ export function dueText(iso: string, now: Date = new Date()): { text: string; to
 
 export const debtEntryName = (e: DebtEntry) =>
   e.kind === 'cuota' ? `Cuota ${e.number}` : `Abono extraordinario (reduce ${e.strategy})`
+
+export const debtFacts = (debt: Debt, formatDate: (date: string) => string = (d) => d): [string, string][] => [
+  ['Monto original', formatCOP(debt.originalAmount)],
+  ['Tasa', `${String(debt.rate).replace('.', ',')} % ${debt.rateType === 'EA' ? 'E.A.' : 'M.V.'}`],
+  ['Cuota', formatCOP(debt.payment)],
+  ...(debt.paid ? [] : [['Cuota actual', `${debt.nextNumber} de ${debt.totalCuotas}`], ['Termina', formatDate(debt.endDate)]] as [string, string][]),
+]

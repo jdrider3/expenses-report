@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react'
+import { useHoldLayout } from '../../ui/useIsPhone'
 
 export const TOAST_MS = 8000
 
 export function UndoBar({ message, onUndo, onExpire }: { message: string; onUndo: () => void; onExpire: () => void }) {
+  useHoldLayout()
   const expire = useRef(onExpire)
   expire.current = onExpire
   useEffect(() => {

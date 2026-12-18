@@ -38,7 +38,7 @@ describe('OtherExpensesTable', () => {
     setup()
     expect(screen.getByText(/Gastado de/).closest('tr')).toHaveTextContent(`${formatCOP(3_300_000)}${formatCOP(500_000)}`)
     expect(screen.getByText('Disponible', { selector: 'td' }).closest('tr')).toHaveTextContent(formatCOP(2_800_000))
-    expect(screen.getByRole('region', { name: 'Otros gastos' })).toHaveTextContent(`Disponible ${formatCOP(2_800_000)}`)
+    expect(screen.getByRole('region', { name: 'Gastos del día a día' })).toHaveTextContent(`Disponible ${formatCOP(2_800_000)}`)
   })
 
   it('shows the running available balance after each expense, in date order', () => {
@@ -67,7 +67,7 @@ describe('OtherExpensesTable', () => {
     setup(ROWS, summary({ presupuestoFondo: 100_000, gastadoFondo: 400_000, disponibleFondo: -300_000 }))
     // Told by the minus sign of the amount, not by a colour.
     expect(screen.getByText('Excedido')).not.toHaveClass('text-neg')
-    expect(screen.getByRole('region', { name: 'Otros gastos' })).toHaveTextContent(`Disponible ${signed(-300_000)} · Excedido`)
+    expect(screen.getByRole('region', { name: 'Gastos del día a día' })).toHaveTextContent(`Disponible ${signed(-300_000)} · Excedido`)
     expect(screen.getByText('Gasolina').closest('tr')).toHaveTextContent(signed(-300_000))
     const available = screen.getByText('Disponible', { selector: 'td' }).nextElementSibling
     expect(available).toHaveTextContent(signed(-300_000))
@@ -140,7 +140,7 @@ describe('OtherExpensesTable', () => {
       it('says the money now comes out of the savings once an expense leaves the budget overspent', async () => {
         await addExpense()
         const notice = screen.getByRole('alert')
-        expect(notice).toHaveTextContent(`Superaste el presupuesto de Otros gastos por ${formatCOP(300_000)}`)
+        expect(notice).toHaveTextContent(`Superaste el presupuesto de Gastos del día a día por ${formatCOP(300_000)}`)
         expect(notice).toHaveTextContent('Ese dinero sale de tu saldo')
       })
 

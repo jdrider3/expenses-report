@@ -27,7 +27,7 @@ export interface FixedExpense { id: number; monthId: number; category: string; c
 export interface Income { id: number; monthId: number; source: string; amount: number; status: IncomeStatus; carry: boolean }
 export interface Contribution { id: number; monthId: number; quincena: number; amount: number }
 export interface VariableExpense { id: number; monthId: number; date: string; concept: string; category: string; amount: number }
-// Budget for Otros gastos: Quincenal = two aportes, Mensual = one (aporte2 unused).
+// Budget for Gastos del día a día: Quincenal = two aportes, Mensual = one (aporte2 unused).
 export type FundFrequency = 'Quincenal' | 'Mensual'
 export interface FundSettings { frequency: FundFrequency; aporte1: number; aporte2: number }
 export interface FixedTemplate { id: number; category: string; concept: string; dueDay: number; defaultAmount: number; active: boolean }
@@ -86,7 +86,7 @@ export type Role = 'admin' | 'user'
 export interface User {
   id: number; username: string; email?: string; role: Role
   active: boolean; mustChangePassword: boolean; hasPassword: boolean; createdAt: string
-  // True once the person has finished or skipped the first-run guide of the Recurrentes page.
+  // True once the person has finished or skipped the first-run guide of the Plan Mensual page.
   tourDone: boolean
 }
 // A line of the activity log (admin only). action is a code such as 'user.create' or 'login.failure'.
@@ -204,7 +204,7 @@ export const api = {
   },
 
   listMonths: () => req<Month[]>('GET', inBoard('/months')),
-  // fund: the budget for Otros gastos, fixed for the month and set only at creation.
+  // fund: the budget for Gastos del día a día, fixed for the month and set only at creation.
   // savingsBase: the month's fixed Ahorro.
   createMonth: (year: number, month: number, copyPrevious: boolean, fund: FundSettings, savingsBase: number) =>
     req<MonthDetail>('POST', inBoard('/months'), { year, month, copyPrevious, ...fund, savingsBase }),

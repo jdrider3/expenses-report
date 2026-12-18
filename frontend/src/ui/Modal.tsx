@@ -1,15 +1,13 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { Icon, PATHS } from './icons'
-import { useIsPhone } from './useIsPhone'
+import { useHoldLayout, useLayoutIsPhone } from './useIsPhone'
 
 interface Props {
   title: string
   onClose: () => void
   /** Whether Esc closes it. Turn it off for a dialog whose content cannot be shown again (a temporary password). */
   dismissable?: boolean
-  /** Sits at the bottom edge on a phone, like a sheet. */
   docked?: boolean
-  /** Takes the whole screen on a phone. */
   full?: boolean
   children: ReactNode
 }
@@ -19,7 +17,8 @@ interface Props {
 export function Modal({ title, onClose, dismissable = true, docked = false, full = false, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
-  const phone = useIsPhone()
+  const phone = useLayoutIsPhone()
+  useHoldLayout()
 
   useEffect(() => {
     if (!ref.current?.open) ref.current?.showModal()

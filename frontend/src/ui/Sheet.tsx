@@ -1,11 +1,13 @@
 import { type ReactNode, useEffect, useId, useRef } from 'react'
 import { Icon, PATHS } from './icons'
+import { useHoldLayout } from './useIsPhone'
 
 // A modal docked to the bottom of a phone. Only the close button and Esc close it, so a stray tap loses nothing.
 // Mount it when it is needed and unmount it from onClose.
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
+  useHoldLayout()
 
   useEffect(() => {
     if (!ref.current?.open) ref.current?.showModal()

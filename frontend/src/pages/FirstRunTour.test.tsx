@@ -66,10 +66,10 @@ beforeEach(() => {
 })
 
 describe('the first-run guide: when it opens', () => {
-  it('starts at Recurrentes when the board has no months and the guide was never closed', async () => {
+  it('starts at Plan Mensual when the board has no months and the guide was never closed', async () => {
     setup()
     expect(await screen.findByRole('dialog', { name: 'Guía: Tus ingresos' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1, name: 'Gastos e ingresos recurrentes' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Plan Mensual' })).toBeInTheDocument()
   })
 
   it('does not start when the board already has months', async () => {
@@ -94,10 +94,10 @@ describe('the first-run guide: when it opens', () => {
   it('keeps its place when the page is reloaded', async () => {
     sessionStorage.setItem(TOUR_KEY, '2')
     setup('/tableros/1/plantillas')
-    expect(await screen.findByRole('dialog', { name: 'Guía: Presupuesto para Otros gastos' })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'Guía: Presupuesto para Gastos del día a día' })).toBeInTheDocument()
   })
 
-  it('can be brought back from Recurrentes', async () => {
+  it('can be brought back from Plan Mensual', async () => {
     setup('/tableros/1/plantillas', { tourDone: true })
     await userEvent.click(await screen.findByRole('button', { name: 'Ver guía de nuevo' }))
     expect(await screen.findByRole('dialog', { name: 'Guía: Tus ingresos' })).toBeInTheDocument()
@@ -105,12 +105,12 @@ describe('the first-run guide: when it opens', () => {
   })
 })
 
-describe('the first-run guide: Recurrentes', () => {
+describe('the first-run guide: Plan Mensual', () => {
   it('shows the sections in the order the guide follows', async () => {
     setup('/tableros/1/plantillas', { tourDone: true })
-    await screen.findByRole('heading', { level: 1, name: 'Gastos e ingresos recurrentes' })
+    await screen.findByRole('heading', { level: 1, name: 'Plan Mensual' })
     const titles = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
-    expect(titles).toEqual(['Fuentes de ingreso', 'Gastos fijos', 'Presupuesto para Otros gastos', 'Ahorro'])
+    expect(titles).toEqual(['Fuentes de ingreso', 'Gastos fijos', 'Presupuesto para Gastos del día a día', 'Ahorro'])
   })
 
   it('waits for an income, and shows it in the table behind', async () => {
@@ -158,7 +158,7 @@ describe('the first-run guide: Recurrentes', () => {
     await next()
 
     // Presupuesto: it has to be saved, even at 0.
-    expect(await screen.findByRole('dialog', { name: 'Guía: Presupuesto para Otros gastos' })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'Guía: Presupuesto para Gastos del día a día' })).toBeInTheDocument()
     expect(inGuide().getByRole('button', { name: 'Siguiente' })).toBeDisabled()
     await userEvent.click(inGuide().getByRole('button', { name: 'Guardar presupuesto' }))
     expect(api.saveFundSettings).toHaveBeenCalledWith({ frequency: 'Quincenal', aporte1: 0, aporte2: 0 })
@@ -184,7 +184,7 @@ describe('the first-run guide: Recurrentes', () => {
     vi.mocked(api.getSavingsSettings).mockResolvedValue({ defaultBase: 0, goal: 5_000_000 })
     sessionStorage.setItem(TOUR_KEY, '2')
     setup('/tableros/1/plantillas')
-    await screen.findByRole('dialog', { name: 'Guía: Presupuesto para Otros gastos' })
+    await screen.findByRole('dialog', { name: 'Guía: Presupuesto para Gastos del día a día' })
     await waitFor(() => expect(inGuide().getByRole('button', { name: 'Siguiente' })).toBeEnabled())
     await next()
     await screen.findByRole('dialog', { name: 'Guía: Tu ahorro' })
@@ -224,7 +224,7 @@ describe('the first-run guide: one place per account', () => {
     sessionStorage.setItem(TOUR_KEY, '2')
     sessionStorage.setItem('finanzas.tour.3', '1')
     const view = setup('/tableros/1/plantillas')
-    await screen.findByRole('dialog', { name: 'Guía: Presupuesto para Otros gastos' })
+    await screen.findByRole('dialog', { name: 'Guía: Presupuesto para Gastos del día a día' })
     vi.mocked(useAuth).mockReturnValue({ user: account({ tourDone: false, id: 3 }), setTourDone } as unknown as ReturnType<typeof useAuth>)
     view.rerender(
       <MemoryRouter initialEntries={['/tableros/1/plantillas']}>

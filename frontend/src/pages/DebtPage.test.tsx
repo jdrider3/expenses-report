@@ -1,11 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api'
 import { debt, debtDetail } from '../test/fixtures'
 import { money } from '../test/format'
 import DebtPage from './DebtPage'
+import { stubScreen } from '../test/screen'
+import { act } from '@testing-library/react'
 
 vi.mock('../api', () => ({ api: { getDebt: vi.fn(), updateDebt: vi.fn(), deleteDebt: vi.fn(), payDebtInstallment: vi.fn(), addDebtAbono: vi.fn(), undoDebtEntry: vi.fn() } }))
 
@@ -118,5 +120,21 @@ describe('DebtPage', () => {
     vi.mocked(api.getDebt).mockRejectedValue(new Error('no encontrado'))
     setup()
     expect(await screen.findByRole('alert')).toHaveTextContent('no encontrado')
+  })
+})
+
+describe('DebtPage when the screen changes width', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('keeps what was typed in the edit form', async () => {
+    const device = stubScreen(true)
+    setup()
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar deuda' }))
+    const name = screen.getByLabelText('Nombre')
+    await userEvent.type(name, ' nuevo')
+    const typed = (name as HTMLInputElement).value
+
+    act(() => device.set(false))
+    expect(screen.getByLabelText('Nombre')).toHaveValue(typed)
   })
 })

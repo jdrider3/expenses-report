@@ -49,7 +49,7 @@ describe('AhorroPanel', () => {
     render(<AhorroPanel s={summary({ metaAhorro: 800_000 })} onGoalChange={onGoal} />)
     expect(screen.queryByLabelText('meta de ahorro')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Desbloquear meta de ahorro' }))
-    expect(screen.getByText(/Los demás meses y la meta de Plantillas no cambian/)).toBeInTheDocument()
+    expect(screen.getByText(/Los demás meses y la meta del Plan Mensual no cambian/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Desbloquear' }))
     const input = screen.getByLabelText('meta de ahorro')
     expect(input).toHaveValue(moneyValue(800_000))

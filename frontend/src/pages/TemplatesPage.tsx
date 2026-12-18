@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, type FixedTemplate, type FundSettings, type IncomeTemplate, type SavingsSettings } from '../api'
 import { errorMessage, formatCOP } from '../util'
 import { FundFields } from '../components/FundFields'
-import { PhoneTemplates } from '../components/phone/PhoneTemplates'
+import { PhoneTemplates, type TemplatesTab } from '../components/phone/PhoneTemplates'
 import { PlantillasTour } from '../components/PlantillasTour'
 import { DaySlider } from '../ui/DaySlider'
 import { EntryDialog } from '../ui/EntryDialog'
@@ -13,7 +13,7 @@ import { useReadOnly } from '../ui/readOnly'
 import { Section, TableWrap, Th } from '../ui/Section'
 import { btn, cell, field, t } from '../ui/styles'
 import { useBusy } from '../ui/useBusy'
-import { useIsPhone } from '../ui/useIsPhone'
+import { useLayoutIsPhone } from '../ui/useIsPhone'
 import { isPlantillasStep, useTour } from '../ui/tour'
 
 function Active({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
@@ -73,7 +73,8 @@ export default function TemplatesPage() {
   const [fundSaved, setFundSaved] = useState(false)
   const [savingsSaved, setSavingsSaved] = useState(false)
 
-  const phone = useIsPhone()
+  const phone = useLayoutIsPhone()
+  const [tab, setTab] = useState<TemplatesTab>('ingresos')
 
   const [loaded, setLoaded] = useState(false)
   const [loadError, setLoadError] = useState('')
@@ -114,8 +115,8 @@ export default function TemplatesPage() {
 
   const heading = (
     <div>
-      <h1 className="text-2xl font-medium">Gastos e ingresos recurrentes</h1>
-      <p className="mt-1 text-zinc-600">Se copian a cada mes nuevo. Cambiarlos no modifica meses ya creados.</p>
+      <h1 className="text-2xl font-medium">Plan Mensual</h1>
+      <p className="mt-1 text-zinc-600">Tus ingresos y gastos de cada mes se copian a cada mes nuevo. Cambiarlos no modifica meses ya creados.</p>
       {tour.eligible && tour.step === null && !readOnly && (
         <button type="button" className="mt-2 text-sm text-primary underline" onClick={tour.start}>Ver guía de nuevo</button>
       )}
@@ -125,7 +126,7 @@ export default function TemplatesPage() {
   const fundForm = (
     <>
       <p className="px-4 pb-1 text-xs text-zinc-500">
-        Presupuesto disponible para Otros gastos. Se propone al crear cada mes y queda fijo en ese mes.
+        Presupuesto disponible para Gastos del día a día. Se propone al crear cada mes y queda fijo en ese mes.
       </p>
       {fund && (
         <form
@@ -200,7 +201,7 @@ export default function TemplatesPage() {
     return (
       <main className="space-y-3 p-3 pb-24">
         {heading}
-        <PhoneTemplates loading={!loaded && !loadError} loaded={loaded} incomes={incomes} fixed={fixed} fundForm={fundForm} savingsForm={savingsForm} onAdd={setAdding} onReload={load} />
+        <PhoneTemplates loading={!loaded && !loadError} loaded={loaded} incomes={incomes} fixed={fixed} fundForm={fundForm} savingsForm={savingsForm} onAdd={setAdding} onReload={load} chosen={tab} onChoose={setTab} />
         {overlays}
       </main>
     )
@@ -236,7 +237,7 @@ export default function TemplatesPage() {
         )}
       </Section>
 
-      <Section title="Presupuesto para Otros gastos" tour="presupuesto">
+      <Section title="Presupuesto para Gastos del día a día" tour="presupuesto">
         {fundForm}
       </Section>
 

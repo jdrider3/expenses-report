@@ -13,11 +13,11 @@ describe('SummaryBox', () => {
     render(<SummaryBox s={s} />)
     expect(box()).toHaveTextContent('Saldo del mes')
     expect(box()).toHaveTextContent(formatCOP(s.saldoMes))
-    expect(screen.getByRole('button', { name: /Saldo del mes/ })).toHaveAttribute('title', 'ingresos − gastos fijos − otros gastos − ahorro fijo')
-    expect(box()).not.toHaveTextContent('ingresos − gastos fijos − otros gastos − ahorro fijo')
+    expect(screen.getByRole('button', { name: /Saldo del mes/ })).toHaveAttribute('title', 'ingresos − gastos fijos − gastos del día a día − ahorro fijo')
+    expect(box()).not.toHaveTextContent('ingresos − gastos fijos − gastos del día a día − ahorro fijo')
     expect(screen.getByText('Ingresos esperados').parentElement).toHaveTextContent(`+ ${formatCOP(s.ingresosEsperados)}`)
     expect(screen.getByText('Gastos fijos').parentElement).toHaveTextContent(`− ${formatCOP(s.gastosFijos)}`)
-    expect(screen.getByText('Otros gastos').parentElement).toHaveTextContent(`− ${formatCOP(s.gastadoFondo)}`)
+    expect(screen.getByText('Gastos del día a día').parentElement).toHaveTextContent(`− ${formatCOP(s.gastadoFondo)}`)
     expect(screen.queryByText('Ahorro fijo')).not.toBeInTheDocument()
   })
 
@@ -25,7 +25,7 @@ describe('SummaryBox', () => {
     render(<SummaryBox s={summary()} />)
     expect(screen.getByText('Ingresos esperados')).toHaveClass('text-ok')
     expect(screen.getByText('Gastos fijos')).toHaveClass('text-neg')
-    expect(screen.getByText('Otros gastos')).toHaveClass('text-neg')
+    expect(screen.getByText('Gastos del día a día')).toHaveClass('text-neg')
   })
 
   it('does not show the informational fund budget as a balance line', () => {
@@ -59,7 +59,7 @@ describe('SummaryBox', () => {
     expect(button).toHaveAttribute('aria-expanded', 'true')
     expect(calc.getByText('Ingresos esperados').nextElementSibling).toHaveTextContent(formatCOP(s.ingresosEsperados))
     expect(calc.getByText('− Gastos fijos').nextElementSibling).toHaveTextContent(formatCOP(s.gastosFijos))
-    expect(calc.getByText('− Otros gastos').nextElementSibling).toHaveTextContent(formatCOP(s.gastadoFondo))
+    expect(calc.getByText('− Gastos del día a día').nextElementSibling).toHaveTextContent(formatCOP(s.gastadoFondo))
     expect(calc.getByText('− Ahorro fijo').nextElementSibling).toHaveTextContent(formatCOP(s.ahorroFijo))
     expect(calc.getByText('Saldo del mes').nextElementSibling).toHaveTextContent(formatCOP(s.saldoMes))
     await userEvent.click(button)

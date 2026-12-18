@@ -6,7 +6,7 @@ import { field } from '../ui/styles'
 const FREQUENCIES: readonly FundFrequency[] = ['Quincenal', 'Mensual']
 const label = 'flex flex-col gap-1 text-xs text-zinc-500'
 
-// Frequency and aportes of the budget for Otros gastos (Quincenal: two aportes, Mensual: one).
+// Frequency and aportes of the budget for Gastos del día a día (Quincenal: two aportes, Mensual: one).
 // Renders its fields as flex items so the parent form controls the layout.
 export function FundFields({ value, onChange }: { value: FundSettings; onChange: (next: FundSettings) => void }) {
   const id = useId()

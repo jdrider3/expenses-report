@@ -103,7 +103,7 @@ export function BoardsDialog({ boards, onCreated, onUpdated, onDeleted, onLeft, 
         >
           {deleting && (
             <p className="text-zinc-600">
-              Se eliminará {board.name} con todos sus meses, plantillas y deudas. No se puede deshacer.
+              Se eliminará {board.name} con todos sus meses, deudas y Plan Mensual. No se puede deshacer.
             </p>
           )}
           <label htmlFor={inputId} className={modalLabel}>{deleting ? `Escribe ${board.name} para confirmar` : 'Nombre'}</label>
@@ -127,7 +127,7 @@ export function BoardsDialog({ boards, onCreated, onUpdated, onDeleted, onLeft, 
 
   return (
     <Modal full title="Tableros" onClose={onClose}>
-      <p className="mt-2 text-sm text-zinc-500">Cada tablero tiene sus propios meses, plantillas y deudas.</p>
+      <p className="mt-2 text-sm text-zinc-500">Cada tablero tiene sus propios meses, deudas y Plan Mensual.</p>
       <ul className="mt-3 space-y-1">
         {own.map((b) => (
           <li key={b.id} className="flex items-center gap-2 rounded-full bg-primary-container/40 py-1.5 pr-2 pl-2 max-md:flex-wrap max-md:justify-end max-md:rounded-2xl">

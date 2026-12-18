@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { api, type FixedExpense, type Income, type VariableExpense } from '../../api'
-import { MoneyInput } from '../../ui/MoneyInput'
+import { modalLabel } from '../../ui/Modal'
 import { Sheet } from '../../ui/Sheet'
 import { field, phoneBtn } from '../../ui/styles'
-import { useBusy } from '../../ui/useBusy'
-import { useConfirm } from '../../ui/useConfirm'
-import { errorMessage, formatCOP, formatShortDate, formatSigned } from '../../util'
+import { formatCOP, formatShortDate, formatSigned } from '../../util'
+import { MoneyField } from './MoneyField'
+import { useSheetAction } from './useSheetAction'
 import { StatusChip } from './StatusChip'
 
 export type Entry =
@@ -16,9 +16,39 @@ export type Entry =
 export interface Change { message: string; undo: () => Promise<unknown> }
 
 export const entryName = (entry: Entry) => (entry.kind === 'income' ? entry.e.source : entry.e.concept)
-const dateOf = (entry: Entry) => (entry.kind === 'fixed' ? entry.e.dueDate : entry.kind === 'variable' ? entry.e.date : undefined)
 
-const label = 'flex flex-col gap-1 text-sm font-medium text-zinc-600'
+type Status = FixedExpense['status'] | Income['status']
+
+function actionsOf(entry: Entry) {
+  switch (entry.kind) {
+    case 'fixed':
+      return {
+        date: entry.e.dueDate,
+        done: 'Pagado' as Status,
+        save: (amount: number, date: string, status?: Status) =>
+          api.saveFixed({ ...entry.e, amount, dueDate: date, status: (status ?? entry.e.status) as FixedExpense['status'] }),
+        restore: () => api.saveFixed(entry.e),
+        remove: () => api.deleteFixed(entry.e.id),
+      }
+    case 'income':
+      return {
+        date: undefined,
+        done: 'Recibido' as Status,
+        save: (amount: number, _date: string, status?: Status) =>
+          api.saveIncome({ ...entry.e, amount, status: (status ?? entry.e.status) as Income['status'] }),
+        restore: () => api.saveIncome(entry.e),
+        remove: () => api.deleteIncome(entry.e.id),
+      }
+    case 'variable':
+      return {
+        date: entry.e.date,
+        done: undefined,
+        save: (amount: number, date: string) => api.saveVariable({ ...entry.e, amount, date }),
+        restore: undefined,
+        remove: () => api.deleteVariable(entry.e.id),
+      }
+  }
+}
 
 interface Props {
   entry: Entry
@@ -28,51 +58,20 @@ interface Props {
 }
 
 export function EntrySheet({ entry, locked, onClose, onSaved }: Props) {
+  const actions = actionsOf(entry)
   const [amountEdit, setAmount] = useState<number | null>(null)
   const [dateEdit, setDate] = useState<string | null>(null)
   const amount = amountEdit ?? entry.e.amount
-  const date = dateEdit ?? dateOf(entry) ?? ''
-  const [error, setError] = useState('')
-  const [busy, run] = useBusy()
-  const { ask, dialog } = useConfirm()
+  const date = dateEdit ?? actions.date ?? ''
+  const { error, busy, attempt, remove, dialog } = useSheetAction(onClose)
   const name = entryName(entry)
-  const hasDate = dateOf(entry) !== undefined
-  const done = entry.kind === 'fixed' ? 'Pagado' : 'Recibido'
-  const dirty = amount !== entry.e.amount || date !== (dateOf(entry) ?? '')
+  const hasDate = actions.date !== undefined
+  const done = actions.done ?? ''
+  const dirty = amount !== entry.e.amount || date !== (actions.date ?? '')
 
-  const attempt = (work: () => Promise<unknown>, change?: Change) => {
-    setError('')
-    return run(async () => {
-      try {
-        await work()
-        await onSaved(change)
-        onClose()
-      } catch (err) {
-        setError(errorMessage(err))
-      }
-    })
-  }
-
-  const save = (status?: FixedExpense['status'] | Income['status']) => {
-    if (entry.kind === 'fixed') return api.saveFixed({ ...entry.e, amount, dueDate: date, status: (status ?? entry.e.status) as FixedExpense['status'] })
-    if (entry.kind === 'income') return api.saveIncome({ ...entry.e, amount, status: (status ?? entry.e.status) as Income['status'] })
-    return api.saveVariable({ ...entry.e, amount, date })
-  }
-
-  const mark = (status: FixedExpense['status'] | Income['status']) =>
-    attempt(() => save(status), {
-      message: `${name}: ${status}`,
-      undo: async () => {
-        if (entry.kind === 'fixed') await api.saveFixed(entry.e)
-        else if (entry.kind === 'income') await api.saveIncome(entry.e)
-      },
-    })
-
-  const remove = async () => {
-    if (!(await ask(`¿Eliminar ${name}?`))) return
-    return attempt(() => (entry.kind === 'fixed' ? api.deleteFixed(entry.e.id)
-      : entry.kind === 'income' ? api.deleteIncome(entry.e.id) : api.deleteVariable(entry.e.id)))
-  }
+  const write = (work: () => Promise<unknown>, change?: Change) => attempt(async () => { await work(); await onSaved(change) })
+  const mark = (status: Status) =>
+    write(() => actions.save(amount, date, status), { message: `${name}: ${status}`, undo: async () => { await actions.restore?.() } })
 
   return (
     <>
@@ -86,7 +85,7 @@ export function EntrySheet({ entry, locked, onClose, onSaved }: Props) {
               </p>
               {!locked && (entry.e.status === 'Pendiente' ? (
                 <>
-                  <button type="button" disabled={busy} className={`${phoneBtn.pill} bg-ok text-white`} onClick={() => mark(done)}>
+                  <button type="button" disabled={busy} className={`${phoneBtn.pill} bg-ok text-white`} onClick={() => mark(done as Status)}>
                     Marcar como {done.toLowerCase()} · {formatCOP(amount)}
                   </button>
                   <button type="button" disabled={busy} className={`${phoneBtn.pill} text-muted`} onClick={() => mark('N/A')}>No aplica este mes</button>
@@ -117,20 +116,17 @@ export function EntrySheet({ entry, locked, onClose, onSaved }: Props) {
             </dl>
           ) : (
             <>
-              <div className={label}>
-                <span aria-hidden="true">Monto</span>
-                <MoneyInput aria-label="Monto" className={`${field} h-12 text-right text-xl text-zinc-900`} value={amount} onChange={setAmount} />
-              </div>
+              <MoneyField value={amount} onChange={setAmount} />
               {hasDate && (
-                <label className={label}>
+                <label className={modalLabel}>
                   Fecha
                   <input type="date" className={`${field} h-12 text-zinc-900`} value={date} onChange={(e) => setDate(e.target.value)} />
                 </label>
               )}
-              <button type="button" disabled={busy || !dirty} className={`${phoneBtn.pill} bg-primary-container text-primary-dark`} onClick={() => attempt(() => save())}>
+              <button type="button" disabled={busy || !dirty} className={`${phoneBtn.pill} bg-primary-container text-primary-dark`} onClick={() => write(() => actions.save(amount, date))}>
                 Guardar cambios
               </button>
-              <button type="button" disabled={busy} className={`${phoneBtn.pill} text-neg`} onClick={remove}>Eliminar</button>
+              <button type="button" disabled={busy} className={`${phoneBtn.pill} text-neg`} onClick={() => remove(name, async () => { await actions.remove(); await onSaved() })}>Eliminar</button>
             </>
           )}
           {error && <p role="alert" className="text-sm text-neg">Error: {error}</p>}

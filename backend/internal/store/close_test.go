@@ -9,7 +9,7 @@ import (
 )
 
 // settledMonth creates a month whose only rows are one Recibido income, one Pagado fixed expense
-// and one Otros gasto, so its Saldo is income - fixed - spent.
+// and one of the Gastos del día a día, so its Saldo is income - fixed - spent.
 func settledMonth(t *testing.T, s *Scope, year, month, income, fixed, spent int) int64 {
 	t.Helper()
 	id := newMonth(t, s, year, month)
@@ -718,7 +718,7 @@ func TestAShortfallLowersTheFixedAhorroAndClosesWithIt(t *testing.T) {
 
 func TestTheFixedAhorroHasACeiling(t *testing.T) {
 	s := newStore(t)
-	id := settledMonth(t, s, 2026, 1, 1000, 300, 0) // 700 can be saved at most (no budget for Otros gastos)
+	id := settledMonth(t, s, 2026, 1, 1000, 300, 0) // 700 can be saved at most (no budget for Gastos del día a día)
 	for _, c := range []struct {
 		name  string
 		value int

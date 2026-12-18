@@ -14,7 +14,7 @@ import NotificationBell from './NotificationBell'
 // segment is the part of the address after the board; months are the start page, so theirs also covers "meses".
 const FEATURES = [
   { segment: '', to: '/', list: '/meses', label: 'Meses', d: PATHS.event },
-  { segment: 'plantillas', to: '/plantillas', label: 'Recurrentes', d: PATHS.repeat },
+  { segment: 'plantillas', to: '/plantillas', label: 'Plan Mensual', d: PATHS.repeat },
   { segment: 'deudas', to: '/deudas', label: 'Deudas', d: PATHS.payments },
 ]
 

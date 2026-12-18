@@ -5,6 +5,7 @@ import { formatCOP } from '../util'
 import { btn } from '../ui/styles'
 import { useBusy } from '../ui/useBusy'
 import { ReportLines } from './ReportLines'
+import { useHoldLayout } from '../ui/useIsPhone'
 
 interface Props {
   month: MonthDetail
@@ -21,6 +22,8 @@ export function CloseMonthDialog({ month: d, onClosed, onCancel }: Props) {
   const [destination, setDestination] = useState<CloseDestination>('Siguiente')
   const [error, setError] = useState('')
   const [busy, run] = useBusy()
+
+  useHoldLayout()
 
   useEffect(() => {
     if (!ref.current?.open) ref.current?.showModal()

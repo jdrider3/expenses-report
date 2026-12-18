@@ -49,7 +49,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 describe('the month on a phone', () => {
   it('opens the current month on the daily expenses, with the saldo and no tables', async () => {
     await setup()
-    expect(selected()).toHaveTextContent('Diarios')
+    expect(selected()).toHaveTextContent('Día a día')
     expect(screen.getByRole('region', { name: 'Resumen del mes' })).toHaveTextContent(money(3_900_000))
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
     expect(screen.getByRole('tabpanel')).toHaveTextContent(/Quincena 1: .*Quincena 2: /)
@@ -108,12 +108,12 @@ describe('the month on a phone', () => {
 
   it('moves between tabs with the arrow keys, around both ends', async () => {
     await setup()
-    tab('Diarios').focus()
+    tab('Día a día').focus()
     await userEvent.keyboard('{ArrowLeft}')
     expect(tab('Ahorro')).toHaveFocus()
     expect(selected()).toHaveTextContent('Ahorro')
     await userEvent.keyboard('{ArrowRight}a')
-    expect(selected()).toHaveTextContent('Diarios')
+    expect(selected()).toHaveTextContent('Día a día')
   })
 
   it('shows each entry with its status as a label, not as a control', async () => {
@@ -214,7 +214,7 @@ describe('the month on a phone', () => {
   it.each([
     ['fijos', /Arriendo/, 'Arriendo', () => api.deleteFixed],
     ['ingresos', /Salario 1/, 'Salario 1', () => api.deleteIncome],
-    ['diarios', /Mercado/, 'Mercado', () => api.deleteVariable],
+    ['dia', /Mercado/, 'Mercado', () => api.deleteVariable],
   ] as const)('deletes from %s only after asking', async (from, row, name, deletion) => {
     await setup(monthDetail(), { state: { tab: from } })
     await openRow(row)
@@ -305,7 +305,7 @@ describe('the month on a phone', () => {
   it('says how much is left over once the goal is reached', async () => {
     await setup(monthDetail({ summary: summary({ metaAhorro: 500_000, ahorroPosible: 700_000 }) }))
     await userEvent.click(tab('Ahorro'))
-    expect(screen.getByRole('tabpanel')).toHaveTextContent(/la alcanzas y te sobran .*200\.000/)
+    expect(screen.getByRole('tabpanel')).toHaveTextContent(/alcanzas la meta y te sobran .*200\.000/)
   })
 
   it('closes the month from the end of the page', async () => {

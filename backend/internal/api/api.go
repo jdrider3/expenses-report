@@ -126,7 +126,7 @@ func (a *API) Handler() http.Handler {
 			CopyPrevious bool `json:"copyPrevious"`
 			// Fixed Ahorro of the month; omitted means the plantilla default.
 			SavingsBase *int `json:"savingsBase"`
-			// Budget for Otros gastos: fixed for the month, set only here.
+			// Budget for Gastos del día a día: fixed for the month, set only here.
 			store.FundSettings
 		}
 		if !decode(w, r, &in) {

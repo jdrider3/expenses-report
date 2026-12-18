@@ -9,7 +9,7 @@ export function ReportLines({ summary: s }: { summary: Summary }) {
     ['Ingresos recibidos', formatCOP(s.ingresosRecibidos)],
     ['Gastos fijos', formatCOP(s.gastosFijos)],
     ['Gastos fijos pagados', formatCOP(s.gastosPagados)],
-    [`Otros gastos (presupuesto ${formatCOP(s.presupuestoFondo)})`, `${formatCOP(s.gastadoFondo)}${exceeded ? ' · Excedido' : ''}`],
+    [`Gastos del día a día (presupuesto ${formatCOP(s.presupuestoFondo)})`, `${formatCOP(s.gastadoFondo)}${exceeded ? ' · Excedido' : ''}`],
   ]
   return (
     <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-sm">

@@ -66,7 +66,7 @@ const sheet = (page: Page, name: string) => page.getByRole('dialog', { name, exa
 test('a board opens on the current month, and its name opens the list', async ({ page }) => {
   await page.goto(`/tableros/${board}`)
   await expect(page).toHaveURL(new RegExp(`/meses/${monthId}$`))
-  await expect(tab(page, 'Diarios')).toHaveAttribute('aria-selected', 'true')
+  await expect(tab(page, 'Día a día')).toHaveAttribute('aria-selected', 'true')
   await expectPhoneLayout(page)
 
   await page.getByRole('link', { name: /ver todos los meses/ }).click()
@@ -81,7 +81,7 @@ test('a board opens on the current month, and its name opens the list', async ({
 
 test('every tab of the month fits the screen', async ({ page }) => {
   await page.goto(`/tableros/${board}`)
-  for (const [name, content] of [['Diarios', 'Mercado de prueba'], ['Fijos', 'Arriendo de prueba'], ['Ingresos', 'Salario de prueba'], ['Ahorro', 'Ahorro posible']]) {
+  for (const [name, content] of [['Día a día', 'Mercado de prueba'], ['Fijos', 'Arriendo de prueba'], ['Ingresos', 'Salario de prueba'], ['Ahorro', 'Ahorro posible']]) {
     await tab(page, name).click()
     await expect(panel(page)).toContainText(content)
     await expectPhoneLayout(page)
@@ -158,7 +158,7 @@ test('a month is created from the list and opened', async ({ page }) => {
   await expectPhoneLayout(page)
   await page.getByRole('button', { name: 'Crear', exact: true }).click()
   await expect(page).toHaveURL(/\/meses\/\d+$/)
-  await expect(tab(page, 'Diarios')).toHaveAttribute('aria-selected', 'true')
+  await expect(tab(page, 'Día a día')).toHaveAttribute('aria-selected', 'true')
 })
 
 test('a payment notice opens the fixed expenses of the month on screen', async ({ page }) => {
@@ -168,7 +168,7 @@ test('a payment notice opens the fixed expenses of the month on screen', async (
     monthId: other.month, category: 'Servicios', concept, dueDate: today, amount: 90_000, status: 'Pendiente',
   })
   await page.goto(`/tableros/${other.id}/meses/${other.month}`)
-  await expect(tab(page, 'Diarios')).toHaveAttribute('aria-selected', 'true')
+  await expect(tab(page, 'Día a día')).toHaveAttribute('aria-selected', 'true')
 
   const inbox = page.getByRole('dialog', { name: 'Avisos' })
   const notice = inbox.getByRole('link', { name: new RegExp(concept) })
@@ -212,11 +212,11 @@ test('a month is closed and reopened from the end of its page', async ({ page })
   await expect(page.getByRole('button', { name: 'Agregar gasto', exact: true })).toBeVisible()
 })
 
-test('the bottom bar reaches Recurrentes, Deudas and back', async ({ page }) => {
+test('the bottom bar reaches Plan Mensual, Deudas and back', async ({ page }) => {
   await page.goto(`/tableros/${board}`)
 
-  await bar(page).getByRole('link', { name: 'Recurrentes' }).click()
-  await expect(page.getByRole('heading', { name: 'Gastos e ingresos recurrentes' })).toBeVisible()
+  await bar(page).getByRole('link', { name: 'Plan Mensual' }).click()
+  await expect(page.getByRole('heading', { name: 'Plan Mensual' })).toBeVisible()
   await expectPhoneLayout(page)
 
   await bar(page).getByRole('link', { name: 'Deudas' }).click()
@@ -311,15 +311,15 @@ test('the first-run guide walks the tabs to the first month', async ({ page }) =
       await guide(title).getByRole('button', { name: 'Siguiente' }).click()
     }
     await expect(tab(page, 'Presupuesto')).toHaveAttribute('aria-selected', 'true')
-    await guide('Presupuesto para Otros gastos').getByRole('button', { name: 'Guardar presupuesto' }).click()
-    await guide('Presupuesto para Otros gastos').getByRole('button', { name: 'Siguiente' }).click()
+    await guide('Presupuesto para Gastos del día a día').getByRole('button', { name: 'Guardar presupuesto' }).click()
+    await guide('Presupuesto para Gastos del día a día').getByRole('button', { name: 'Siguiente' }).click()
     await expect(tab(page, 'Ahorro')).toHaveAttribute('aria-selected', 'true')
     await guide('Tu ahorro').getByRole('button', { name: 'Guardar ahorro' }).click()
     await guide('Tu ahorro').getByRole('button', { name: 'Crear mi primer mes' }).click()
     await expect(guide('Crea tu primer mes')).toBeVisible()
     await page.getByRole('button', { name: 'Crear', exact: true }).click()
     await guide('Así llevas tu mes').getByRole('button', { name: 'Entendido' }).click()
-    await expect(tab(page, 'Diarios')).toBeVisible()
+    await expect(tab(page, 'Día a día')).toBeVisible()
   } finally {
     await setTourDone(true)
   }
@@ -421,6 +421,23 @@ test('turning the phone sideways keeps what was being typed', async ({ page }) =
   await expect(name).toHaveValue('Lavadora')
   await page.setViewportSize(PHONE.viewport)
   await expect(name).toHaveValue('Lavadora')
+})
+
+test('turning the phone sideways keeps an add sheet and the chosen tab', async ({ page }) => {
+  await page.goto(`/tableros/${board}/meses/${monthId}`)
+  await tab(page, 'Ingresos').click()
+  await page.getByRole('button', { name: 'Agregar ingreso' }).click()
+  const source = sheet(page, 'Nuevo ingreso').getByLabel('Fuente')
+  await source.fill('Venta')
+
+  await page.setViewportSize({ width: PHONE.viewport.height, height: PHONE.viewport.width })
+  await expect(page.locator('aside')).toBeAttached()
+  await expect(source).toHaveValue('Venta')
+
+  await sheet(page, 'Nuevo ingreso').getByRole('button', { name: 'Cancelar' }).click()
+  await expect(page.getByRole('tab')).toHaveCount(0)
+  await page.setViewportSize(PHONE.viewport)
+  await expect(tab(page, 'Ingresos')).toHaveAttribute('aria-selected', 'true')
 })
 
 test('the board selector switches boards from the top bar', async ({ page }) => {

@@ -6,7 +6,7 @@ import { groupByEntity } from '../ui/entities'
 import { useReadOnly } from '../ui/readOnly'
 import { AddButton } from '../components/phone/AddButton'
 import { btn, t } from '../ui/styles'
-import { useIsPhone } from '../ui/useIsPhone'
+import { useLayoutIsPhone } from '../ui/useIsPhone'
 import { errorMessage, formatCOP } from '../util'
 
 export default function DebtsPage() {
@@ -14,7 +14,7 @@ export default function DebtsPage() {
   const [adding, setAdding] = useState(false)
   const [error, setError] = useState('')
   const readOnly = useReadOnly()
-  const phone = useIsPhone()
+  const phone = useLayoutIsPhone()
 
   const load = useCallback(() => api.listDebts().then(setList).catch((e) => setError(errorMessage(e))), [])
   useEffect(() => { load() }, [load])
