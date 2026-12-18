@@ -29,3 +29,9 @@ export const btn = {
   tonal: 'rounded-full bg-white px-3 py-1 text-xs font-medium text-primary shadow-sm hover:bg-primary-container',
   danger: 'rounded-full px-3 py-1 text-xs font-medium text-neg hover:bg-neg/10',
 }
+
+// An item of the bottom bar on a phone: an icon in a pill over its label.
+export const barItem = {
+  base: 'flex min-w-0 flex-col items-center justify-center gap-1 text-xs text-muted aria-[current=page]:font-bold aria-[current=page]:text-primary-dark',
+  pill: 'grid h-8 w-14 place-items-center rounded-full',
+}

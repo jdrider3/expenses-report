@@ -1,7 +1,8 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { stubScreen } from '../test/screen'
 import { useCrumb } from '../ui/crumb'
 import AppShell from './AppShell'
 
@@ -60,5 +61,58 @@ describe('AppShell', () => {
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
     expect(logout).toHaveBeenCalled()
+  })
+})
+
+describe('AppShell on a phone', () => {
+  afterEach(() => { vi.unstubAllGlobals(); logout.mockClear() })
+
+  it('puts the features and the inbox in one bar, with no rail or breadcrumb', async () => {
+    stubScreen(true)
+    renderAt('/tableros/2/deudas')
+    expect(rail().getByRole('link', { name: 'Deudas' })).toHaveAttribute('aria-current', 'page')
+    expect(rail().getByRole('link', { name: 'Meses' })).toHaveAttribute('href', '/tableros/2')
+    expect(await rail().findByRole('button', { name: 'Avisos, 2 sin leer' })).toHaveTextContent('Avisos')
+    expect(screen.getAllByRole('button', { name: /^Avisos/ })).toHaveLength(1)
+    expect(screen.queryByRole('navigation', { name: 'Ruta' })).not.toBeInTheDocument()
+  })
+
+  it('names the feature in the top bar, with a way back from a page inside it', () => {
+    stubScreen(true)
+    renderAt('/tableros/1/meses/3', 'Diciembre 2026')
+    expect(screen.getByRole('banner')).toHaveTextContent('Meses')
+    expect(screen.getByRole('link', { name: 'Volver a Meses' })).toHaveAttribute('href', '/tableros/1')
+  })
+
+  it('has no way back on the start page of a feature', () => {
+    stubScreen(true)
+    renderAt('/tableros/1/plantillas')
+    expect(screen.getByRole('banner')).toHaveTextContent('Recurrentes')
+    expect(screen.queryByRole('link', { name: /^Volver/ })).not.toBeInTheDocument()
+  })
+
+  it('keeps the name and the way out behind the account button', async () => {
+    stubScreen(true)
+    renderAt('/tableros/1')
+    expect(screen.queryByRole('button', { name: 'Cerrar sesión' })).not.toBeInTheDocument()
+    const account = screen.getByRole('button', { name: 'Cuenta' })
+    await userEvent.click(account)
+    expect(screen.getByText('ana')).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByText('ana')).not.toBeInTheDocument()
+    expect(account).toHaveFocus()
+    await userEvent.click(account)
+    await userEvent.click(screen.getByText('contenido'))
+    expect(screen.queryByRole('button', { name: 'Cerrar sesión' })).not.toBeInTheDocument()
+    await userEvent.click(account)
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
+    expect(logout).toHaveBeenCalled()
+  })
+
+  it('offers only the inbox and the account without a board', () => {
+    stubScreen(true)
+    render(<MemoryRouter><AppShell><p>Cargando…</p></AppShell></MemoryRouter>)
+    expect(rail().queryByRole('link')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cuenta' })).toBeInTheDocument()
   })
 })
