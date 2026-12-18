@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react'
 
 export const TOAST_MS = 8000
 
-// Says what just changed and offers to take it back, then goes away. Give it a key per change, so each gets its full time.
 export function UndoBar({ message, onUndo, onExpire }: { message: string; onUndo: () => void; onExpire: () => void }) {
   const expire = useRef(onExpire)
   expire.current = onExpire

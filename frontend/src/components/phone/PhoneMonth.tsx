@@ -7,7 +7,7 @@ import { useReadOnly } from '../../ui/readOnly'
 import { phoneBtn } from '../../ui/styles'
 import { useBoardPath } from '../../ui/useBoardPath'
 import {
-  daysUntil, errorMessage, formatCOP, formatShortDate, formatSigned, fundLevel, localDate, monthElapsed, monthLabel, spendPace, today,
+  dueText, errorMessage, formatCOP, formatSigned, fundLevel, localDate, monthElapsed, monthLabel, shortDay, spendPace, today,
   withRunningBalance,
 } from '../../util'
 import { CloseReportView } from '../CloseReportView'
@@ -33,17 +33,6 @@ const ADD = {
   fijos: { short: 'Gasto fijo', button: 'Agregar gasto fijo', title: 'Nuevo gasto fijo', name: 'Concepto', category: true },
   ingresos: { short: 'Ingreso', button: 'Agregar ingreso', title: 'Nuevo ingreso', name: 'Fuente', category: false },
   ahorro: null,
-}
-
-const shortDay = (iso: string) => formatShortDate(iso).replace(/ \d{4}$/, '')
-
-function dueText(iso: string): { text: string; tone: string } {
-  const days = daysUntil(iso)
-  if (days !== null && days < 0) return { text: `venció hace ${-days} ${days === -1 ? 'día' : 'días'}`, tone: 'text-neg' }
-  if (days === 0) return { text: 'vence hoy', tone: 'text-neg' }
-  if (days === 1) return { text: 'vence mañana', tone: 'text-amber-800' }
-  if (days !== null && days <= 3) return { text: `vence en ${days} días`, tone: 'text-amber-800' }
-  return { text: shortDay(iso), tone: 'text-zinc-500' }
 }
 
 function Card({ label, value, tone = '', note, share, bar }:
@@ -89,7 +78,6 @@ interface Props {
   onReopen: () => void
 }
 
-// The month on a phone: the saldo, one list at a time behind tabs, and a sheet for whatever is tapped.
 export function PhoneMonth({ month: d, busy, error, onReload, onSavings, onCloseMonth, onReopen }: Props) {
   const { month, summary: s } = d
   const readOnly = useReadOnly()

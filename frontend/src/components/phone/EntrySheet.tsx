@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api, type FixedExpense, type Income, type VariableExpense } from '../../api'
 import { MoneyInput } from '../../ui/MoneyInput'
 import { Sheet } from '../../ui/Sheet'
-import { field } from '../../ui/styles'
+import { field, phoneBtn } from '../../ui/styles'
 import { useBusy } from '../../ui/useBusy'
 import { useConfirm } from '../../ui/useConfirm'
 import { errorMessage, formatCOP, formatShortDate, formatSigned } from '../../util'
@@ -13,25 +13,20 @@ export type Entry =
   | { kind: 'income'; e: Income }
   | { kind: 'variable'; e: VariableExpense; available: number }
 
-// What a change of status did, with the way to take it back.
 export interface Change { message: string; undo: () => Promise<unknown> }
 
 export const entryName = (entry: Entry) => (entry.kind === 'income' ? entry.e.source : entry.e.concept)
 const dateOf = (entry: Entry) => (entry.kind === 'fixed' ? entry.e.dueDate : entry.kind === 'variable' ? entry.e.date : undefined)
 
-const big = 'min-h-12 w-full rounded-full px-5 font-medium disabled:opacity-50'
 const label = 'flex flex-col gap-1 text-sm font-medium text-zinc-600'
 
 interface Props {
   entry: Entry
-  /** A closed month or a view-only board: the entry is only shown. */
   locked: boolean
   onClose: () => void
-  /** After something was saved or deleted; change is set when a status changed. */
   onSaved: (change?: Change) => Promise<unknown>
 }
 
-// One entry of the month: its status, changed only through a button that says what it will do, and its amount and date.
 export function EntrySheet({ entry, locked, onClose, onSaved }: Props) {
   const [amountEdit, setAmount] = useState<number | null>(null)
   const [dateEdit, setDate] = useState<string | null>(null)
@@ -91,13 +86,13 @@ export function EntrySheet({ entry, locked, onClose, onSaved }: Props) {
               </p>
               {!locked && (entry.e.status === 'Pendiente' ? (
                 <>
-                  <button type="button" disabled={busy} className={`${big} bg-ok text-white`} onClick={() => mark(done)}>
+                  <button type="button" disabled={busy} className={`${phoneBtn.pill} bg-ok text-white`} onClick={() => mark(done)}>
                     Marcar como {done.toLowerCase()} · {formatCOP(amount)}
                   </button>
-                  <button type="button" disabled={busy} className={`${big} text-muted`} onClick={() => mark('N/A')}>No aplica este mes</button>
+                  <button type="button" disabled={busy} className={`${phoneBtn.pill} text-muted`} onClick={() => mark('N/A')}>No aplica este mes</button>
                 </>
               ) : (
-                <button type="button" disabled={busy} className={`${big} border border-primary bg-white text-primary`} onClick={() => mark('Pendiente')}>
+                <button type="button" disabled={busy} className={`${phoneBtn.pill} border border-primary bg-white text-primary`} onClick={() => mark('Pendiente')}>
                   Volver a pendiente
                 </button>
               ))}
@@ -132,10 +127,10 @@ export function EntrySheet({ entry, locked, onClose, onSaved }: Props) {
                   <input type="date" className={`${field} h-12 text-zinc-900`} value={date} onChange={(e) => setDate(e.target.value)} />
                 </label>
               )}
-              <button type="button" disabled={busy || !dirty} className={`${big} bg-primary-container text-primary-dark`} onClick={() => attempt(() => save())}>
+              <button type="button" disabled={busy || !dirty} className={`${phoneBtn.pill} bg-primary-container text-primary-dark`} onClick={() => attempt(() => save())}>
                 Guardar cambios
               </button>
-              <button type="button" disabled={busy} className={`${big} text-neg`} onClick={remove}>Eliminar</button>
+              <button type="button" disabled={busy} className={`${phoneBtn.pill} text-neg`} onClick={remove}>Eliminar</button>
             </>
           )}
           {error && <p role="alert" className="text-sm text-neg">Error: {error}</p>}

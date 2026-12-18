@@ -50,7 +50,6 @@ test.afterAll(async () => {
 const bar = (page: Page) => page.getByRole('navigation', { name: 'Funciones' })
 const topBar = (page: Page) => page.getByRole('banner')
 
-// The page as a whole never scrolls sideways, and the bar stays at the bottom of the screen.
 async function expectPhoneLayout(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow, 'sideways overflow in px').toBeLessThanOrEqual(0)

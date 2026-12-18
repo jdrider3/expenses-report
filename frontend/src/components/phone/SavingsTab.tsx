@@ -3,7 +3,7 @@ import type { Summary } from '../../api'
 import { goalColor } from '../../ui/goalColor'
 import { MoneyInput } from '../../ui/MoneyInput'
 import { Sheet } from '../../ui/Sheet'
-import { btn, field } from '../../ui/styles'
+import { btn, field, phoneBtn } from '../../ui/styles'
 import { useBusy } from '../../ui/useBusy'
 import { errorMessage, formatCOP } from '../../util'
 import { GOAL_WARNING, savingsWarning } from '../AhorroPanel'
@@ -39,9 +39,6 @@ function AmountSheet({ title, warning, value, onSave, onClose }:
   )
 }
 
-const change = 'min-h-12 w-full rounded-full bg-primary-container px-5 font-medium text-primary-dark'
-
-// The month's savings. onChange is left out when the month or the board cannot be edited.
 export function SavingsTab({ s, onChange }: { s: Summary; onChange?: (changes: SavingsChanges) => Promise<void> }) {
   const [editing, setEditing] = useState<'base' | 'goal' | null>(null)
   const hasGoal = s.metaAhorro > 0
@@ -75,8 +72,8 @@ export function SavingsTab({ s, onChange }: { s: Summary; onChange?: (changes: S
       )}
       {onChange && (
         <>
-          <button type="button" className={change} onClick={() => setEditing('base')}>Cambiar ahorro fijo</button>
-          <button type="button" className={change} onClick={() => setEditing('goal')}>Cambiar meta</button>
+          <button type="button" className={`${phoneBtn.pill} bg-primary-container text-primary-dark`} onClick={() => setEditing('base')}>Cambiar ahorro fijo</button>
+          <button type="button" className={`${phoneBtn.pill} bg-primary-container text-primary-dark`} onClick={() => setEditing('goal')}>Cambiar meta</button>
         </>
       )}
       {onChange && editing === 'base' && (

@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { api, type DebtDetail, type DebtInput } from '../api'
 import { AbonoDialog } from '../components/AbonoDialog'
 import { DebtDialog } from '../components/DebtDialog'
-import { entryName, PhoneDebt } from '../components/phone/PhoneDebt'
+import { PhoneDebt } from '../components/phone/PhoneDebt'
 import { EntityBadge } from '../ui/EntityBadge'
 import { ProgressBar } from '../ui/ProgressBar'
 import { Section, TableWrap, Th } from '../ui/Section'
@@ -14,7 +14,7 @@ import { useBoardPath } from '../ui/useBoardPath'
 import { useBusy } from '../ui/useBusy'
 import { useCrumb } from '../ui/crumb'
 import { useConfirm } from '../ui/useConfirm'
-import { errorMessage, formatCOP } from '../util'
+import { debtEntryName, errorMessage, formatCOP } from '../util'
 
 export default function DebtPage() {
   const id = Number(useParams().id)
@@ -194,7 +194,7 @@ function Debt({ id }: { id: number }) {
                 {history.map((e) => (
                   <tr key={e.id} className={t.tr}>
                     <td className={`${t.td} whitespace-nowrap`}>{e.date}</td>
-                    <td className={t.td}>{entryName(e)}</td>
+                    <td className={t.td}>{debtEntryName(e)}</td>
                     <td className={`${t.td} text-right`}>{formatCOP(e.amount)}</td>
                   </tr>
                 ))}

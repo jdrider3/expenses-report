@@ -1,21 +1,17 @@
 import { useState } from 'react'
-import type { DebtDetail, DebtEntry, DebtRow } from '../../api'
+import type { DebtDetail, DebtRow } from '../../api'
 import { EntityBadge } from '../../ui/EntityBadge'
 import { ProgressBar } from '../../ui/ProgressBar'
 import { useReadOnly } from '../../ui/readOnly'
 import { Sheet } from '../../ui/Sheet'
 import { useBusy } from '../../ui/useBusy'
+import { phoneBtn } from '../../ui/styles'
 import { useConfirm } from '../../ui/useConfirm'
-import { errorMessage, formatCOP, formatShortDate } from '../../util'
+import { debtEntryName, errorMessage, formatCOP, formatShortDate } from '../../util'
 import { UndoBar } from './UndoBar'
 
 export const CUOTAS_SHOWN = 6
 
-const primary = 'min-h-12 w-full rounded-full bg-primary px-5 font-medium text-white disabled:opacity-50'
-const secondary = 'min-h-12 w-full rounded-full border border-primary px-5 font-medium text-primary disabled:opacity-50'
-
-export const entryName = (e: DebtEntry) =>
-  e.kind === 'cuota' ? `Cuota ${e.number}` : `Abono extraordinario (reduce ${e.strategy})`
 
 function Figures({ items }: { items: [string, string][] }) {
   return (
@@ -78,7 +74,6 @@ interface Props {
   onDelete: () => void
 }
 
-// A debt on a phone: what is left, a payment that is confirmed before it is recorded, and one line per cuota.
 export function PhoneDebt({ detail, error, onPay, onUndo, onEdit, onAbono, onDelete }: Props) {
   const { debt, schedule, history, canUndo } = detail
   const readOnly = useReadOnly()
@@ -119,7 +114,7 @@ export function PhoneDebt({ detail, error, onPay, onUndo, onEdit, onAbono, onDel
   }
 
   const askUndo = async () => {
-    const message = `¿Deshacer ${entryName(history[0])} por ${formatCOP(history[0].amount)}?`
+    const message = `¿Deshacer ${debtEntryName(history[0])} por ${formatCOP(history[0].amount)}?`
     if (await ask(message, { title: 'Deshacer el último movimiento', confirmLabel: 'Deshacer' })) await undo()
   }
 
@@ -159,8 +154,8 @@ export function PhoneDebt({ detail, error, onPay, onUndo, onEdit, onAbono, onDel
         {debt.paid && <p className="font-medium text-ok">Deuda pagada</p>}
         {!debt.paid && !readOnly && (
           <>
-            <button type="button" className={primary} onClick={() => { setPaid(null); setPayError(''); setPaying(true) }}>Registrar pago</button>
-            <button type="button" className={secondary} onClick={onAbono}>Abono extraordinario</button>
+            <button type="button" className={phoneBtn.filled} onClick={() => { setPaid(null); setPayError(''); setPaying(true) }}>Registrar pago</button>
+            <button type="button" className={phoneBtn.outline} onClick={onAbono}>Abono extraordinario</button>
           </>
         )}
       </section>
@@ -174,20 +169,20 @@ export function PhoneDebt({ detail, error, onPay, onUndo, onEdit, onAbono, onDel
             {history.map((e) => (
               <li key={e.id} className="flex items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3">
                 <span className="min-w-0">
-                  <span className="block font-medium">{entryName(e)}</span>
+                  <span className="block font-medium">{debtEntryName(e)}</span>
                   <span className="block text-xs text-zinc-500">{formatShortDate(e.date)}</span>
                 </span>
                 <span className="font-medium whitespace-nowrap">{formatCOP(e.amount)}</span>
               </li>
             ))}
           </ul>
-          {canUndo && !readOnly && <button type="button" disabled={busy} className={secondary} onClick={askUndo}>Deshacer último</button>}
+          {canUndo && !readOnly && <button type="button" disabled={busy} className={phoneBtn.outline} onClick={askUndo}>Deshacer último</button>}
         </section>
       )}
 
       {!readOnly && (
         <div className="space-y-2 pt-2">
-          <button type="button" className={secondary} onClick={onEdit}>Editar deuda</button>
+          <button type="button" className={phoneBtn.outline} onClick={onEdit}>Editar deuda</button>
           <button type="button" className="min-h-12 w-full font-medium text-neg" onClick={onDelete}>Eliminar deuda</button>
         </div>
       )}
