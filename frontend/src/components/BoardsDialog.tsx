@@ -4,6 +4,7 @@ import { BoardGlyph, IconPicker } from '../ui/boardIcons'
 import { Modal, modalCancel, modalLabel } from '../ui/Modal'
 import { btn, field } from '../ui/styles'
 import { useBusy } from '../ui/useBusy'
+import { useIsPhone } from '../ui/useIsPhone'
 import { errorMessage } from '../util'
 import { SharePanel } from './SharePanel'
 
@@ -29,6 +30,7 @@ export function BoardsDialog({ boards, onCreated, onUpdated, onDeleted, onLeft, 
   const [error, setError] = useState('')
   const [busy, run] = useBusy()
   const inputId = useId()
+  const phone = useIsPhone()
 
   const start = (next: Action) => {
     setAction(next)
@@ -56,7 +58,7 @@ export function BoardsDialog({ boards, onCreated, onUpdated, onDeleted, onLeft, 
 
   if (action?.kind === 'share') {
     return (
-      <Modal title={`Compartir ${action.board.name}`} onClose={onClose}>
+      <Modal full title={`Compartir ${action.board.name}`} onClose={onClose}>
         <SharePanel board={action.board.id} onBack={() => start(null)} />
       </Modal>
     )
@@ -65,7 +67,7 @@ export function BoardsDialog({ boards, onCreated, onUpdated, onDeleted, onLeft, 
   if (action?.kind === 'leave') {
     const { board } = action
     return (
-      <Modal title="Salir del tablero" onClose={onClose}>
+      <Modal full title="Salir del tablero" onClose={onClose}>
         <form className="mt-4 flex flex-col gap-3" onSubmit={(e) => send(e, async () => {
           await api.leaveBoard(board.id)
           onLeft(board.id)
@@ -86,7 +88,7 @@ export function BoardsDialog({ boards, onCreated, onUpdated, onDeleted, onLeft, 
     const { kind, board } = action
     const deleting = kind === 'delete'
     return (
-      <Modal title={deleting ? 'Eliminar tablero' : 'Editar tablero'} onClose={onClose}>
+      <Modal full title={deleting ? 'Eliminar tablero' : 'Editar tablero'} onClose={onClose}>
         <form
           className="mt-4 flex flex-col gap-3"
           onSubmit={(e) => send(e, async () => {
@@ -124,17 +126,17 @@ export function BoardsDialog({ boards, onCreated, onUpdated, onDeleted, onLeft, 
   }
 
   return (
-    <Modal title="Tableros" onClose={onClose}>
+    <Modal full title="Tableros" onClose={onClose}>
       <p className="mt-2 text-sm text-zinc-500">Cada tablero tiene sus propios meses, plantillas y deudas.</p>
       <ul className="mt-3 space-y-1">
         {own.map((b) => (
-          <li key={b.id} className="flex items-center gap-2 rounded-full bg-primary-container/40 py-1.5 pr-2 pl-2">
+          <li key={b.id} className="flex items-center gap-2 rounded-full bg-primary-container/40 py-1.5 pr-2 pl-2 max-md:flex-wrap max-md:justify-end max-md:rounded-2xl">
             <BoardGlyph icon={b.icon} />
-            <span className="min-w-0 flex-1 truncate font-medium">{b.name}</span>
-            <button type="button" className={btn.tonal} aria-label={`Compartir ${b.name}`} onClick={() => start({ kind: 'share', board: b })}>Compartir</button>
-            <button type="button" className={btn.tonal} aria-label={`Editar ${b.name}`} onClick={() => start({ kind: 'edit', board: b })}>Editar</button>
+            <span className="min-w-0 flex-1 truncate font-medium max-md:basis-3/4">{b.name}</span>
+            <button type="button" className={`${btn.tonal} max-md:min-h-11`} aria-label={`Compartir ${b.name}`} onClick={() => start({ kind: 'share', board: b })}>Compartir</button>
+            <button type="button" className={`${btn.tonal} max-md:min-h-11`} aria-label={`Editar ${b.name}`} onClick={() => start({ kind: 'edit', board: b })}>Editar</button>
             {own.length > 1 && (
-              <button type="button" className={btn.danger} aria-label={`Eliminar ${b.name}`} onClick={() => start({ kind: 'delete', board: b })}>Eliminar</button>
+              <button type="button" className={`${btn.danger} max-md:min-h-11`} aria-label={`Eliminar ${b.name}`} onClick={() => start({ kind: 'delete', board: b })}>Eliminar</button>
             )}
           </li>
         ))}
@@ -150,7 +152,7 @@ export function BoardsDialog({ boards, onCreated, onUpdated, onDeleted, onLeft, 
                   <span className="block truncate font-medium">{b.name}</span>
                   <span className="block truncate text-xs text-zinc-500">{b.owner}</span>
                 </span>
-                <button type="button" className={btn.danger} aria-label={`Salir de ${b.name}`} onClick={() => start({ kind: 'leave', board: b })}>Salir</button>
+                <button type="button" className={`${btn.danger} max-md:min-h-11`} aria-label={`Salir de ${b.name}`} onClick={() => start({ kind: 'leave', board: b })}>Salir</button>
               </li>
             ))}
           </ul>
@@ -164,7 +166,7 @@ export function BoardsDialog({ boards, onCreated, onUpdated, onDeleted, onLeft, 
         </div>
         <IconPicker value={icon} onChange={setIcon} />
         {alert}
-        <button type="button" className={`${modalCancel} self-end`} onClick={onClose}>Cerrar</button>
+        {!phone && <button type="button" className={`${modalCancel} self-end`} onClick={onClose}>Cerrar</button>}
       </form>
     </Modal>
   )

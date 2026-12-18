@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { MONTH_NAMES, daysUntil, errorMessage, formatCOP, formatGrouped, formatSigned, formatDateTime, formatMonthYear, formatShortDate, fundLevel, localDate, monthElapsed, monthLabel, spendPace, today, toInt, withRunningBalance } from './util'
+import { MONTH_NAMES, daysUntil, debtEntryName, dueText, errorMessage, shortDay, formatCOP, formatGrouped, formatSigned, formatDateTime, formatMonthYear, formatShortDate, fundLevel, localDate, monthElapsed, monthLabel, spendPace, today, toInt, withRunningBalance } from './util'
 
 const plain = (s: string) => s.replace(/\s/g, ' ')
 
@@ -192,5 +192,33 @@ describe('today', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2027-01-01T01:30:00Z'))
     expect(today()).toBe('2026-12-31')
+  })
+})
+
+describe('dueText', () => {
+  const now = new Date(2026, 11, 10, 12)
+
+  it.each([
+    ['2026-12-08', 'venció hace 2 días', 'text-neg'],
+    ['2026-12-09', 'venció hace 1 día', 'text-neg'],
+    ['2026-12-10', 'vence hoy', 'text-neg'],
+    ['2026-12-11', 'vence mañana', 'text-amber-800'],
+    ['2026-12-13', 'vence en 3 días', 'text-amber-800'],
+    ['2026-12-14', '14 dic', 'text-zinc-500'],
+  ])('counts down to %s', (iso, text, tone) => {
+    expect(dueText(iso, now)).toEqual({ text, tone })
+  })
+
+  it('leaves out the year of a short day', () => {
+    expect(shortDay('2027-01-05')).toBe('5 ene')
+  })
+})
+
+describe('debtEntryName', () => {
+  const entry = { id: 1, date: '2027-01-05', number: 4, amount: 1, interest: 0, strategy: '' as const }
+
+  it('names a cuota by its number and an abono by what it lowered', () => {
+    expect(debtEntryName({ ...entry, kind: 'cuota' })).toBe('Cuota 4')
+    expect(debtEntryName({ ...entry, kind: 'abono', strategy: 'plazo' })).toContain('Abono extraordinario')
   })
 })

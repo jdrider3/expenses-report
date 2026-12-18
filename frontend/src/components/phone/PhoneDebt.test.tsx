@@ -2,16 +2,16 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, type DebtDetail } from '../api'
-import { CUOTAS_SHOWN } from '../components/phone/PhoneDebt'
-import { debt, debtDetail } from '../test/fixtures'
-import { money } from '../test/format'
-import { stubScreen } from '../test/screen'
-import { ReadOnlyContext } from '../ui/readOnly'
-import DebtPage from './DebtPage'
-import DebtsPage from './DebtsPage'
+import { api, type DebtDetail } from '../../api'
+import { CUOTAS_SHOWN } from './PhoneDebt'
+import { debt, debtDetail } from '../../test/fixtures'
+import { money } from '../../test/format'
+import { stubScreen } from '../../test/screen'
+import { ReadOnlyContext } from '../../ui/readOnly'
+import DebtPage from '../../pages/DebtPage'
+import DebtsPage from '../../pages/DebtsPage'
 
-vi.mock('../api', () => ({
+vi.mock('../../api', () => ({
   api: {
     getDebt: vi.fn(), updateDebt: vi.fn(), deleteDebt: vi.fn(), payDebtInstallment: vi.fn(), addDebtAbono: vi.fn(),
     undoDebtEntry: vi.fn(), listDebts: vi.fn(), createDebt: vi.fn(),

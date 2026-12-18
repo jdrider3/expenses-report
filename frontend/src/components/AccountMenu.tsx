@@ -2,7 +2,6 @@ import { useCallback, useRef, useState } from 'react'
 import { useAuth } from '../auth'
 import { useDismiss } from '../ui/useDismiss'
 
-// The account on a phone: the initial in a circle, with the name and the way out behind it.
 export function AccountMenu() {
   const { user, logout } = useAuth()
   const [open, setOpen] = useState(false)

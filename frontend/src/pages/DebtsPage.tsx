@@ -4,6 +4,7 @@ import { DebtDialog } from '../components/DebtDialog'
 import { EntityPanel } from '../components/EntityPanel'
 import { groupByEntity } from '../ui/entities'
 import { useReadOnly } from '../ui/readOnly'
+import { AddButton } from '../components/phone/AddButton'
 import { btn, t } from '../ui/styles'
 import { useIsPhone } from '../ui/useIsPhone'
 import { errorMessage, formatCOP } from '../util'
@@ -32,12 +33,7 @@ export default function DebtsPage() {
         <h1 className="text-2xl font-medium">Deudas</h1>
         {!readOnly && !phone && <button type="button" className={btn.filled} onClick={() => setAdding(true)}>Agregar deuda</button>}
       </div>
-      {!readOnly && phone && (
-        <button type="button" aria-label="Agregar deuda" onClick={() => setAdding(true)}
-          className="fixed right-4 bottom-[5.5rem] z-10 min-h-14 rounded-2xl bg-primary-dark px-5 font-medium text-white shadow-lg">
-          + Deuda
-        </button>
-      )}
+      {!readOnly && phone && <AddButton label="Agregar deuda" short="Deuda" onClick={() => setAdding(true)} />}
       {error && <p role="alert" className="rounded-2xl bg-neg/10 px-4 py-3 text-neg">Error: {error}</p>}
       {!list && !error && <p className="text-zinc-500">Cargando…</p>}
 

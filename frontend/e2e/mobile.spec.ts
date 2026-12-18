@@ -50,7 +50,6 @@ test.afterAll(async () => {
 const bar = (page: Page) => page.getByRole('navigation', { name: 'Funciones' })
 const topBar = (page: Page) => page.getByRole('banner')
 
-// The page as a whole never scrolls sideways, and the bar stays at the bottom of the screen.
 async function expectPhoneLayout(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow, 'sideways overflow in px').toBeLessThanOrEqual(0)
@@ -226,6 +225,104 @@ test('the bottom bar reaches Recurrentes, Deudas and back', async ({ page }) => 
 
   await bar(page).getByRole('link', { name: 'Meses' }).click()
   await expect(page).toHaveURL(new RegExp(`/meses/${monthId}$`))
+})
+
+test('a recurring expense is added, edited and deleted from its tab', async ({ page }) => {
+  const concept = `Gimnasio ${Date.now()}`
+  await page.goto(`/tableros/${board}/plantillas`)
+  await expect(page.getByRole('table')).toHaveCount(0)
+  await tab(page, 'Fijos').click()
+  await page.getByRole('button', { name: 'Agregar gasto fijo' }).click()
+  const add = sheet(page, 'Nuevo gasto fijo')
+  await add.getByLabel('Concepto').fill(concept)
+  await add.getByLabel('Monto').fill('90000')
+  await add.getByRole('button', { name: 'Guardar' }).click()
+  await expect(row(page, concept)).toContainText('90.000')
+  await expectPhoneLayout(page)
+
+  await row(page, concept).click()
+  await sheet(page, concept).getByLabel('Monto').fill('95000')
+  await sheet(page, concept).getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(row(page, concept)).toContainText('95.000')
+
+  await row(page, concept).click()
+  await sheet(page, concept).getByRole('button', { name: 'Eliminar' }).click()
+  await page.getByRole('dialog', { name: 'Confirmar eliminación' }).getByRole('button', { name: 'Eliminar' }).click()
+  await expect(row(page, concept)).toHaveCount(0)
+})
+
+test('the budget and the savings are saved from their tabs', async ({ page }) => {
+  const other = await newBoard('Plantillas')
+  await page.goto(`/tableros/${other.id}/plantillas`)
+  await tab(page, 'Presupuesto').click()
+  await page.getByRole('button', { name: 'Guardar presupuesto' }).click()
+  await expectPhoneLayout(page)
+  await tab(page, 'Ahorro').click()
+  await page.getByLabel('Meta de ahorro', { exact: true }).fill('2000000')
+  await page.getByRole('button', { name: 'Guardar ahorro' }).click()
+  await expectPhoneLayout(page)
+  await page.reload()
+  await tab(page, 'Ahorro').click()
+  await expect(page.getByLabel('Meta de ahorro', { exact: true })).toHaveValue(/2\.000\.000/)
+})
+
+test('the month list keeps the form behind a button once the current month exists', async ({ page }) => {
+  await page.goto(`/tableros/${board}/meses`)
+  await expect(page.getByRole('button', { name: 'Crear', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Crear otro mes' }).click()
+  await expect(page.getByRole('button', { name: 'Crear', exact: true })).toBeVisible()
+  await expectPhoneLayout(page)
+})
+
+test('the boards and their sharing fill the screen', async ({ page }) => {
+  const name = `Viaje ${Date.now()}`
+  await page.goto(`/tableros/${board}`)
+  await topBar(page).getByRole('button', { name: /^Tablero:/ }).click()
+  await page.getByRole('button', { name: 'Administrar tableros' }).click()
+  const boards = page.getByRole('dialog', { name: 'Tableros' })
+  expect(await boards.boundingBox()).toMatchObject({ x: 0, y: 0, width: PHONE.viewport.width, height: PHONE.viewport.height })
+  await boards.getByLabel('Nuevo tablero').fill(name)
+  await boards.getByRole('button', { name: 'Crear', exact: true }).click()
+
+  await topBar(page).getByRole('button', { name: /^Tablero:/ }).click()
+  await page.getByRole('button', { name: 'Administrar tableros' }).click()
+  await boards.getByRole('button', { name: `Compartir ${name}` }).click()
+  const share = page.getByRole('dialog', { name: `Compartir ${name}` })
+  await share.getByLabel('Usuario').fill(bob.username)
+  await share.getByRole('button', { name: 'Compartir', exact: true }).click()
+  await expect(share.getByRole('button', { name: `Quitar a ${bob.username}` })).toBeVisible()
+})
+
+test('the first-run guide walks the tabs to the first month', async ({ page }) => {
+  const { id } = await post<{ id: number }>('/api/boards', { name: `Guía ${Date.now()}`, icon: 'home' })
+  const setTourDone = (done: boolean) => api.put('/api/auth/tour', { data: { done } })
+  await setTourDone(false)
+  try {
+    await page.goto(`/tableros/${id}`)
+    const guide = (title: string) => page.getByRole('dialog', { name: `Guía: ${title}` })
+    for (const [title, name, field, button] of [
+      ['Tus ingresos', 'Ingresos', 'Fuente', 'Agregar ingreso'],
+      ['Tus gastos fijos', 'Fijos', 'Concepto', 'Agregar gasto fijo'],
+    ]) {
+      await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true')
+      await guide(title).getByLabel(field).fill('De la guía')
+      await guide(title).getByLabel('Monto').fill('100000')
+      await guide(title).getByRole('button', { name: button }).click()
+      await guide(title).getByRole('button', { name: 'Siguiente' }).click()
+    }
+    await expect(tab(page, 'Presupuesto')).toHaveAttribute('aria-selected', 'true')
+    await guide('Presupuesto para Otros gastos').getByRole('button', { name: 'Guardar presupuesto' }).click()
+    await guide('Presupuesto para Otros gastos').getByRole('button', { name: 'Siguiente' }).click()
+    await expect(tab(page, 'Ahorro')).toHaveAttribute('aria-selected', 'true')
+    await guide('Tu ahorro').getByRole('button', { name: 'Guardar ahorro' }).click()
+    await guide('Tu ahorro').getByRole('button', { name: 'Crear mi primer mes' }).click()
+    await expect(guide('Crea tu primer mes')).toBeVisible()
+    await page.getByRole('button', { name: 'Crear', exact: true }).click()
+    await guide('Así llevas tu mes').getByRole('button', { name: 'Entendido' }).click()
+    await expect(tab(page, 'Diarios')).toBeVisible()
+  } finally {
+    await setTourDone(true)
+  }
 })
 
 async function newDebt(name: string) {

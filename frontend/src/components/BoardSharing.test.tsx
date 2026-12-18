@@ -1,8 +1,9 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, type Board } from '../api'
+import { stubScreen } from '../test/screen'
 import { useReadOnly } from '../ui/readOnly'
 import BoardLayout from './BoardLayout'
 
@@ -144,5 +145,19 @@ describe('access that changed since the boards were read', () => {
     await userEvent.click(screen.getByRole('link', { name: /Casa/ }))
     expect(await screen.findByText('en /tableros/2 con cambios')).toBeInTheDocument()
     expect(screen.queryByText('Solo lectura')).not.toBeInTheDocument()
+  })
+})
+
+describe('the boards on a phone', () => {
+  beforeEach(() => { stubScreen(true) })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('have one close button, at the top', async () => {
+    setup()
+    await manage()
+    const dialog = screen.getByRole('dialog', { name: 'Tableros' })
+    expect(within(dialog).getAllByRole('button', { name: 'Cerrar' })).toHaveLength(1)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cerrar' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })

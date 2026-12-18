@@ -1,6 +1,5 @@
 import { type RefObject, useEffect } from 'react'
 
-// While open, a press outside the root or Esc closes it; Esc also gives the focus back to the button.
 export function useDismiss(open: boolean, root: RefObject<HTMLElement | null>, button: RefObject<HTMLElement | null>, close: () => void) {
   useEffect(() => {
     if (!open) return

@@ -1,3 +1,4 @@
+import type { DebtEntry } from './api'
 const cop = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 })
 
 export const formatCOP = (n: number) => cop.format(n)
@@ -112,3 +113,17 @@ export function daysUntil(iso: string, now: Date = new Date()): number | null {
   const start = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
   return Math.round((target - start) / 86_400_000)
 }
+
+export const shortDay = (iso: string) => formatShortDate(iso).replace(/ \d{4}$/, '')
+
+export function dueText(iso: string, now: Date = new Date()): { text: string; tone: string } {
+  const days = daysUntil(iso, now)
+  if (days !== null && days < 0) return { text: `venció hace ${-days} ${days === -1 ? 'día' : 'días'}`, tone: 'text-neg' }
+  if (days === 0) return { text: 'vence hoy', tone: 'text-neg' }
+  if (days === 1) return { text: 'vence mañana', tone: 'text-amber-800' }
+  if (days !== null && days <= 3) return { text: `vence en ${days} días`, tone: 'text-amber-800' }
+  return { text: shortDay(iso), tone: 'text-zinc-500' }
+}
+
+export const debtEntryName = (e: DebtEntry) =>
+  e.kind === 'cuota' ? `Cuota ${e.number}` : `Abono extraordinario (reduce ${e.strategy})`

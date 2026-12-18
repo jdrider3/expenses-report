@@ -1,3 +1,4 @@
+import { DOCKED } from './Modal'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 interface Wording { title?: string; confirmLabel?: string }
@@ -30,7 +31,7 @@ export function useConfirm() {
       ref={ref}
       onCancel={(e) => { e.preventDefault(); close(false) }}
       aria-labelledby="confirm-title"
-      className="m-auto w-[min(92vw,26rem)] rounded-3xl bg-white p-6 text-zinc-900 shadow-xl backdrop:bg-black/40"
+      className={`m-auto w-[min(92vw,26rem)] rounded-3xl bg-white p-6 text-zinc-900 shadow-xl backdrop:bg-black/40 ${DOCKED}`}
     >
       <h2 id="confirm-title" className="text-lg font-medium">{pending.title ?? 'Confirmar eliminación'}</h2>
       <p className="mt-3 text-zinc-600">{pending.message}</p>

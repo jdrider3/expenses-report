@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api'
 import { moneyValue } from '../test/format'
 import { monthDetail } from '../test/fixtures'
+import { stubScreen } from '../test/screen'
 import MonthsPage from './MonthsPage'
 
 vi.mock('../api', () => ({ api: { listMonths: vi.fn(), createMonth: vi.fn(), deleteMonth: vi.fn(), getFundSettings: vi.fn(), getSavingsSettings: vi.fn() } }))
@@ -182,5 +183,36 @@ describe('MonthsPage', () => {
       expect(api.deleteMonth).not.toHaveBeenCalled()
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
+  })
+})
+
+describe('MonthsPage on a phone', () => {
+  const now = new Date()
+  const current = { id: 9, year: now.getFullYear(), month: now.getMonth() + 1, savingsBase: 0 }
+
+  beforeEach(() => { stubScreen(true) })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('keeps the form behind a button once the current month exists', async () => {
+    vi.mocked(api.listMonths).mockResolvedValue([current])
+    setup()
+    const toggle = await screen.findByRole('button', { name: 'Crear otro mes' })
+    expect(screen.queryByRole('button', { name: 'Crear' })).not.toBeInTheDocument()
+    await userEvent.click(toggle)
+    expect(screen.getByRole('button', { name: 'Crear' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Ocultar el formulario' }))
+    expect(screen.queryByRole('button', { name: 'Crear' })).not.toBeInTheDocument()
+  })
+
+  it('leaves the form reachable when the list cannot be loaded', async () => {
+    vi.mocked(api.listMonths).mockRejectedValue(new Error('sin conexión'))
+    setup()
+    expect(await screen.findByRole('button', { name: 'Crear' })).toBeInTheDocument()
+  })
+
+  it('opens the form while the current month is missing', async () => {
+    vi.mocked(api.listMonths).mockResolvedValue([])
+    setup()
+    expect(await screen.findByRole('button', { name: 'Crear' })).toBeInTheDocument()
   })
 })
