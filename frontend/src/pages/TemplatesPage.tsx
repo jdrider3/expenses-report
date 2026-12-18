@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, type FixedTemplate, type FundSettings, type IncomeTemplate, type SavingsSettings } from '../api'
-import { formatCOP } from '../util'
+import { errorMessage, formatCOP } from '../util'
 import { FundFields } from '../components/FundFields'
 import { PhoneTemplates } from '../components/phone/PhoneTemplates'
 import { PlantillasTour } from '../components/PlantillasTour'
@@ -75,13 +75,19 @@ export default function TemplatesPage() {
 
   const phone = useIsPhone()
 
+  const [loaded, setLoaded] = useState(false)
+  const [loadError, setLoadError] = useState('')
+
   const load = useCallback(() => Promise.all([
     api.listFixedTemplates().then(setFixed),
     api.listIncomeTemplates().then(setIncomes),
-    api.getFundSettings().then(setFund),
-    api.getSavingsSettings().then(setSavings),
-  ]), [])
-  useEffect(() => { load() }, [load])
+  ]).then(() => { setLoaded(true); setLoadError('') }).catch((e) => setLoadError(errorMessage(e))), [])
+  useEffect(() => {
+    load()
+    const failed = (e: unknown) => setLoadError(errorMessage(e))
+    api.getFundSettings().then(setFund).catch(failed)
+    api.getSavingsSettings().then(setSavings).catch(failed)
+  }, [load])
 
   const saveFund = () => {
     if (!fund) return
@@ -113,6 +119,7 @@ export default function TemplatesPage() {
       {tour.eligible && tour.step === null && !readOnly && (
         <button type="button" className="mt-2 text-sm text-primary underline" onClick={tour.start}>Ver guía de nuevo</button>
       )}
+      {loadError && <p role="alert" className="mt-2 text-sm text-neg">Error: {loadError}</p>}
     </div>
   )
   const fundForm = (
@@ -193,7 +200,7 @@ export default function TemplatesPage() {
     return (
       <main className="space-y-3 p-3 pb-24">
         {heading}
-        <PhoneTemplates incomes={incomes} fixed={fixed} fundForm={fundForm} savingsForm={savingsForm} onAdd={setAdding} onReload={load} />
+        <PhoneTemplates loading={!loaded && !loadError} loaded={loaded} incomes={incomes} fixed={fixed} fundForm={fundForm} savingsForm={savingsForm} onAdd={setAdding} onReload={load} />
         {overlays}
       </main>
     )

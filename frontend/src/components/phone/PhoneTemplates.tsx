@@ -16,6 +16,8 @@ const TABS = [
 ] as const
 
 interface Props {
+  loading: boolean
+  loaded: boolean
   incomes: IncomeTemplate[]
   fixed: FixedTemplate[]
   fundForm: ReactNode
@@ -42,28 +44,31 @@ function Row({ template, sub, onOpen }: { template: Template; sub: string; onOpe
   )
 }
 
-const list = (rows: ReactNode[], empty: string) =>
-  rows.length > 0 ? <ul className="space-y-2">{rows}</ul> : <p className="px-2 py-4 text-zinc-500">{empty}</p>
+// No empty text while the lists are unknown: it would say there is nothing.
+const list = (rows: ReactNode[], empty: string | false) =>
+  rows.length > 0 ? <ul className="space-y-2">{rows}</ul> : empty && <p className="px-2 py-4 text-zinc-500">{empty}</p>
 
-export function PhoneTemplates({ incomes, fixed, fundForm, savingsForm, onAdd, onReload }: Props) {
+export function PhoneTemplates({ loading, loaded, incomes, fixed, fundForm, savingsForm, onAdd, onReload }: Props) {
   const readOnly = useReadOnly()
   const tour = useTour()
   const [chosen, setChosen] = useState<(typeof TABS)[number]['id']>('ingresos')
   const [open, setOpen] = useState<Template | null>(null)
+  const guided = isPlantillasStep(tour.step)
   const tab = isPlantillasStep(tour.step) ? TABS[tour.step].id : chosen
 
   return (
     <>
       <div data-tour={tab} className="space-y-2 overflow-clip rounded-3xl bg-page p-1">
-        <Tabs label="Secciones de recurrentes" tabs={TABS} selected={tab} panelId="templates-panel" onSelect={setChosen} />
+        <Tabs label="Secciones de recurrentes" tabs={TABS} selected={tab} panelId="templates-panel" onSelect={setChosen} locked={guided} />
         <div role="tabpanel" id="templates-panel" aria-labelledby={`tab-${tab}`} className="space-y-2">
+          {loading && (tab === 'ingresos' || tab === 'fijos') && <p className="px-2 py-4 text-zinc-500">Cargando…</p>}
           {tab === 'ingresos' && list(incomes.map((tpl) => (
             <Row key={tpl.id} template={{ kind: 'income', tpl }} sub="Ingreso de cada mes" onOpen={() => setOpen({ kind: 'income', tpl })} />
-          )), 'Sin fuentes de ingreso.')}
+          )), loaded && 'Sin fuentes de ingreso.')}
           {tab === 'fijos' && list(fixed.map((tpl) => (
             <Row key={tpl.id} template={{ kind: 'fixed', tpl }} sub={`${tpl.category || 'Sin categoría'} · día ${tpl.dueDay}`}
               onOpen={() => setOpen({ kind: 'fixed', tpl })} />
-          )), 'Sin gastos fijos recurrentes.')}
+          )), loaded && 'Sin gastos fijos recurrentes.')}
           {tab === 'presupuesto' && <section aria-label="Presupuesto para Otros gastos" className="rounded-3xl bg-white py-3">{fundForm}</section>}
           {tab === 'ahorro' && <section aria-label="Ahorro" className="rounded-3xl bg-white py-3">{savingsForm}</section>}
         </div>

@@ -40,6 +40,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   sessionStorage.clear()
   stubScreen(true)
+  vi.mocked(api.saveIncomeTemplate).mockResolvedValue(undefined as never)
   vi.mocked(api.listFixedTemplates).mockResolvedValue([FIXED])
   vi.mocked(api.listIncomeTemplates).mockResolvedValue([INCOME])
   vi.mocked(api.getFundSettings).mockResolvedValue({ frequency: 'Mensual', aporte1: 900_000, aporte2: 0 })
@@ -118,6 +119,44 @@ describe('the recurring items on a phone', () => {
     expect(sheet('Arriendo').getByText('Vivienda')).toBeInTheDocument()
   })
 
+  it('says it is loading, not that there is nothing', async () => {
+    vi.mocked(api.listIncomeTemplates).mockReturnValue(new Promise(() => {}))
+    render(<MemoryRouter><TemplatesPage /></MemoryRouter>)
+    expect(screen.getByText('Cargando…')).toBeInTheDocument()
+    expect(screen.queryByText('Sin fuentes de ingreso.')).not.toBeInTheDocument()
+  })
+
+  it('says why the lists could not be loaded', async () => {
+    vi.mocked(api.listIncomeTemplates).mockRejectedValue(new Error('sin conexión'))
+    render(<MemoryRouter><TemplatesPage /></MemoryRouter>)
+    expect(await screen.findByRole('alert')).toHaveTextContent('sin conexión')
+    expect(screen.queryByText('Sin fuentes de ingreso.')).not.toBeInTheDocument()
+  })
+
+  it('does not report a failed reload as a failed save', async () => {
+    await setup()
+    vi.mocked(api.listIncomeTemplates).mockRejectedValue(new Error('sin conexión'))
+    await click(/Salario 1/)
+    await userEvent.type(sheet('Salario 1').getByLabelText('Fuente'), '0')
+    await userEvent.click(sheet('Salario 1').getByRole('button', { name: 'Guardar cambios' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('sin conexión')
+  })
+
+  it('keeps an unsaved budget while items are saved', async () => {
+    await setup()
+    await tab('Presupuesto')
+    await userEvent.clear(screen.getByLabelText('Presupuesto', { selector: 'input' }))
+    await userEvent.type(screen.getByLabelText('Presupuesto', { selector: 'input' }), '1200000')
+    await tab('Ingresos')
+    await click(/Salario 1/)
+    await userEvent.type(sheet('Salario 1').getByLabelText('Fuente'), '0')
+    await userEvent.click(sheet('Salario 1').getByRole('button', { name: 'Guardar cambios' }))
+    await tab('Presupuesto')
+    await click('Guardar presupuesto')
+    expect(api.saveFundSettings).toHaveBeenCalledWith(expect.objectContaining({ aporte1: 1_200_000 }))
+  })
+
   it('follows the first-run guide from tab to tab, and lights the list up', async () => {
     await setup()
     await click('Ver guía de nuevo')
@@ -127,6 +166,7 @@ describe('the recurring items on a phone', () => {
     for (const [target, label] of [['fijos', 'Fijos'], ['presupuesto', 'Presupuesto']]) {
       await click('Siguiente')
       expect(selected()).toHaveTextContent(label)
+      expect(screen.getByRole('tab', { name: 'Ingresos' })).toBeDisabled()
       lit(target)
     }
   })

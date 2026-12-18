@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { Icon, PATHS } from './icons'
+import { useIsPhone } from './useIsPhone'
 
 interface Props {
   title: string
@@ -17,6 +19,7 @@ interface Props {
 export function Modal({ title, onClose, dismissable = true, docked = false, full = false, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
+  const phone = useIsPhone()
 
   useEffect(() => {
     if (!ref.current?.open) ref.current?.showModal()
@@ -29,7 +32,14 @@ export function Modal({ title, onClose, dismissable = true, docked = false, full
       onCancel={(e) => { e.preventDefault(); if (dismissable) onClose() }}
       className={`m-auto w-[min(92vw,28rem)] rounded-3xl bg-white p-6 text-zinc-900 shadow-xl backdrop:bg-black/40 ${docked ? DOCKED : ''} ${full ? 'max-md:m-0 max-md:h-dvh max-md:max-h-dvh max-md:w-full max-md:max-w-full max-md:rounded-none' : ''}`}
     >
-      <h2 id={titleId} className="text-lg font-medium text-primary">{title}</h2>
+      <div className="flex items-center justify-between gap-3">
+        <h2 id={titleId} className="min-w-0 text-lg font-medium text-primary">{title}</h2>
+        {full && phone && (
+          <button type="button" aria-label="Cerrar" onClick={onClose} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-zinc-100">
+            <Icon d={PATHS.close} />
+          </button>
+        )}
+      </div>
       {children}
     </dialog>
   )

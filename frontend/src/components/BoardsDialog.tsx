@@ -4,6 +4,7 @@ import { BoardGlyph, IconPicker } from '../ui/boardIcons'
 import { Modal, modalCancel, modalLabel } from '../ui/Modal'
 import { btn, field } from '../ui/styles'
 import { useBusy } from '../ui/useBusy'
+import { useIsPhone } from '../ui/useIsPhone'
 import { errorMessage } from '../util'
 import { SharePanel } from './SharePanel'
 
@@ -29,6 +30,7 @@ export function BoardsDialog({ boards, onCreated, onUpdated, onDeleted, onLeft, 
   const [error, setError] = useState('')
   const [busy, run] = useBusy()
   const inputId = useId()
+  const phone = useIsPhone()
 
   const start = (next: Action) => {
     setAction(next)
@@ -150,7 +152,7 @@ export function BoardsDialog({ boards, onCreated, onUpdated, onDeleted, onLeft, 
                   <span className="block truncate font-medium">{b.name}</span>
                   <span className="block truncate text-xs text-zinc-500">{b.owner}</span>
                 </span>
-                <button type="button" className={btn.danger} aria-label={`Salir de ${b.name}`} onClick={() => start({ kind: 'leave', board: b })}>Salir</button>
+                <button type="button" className={`${btn.danger} max-md:min-h-11`} aria-label={`Salir de ${b.name}`} onClick={() => start({ kind: 'leave', board: b })}>Salir</button>
               </li>
             ))}
           </ul>
@@ -164,7 +166,7 @@ export function BoardsDialog({ boards, onCreated, onUpdated, onDeleted, onLeft, 
         </div>
         <IconPicker value={icon} onChange={setIcon} />
         {alert}
-        <button type="button" className={`${modalCancel} self-end`} onClick={onClose}>Cerrar</button>
+        {!phone && <button type="button" className={`${modalCancel} self-end`} onClick={onClose}>Cerrar</button>}
       </form>
     </Modal>
   )

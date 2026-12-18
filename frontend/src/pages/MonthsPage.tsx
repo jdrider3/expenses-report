@@ -36,10 +36,11 @@ export default function MonthsPage() {
   // null until the button is used: the form is open while the current month is still to be created.
   const [creating, setCreating] = useState<boolean | null>(null)
   const hasCurrent = months.some((m) => m.year === now.getFullYear() && m.month === now.getMonth() + 1)
-  const formOpen = creating ?? (loaded && !hasCurrent)
+  const [listFailed, setListFailed] = useState(false)
+  const formOpen = creating ?? (listFailed || (loaded && !hasCurrent))
   const showForm = !readOnly && (!phone || formOpen || tour.step === STEP.crearMes)
 
-  const load = useCallback(() => api.listMonths().then((m) => { setMonths(m); setLoaded(true) }).catch((e) => setError(e.message)), [])
+  const load = useCallback(() => api.listMonths().then((m) => { setMonths(m); setLoaded(true); setListFailed(false) }).catch((e) => { setError(e.message); setListFailed(true) }), [])
   useEffect(() => { load() }, [load])
   // A board with no months, for someone who never closed the first-run guide, starts with it.
   useEffect(() => { if (loaded && months.length === 0 && tour.shouldStart) tour.start() }, [loaded, months.length, tour.shouldStart, tour.start])

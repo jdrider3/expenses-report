@@ -204,6 +204,12 @@ describe('MonthsPage on a phone', () => {
     expect(screen.queryByRole('button', { name: 'Crear' })).not.toBeInTheDocument()
   })
 
+  it('leaves the form reachable when the list cannot be loaded', async () => {
+    vi.mocked(api.listMonths).mockRejectedValue(new Error('sin conexión'))
+    setup()
+    expect(await screen.findByRole('button', { name: 'Crear' })).toBeInTheDocument()
+  })
+
   it('opens the form while the current month is missing', async () => {
     vi.mocked(api.listMonths).mockResolvedValue([])
     setup()
