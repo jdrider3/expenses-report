@@ -83,7 +83,7 @@ interface Props {
   month: MonthDetail
   busy: boolean
   error: string
-  onReload: () => void
+  onReload: () => Promise<unknown>
   onSavings: (changes: SavingsChanges) => Promise<void>
   onCloseMonth: () => void
   onReopen: () => void
@@ -98,8 +98,14 @@ export function PhoneMonth({ month: d, busy, error, onReload, onSavings, onClose
   const locked = closed || readOnly
   const now = new Date()
   const current = month.year === now.getFullYear() && month.month === now.getMonth() + 1
-  const asked = (useLocation().state as { tab?: MonthTab } | null)?.tab
+  const location = useLocation()
+  const asked = (location.state as { tab?: MonthTab } | null)?.tab
   const [tab, setTab] = useState<MonthTab>(asked ?? (current ? 'diarios' : 'fijos'))
+  const [seen, setSeen] = useState(location.key)
+  if (location.key !== seen) {
+    setSeen(location.key)
+    if (asked) setTab(asked)
+  }
   const [open, setOpen] = useState<Entry | null>(null)
   const [adding, setAdding] = useState(false)
   const [toast, setToast] = useState<Change | null>(null)
@@ -119,7 +125,7 @@ export function PhoneMonth({ month: d, busy, error, onReload, onSavings, onClose
     setToast(null)
     try {
       await change.undo()
-      onReload()
+      await onReload()
     } catch (err) {
       setUndoError(errorMessage(err))
     }
@@ -134,7 +140,7 @@ export function PhoneMonth({ month: d, busy, error, onReload, onSavings, onClose
     } else {
       await api.saveIncome({ monthId: month.id, source: v.name, amount: v.amount, status: 'Pendiente' })
     }
-    onReload()
+    await onReload()
   }
 
   const arrows = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -148,6 +154,13 @@ export function PhoneMonth({ month: d, busy, error, onReload, onSavings, onClose
   const level = fundLevel(s.disponibleFondo, s.presupuestoFondo)
   const pace = spendPace(s.gastadoFondo, s.presupuestoFondo, monthElapsed(month.year, month.month))
   const adds = ADD[tab]
+  const spending = withRunningBalance(d.variable, s.presupuestoFondo)
+  const entries: Entry[] = [
+    ...d.fixed.map((e) => ({ kind: 'fixed' as const, e })),
+    ...d.incomes.map((e) => ({ kind: 'income' as const, e })),
+    ...spending.map(({ row, available }) => ({ kind: 'variable' as const, e: row, available })),
+  ]
+  const shown = open && (entries.find((x) => x.kind === open.kind && x.e.id === open.e.id) ?? open)
   const flows = [
     ['▲ Ingresos', s.ingresosEsperados],
     ['▼ Gastos fijos', s.gastosFijos],
@@ -208,7 +221,7 @@ export function PhoneMonth({ month: d, busy, error, onReload, onSavings, onClose
                 Ritmo de gasto alto: {Math.round(pace.spentShare * 100)}% del presupuesto gastado, {Math.round(pace.elapsed * 100)}% del mes transcurrido.
               </p>
             )}
-            {list(withRunningBalance(d.variable, s.presupuestoFondo).reverse().map(({ row, available }) => (
+            {list([...spending].reverse().map(({ row, available }) => (
               <Row key={row.id} entry={{ kind: 'variable', e: row, available }} sub={`${row.category || 'Sin categoría'} · ${shortDay(row.date)}`}
                 onOpen={() => show({ kind: 'variable', e: row, available })} />
             )), 'Sin gastos registrados este mes.')}
@@ -260,12 +273,12 @@ export function PhoneMonth({ month: d, busy, error, onReload, onSavings, onClose
         </div>
       )}
 
-      {open && (
-        <EntrySheet entry={open} locked={locked} onClose={() => setOpen(null)}
+      {shown && (
+        <EntrySheet entry={shown} locked={locked} onClose={() => setOpen(null)}
           onSaved={(change) => {
-            if (open.kind === 'variable') setSpent(true)
+            if (shown.kind === 'variable') setSpent(true)
             setToast(change ?? null)
-            onReload()
+            return onReload()
           }} />
       )}
       {adding && adds && (

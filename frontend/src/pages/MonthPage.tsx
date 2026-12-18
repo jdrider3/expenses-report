@@ -24,6 +24,10 @@ import { STEP, useTour } from '../ui/tour'
 
 export default function MonthPage() {
   const id = Number(useParams().id)
+  return <Month key={id} id={id} />
+}
+
+function Month({ id }: { id: number }) {
   const tour = useTour()
   const [d, setD] = useState<MonthDetail | null>(null)
   const [error, setError] = useState('')
@@ -91,7 +95,7 @@ export default function MonthPage() {
     const saveOnPhone = async (changes: SavingsChanges) => { setD(await api.setSavings(id, changes)) }
     return (
       <>
-        <PhoneMonth key={id} month={d} busy={busy} error={actionError} onReload={load} onSavings={saveOnPhone}
+        <PhoneMonth month={d} busy={busy} error={actionError} onReload={load} onSavings={saveOnPhone}
           onCloseMonth={() => setClosing(true)} onReopen={reopen} />
         {overlays}
       </>
