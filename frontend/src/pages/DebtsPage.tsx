@@ -5,6 +5,7 @@ import { EntityPanel } from '../components/EntityPanel'
 import { groupByEntity } from '../ui/entities'
 import { useReadOnly } from '../ui/readOnly'
 import { btn, t } from '../ui/styles'
+import { useIsPhone } from '../ui/useIsPhone'
 import { errorMessage, formatCOP } from '../util'
 
 export default function DebtsPage() {
@@ -12,6 +13,7 @@ export default function DebtsPage() {
   const [adding, setAdding] = useState(false)
   const [error, setError] = useState('')
   const readOnly = useReadOnly()
+  const phone = useIsPhone()
 
   const load = useCallback(() => api.listDebts().then(setList).catch((e) => setError(errorMessage(e))), [])
   useEffect(() => { load() }, [load])
@@ -25,11 +27,17 @@ export default function DebtsPage() {
   const paid = list?.debts.filter((d) => d.paid) ?? []
 
   return (
-    <main className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
+    <main className={`mx-auto max-w-3xl space-y-4 ${phone ? 'p-3 pb-24' : 'p-4 sm:p-6'}`}>
       <div className="flex items-center justify-between gap-4">
         <h1 className="text-2xl font-medium">Deudas</h1>
-        {!readOnly && <button type="button" className={btn.filled} onClick={() => setAdding(true)}>Agregar deuda</button>}
+        {!readOnly && !phone && <button type="button" className={btn.filled} onClick={() => setAdding(true)}>Agregar deuda</button>}
       </div>
+      {!readOnly && phone && (
+        <button type="button" aria-label="Agregar deuda" onClick={() => setAdding(true)}
+          className="fixed right-4 bottom-[5.5rem] z-10 min-h-14 rounded-2xl bg-primary-dark px-5 font-medium text-white shadow-lg">
+          + Deuda
+        </button>
+      )}
       {error && <p role="alert" className="rounded-2xl bg-neg/10 px-4 py-3 text-neg">Error: {error}</p>}
       {!list && !error && <p className="text-zinc-500">Cargando…</p>}
 

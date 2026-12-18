@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { api, type DebtDetail, type DebtEntry, type DebtInput } from '../api'
+import { api, type DebtDetail, type DebtInput } from '../api'
 import { AbonoDialog } from '../components/AbonoDialog'
 import { DebtDialog } from '../components/DebtDialog'
+import { entryName, PhoneDebt } from '../components/phone/PhoneDebt'
 import { EntityBadge } from '../ui/EntityBadge'
 import { ProgressBar } from '../ui/ProgressBar'
 import { Section, TableWrap, Th } from '../ui/Section'
 import { btn, t } from '../ui/styles'
+import { useIsPhone } from '../ui/useIsPhone'
 import { useReadOnly } from '../ui/readOnly'
 import { useBoardPath } from '../ui/useBoardPath'
 import { useBusy } from '../ui/useBusy'
@@ -14,14 +16,12 @@ import { useCrumb } from '../ui/crumb'
 import { useConfirm } from '../ui/useConfirm'
 import { errorMessage, formatCOP } from '../util'
 
-const entryName = (e: DebtEntry) =>
-  e.kind === 'cuota' ? `Cuota ${e.number}` : `Abono extraordinario (reduce ${e.strategy})`
-
 export default function DebtPage() {
   const id = Number(useParams().id)
   const nav = useNavigate()
   const boardPath = useBoardPath()
   const readOnly = useReadOnly()
+  const phone = useIsPhone()
   const [detail, setDetail] = useState<DebtDetail | null>(null)
   const [dialogOpen, setDialogOpen] = useState<'edit' | 'abono' | null>(null)
   const [error, setError] = useState('')
@@ -73,6 +73,36 @@ export default function DebtPage() {
 
   // An edit saves through here so the page shows the recalculated table.
   const save = async (input: DebtInput) => setDetail(await api.updateDebt(id, input))
+
+  const dialogs = (
+    <>
+      {dialogOpen === 'edit' && <DebtDialog title="Editar deuda" initial={debt} onSubmit={save} onClose={() => setDialogOpen(null)} />}
+      {dialogOpen === 'abono' && (
+        <AbonoDialog
+          onSubmit={async (amount, date, strategy) => setDetail(await api.addDebtAbono(id, amount, date, strategy))}
+          onClose={() => setDialogOpen(null)}
+        />
+      )}
+      {dialog}
+    </>
+  )
+
+  if (phone) {
+    return (
+      <>
+        <PhoneDebt
+          detail={detail}
+          error={error}
+          onPay={async (number) => { setError(''); setDetail(await api.payDebtInstallment(id, number)) }}
+          onUndo={async () => { setError(''); setDetail(await api.undoDebtEntry(id)) }}
+          onEdit={() => setDialogOpen('edit')}
+          onAbono={() => setDialogOpen('abono')}
+          onDelete={remove}
+        />
+        {dialogs}
+      </>
+    )
+  }
 
   return (
     <main className="mx-auto max-w-4xl space-y-4 p-4 sm:p-6">
@@ -170,14 +200,7 @@ export default function DebtPage() {
         </Section>
       )}
 
-      {dialogOpen === 'edit' && <DebtDialog title="Editar deuda" initial={debt} onSubmit={save} onClose={() => setDialogOpen(null)} />}
-      {dialogOpen === 'abono' && (
-        <AbonoDialog
-          onSubmit={async (amount, date, strategy) => setDetail(await api.addDebtAbono(id, amount, date, strategy))}
-          onClose={() => setDialogOpen(null)}
-        />
-      )}
-      {dialog}
+      {dialogs}
     </main>
   )
 }

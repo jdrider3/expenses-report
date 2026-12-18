@@ -36,7 +36,7 @@ export function AbonoDialog({ onSubmit, onClose }: Props) {
   }
 
   return (
-    <Modal title="Abono extraordinario" onClose={onClose}>
+    <Modal title="Abono extraordinario" onClose={onClose} docked>
       <form onSubmit={submit} className="mt-4 flex flex-col gap-3">
         <div className={modalLabel}>
           <span aria-hidden="true">Valor del abono</span>

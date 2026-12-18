@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { api, type MonthDetail } from '../../api'
 import { EntryDialog, type EntryValues } from '../../ui/EntryDialog'
@@ -15,8 +15,7 @@ import { SaldoValue } from '../SummaryBox'
 import { type Change, type Entry, EntrySheet, entryName } from './EntrySheet'
 import { type SavingsChanges, SavingsTab } from './SavingsTab'
 import { StatusChip } from './StatusChip'
-
-export const TOAST_MS = 8000
+import { UndoBar } from './UndoBar'
 
 const TABS = [
   { id: 'diarios', label: 'Diarios' },
@@ -106,12 +105,6 @@ export function PhoneMonth({ month: d, busy, error, onReload, onSavings, onClose
   const [undoError, setUndoError] = useState('')
   // Set once a daily expense is added or changed: from then on the notice shows while the budget is overspent.
   const [spent, setSpent] = useState(false)
-
-  useEffect(() => {
-    if (!toast) return
-    const timer = setTimeout(() => setToast(null), TOAST_MS)
-    return () => clearTimeout(timer)
-  }, [toast])
 
   const show = (entry: Entry) => { setToast(null); setUndoError(''); setOpen(entry) }
 
@@ -253,12 +246,7 @@ export function PhoneMonth({ month: d, busy, error, onReload, onSavings, onClose
           + {adds.short}
         </button>
       )}
-      {toast && (
-        <div role="status" className="fixed inset-x-3 bottom-[9.5rem] z-10 flex min-h-12 items-center gap-2 rounded-2xl bg-zinc-800 py-1 pr-2 pl-4 text-white">
-          <span className="min-w-0 flex-1">{toast.message}</span>
-          <button type="button" className="min-h-11 rounded-full px-3 font-bold text-indigo-200" onClick={() => undo(toast)}>Deshacer</button>
-        </div>
-      )}
+      {toast && <UndoBar message={toast.message} onUndo={() => undo(toast)} onExpire={() => setToast(null)} />}
 
       {open && (
         <EntrySheet entry={open} locked={locked} onClose={() => setOpen(null)}
