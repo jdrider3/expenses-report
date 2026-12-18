@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -114,5 +114,21 @@ describe('AppShell on a phone', () => {
     render(<MemoryRouter><AppShell><p>Cargando…</p></AppShell></MemoryRouter>)
     expect(rail().queryByRole('link')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Cuenta' })).toBeInTheDocument()
+  })
+})
+
+describe('AppShell when the screen crosses the phone width', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('keeps the page as it was, both ways', async () => {
+    const screenSize = stubScreen(true)
+    render(<MemoryRouter><AppShell><input aria-label="Nombre" /></AppShell></MemoryRouter>)
+    const field = screen.getByRole('textbox', { name: 'Nombre' })
+    await userEvent.type(field, 'Moto')
+    for (const phone of [false, true]) {
+      act(() => screenSize.set(phone))
+      expect(screen.getByRole('textbox', { name: 'Nombre' })).toBe(field)
+      expect(field).toHaveValue('Moto')
+    }
   })
 })

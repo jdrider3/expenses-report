@@ -8,7 +8,9 @@ import MonthsPage from './MonthsPage'
 
 // Where a board opens. On a phone that is the current month, when there is one; otherwise the list of months.
 export default function StartPage() {
-  const phone = useIsPhone()
+  const narrow = useIsPhone()
+  // Decided when the board opens: turning the phone later must not move the person.
+  const [phone] = useState(narrow)
   // The first-run guide's step on this page needs the form of the list.
   const guided = useTour().step === STEP.crearMes
   const boardPath = useBoardPath()
