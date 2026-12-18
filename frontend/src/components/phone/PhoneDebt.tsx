@@ -7,7 +7,7 @@ import { Sheet } from '../../ui/Sheet'
 import { useBusy } from '../../ui/useBusy'
 import { phoneBtn } from '../../ui/styles'
 import { useConfirm } from '../../ui/useConfirm'
-import { debtEntryName, errorMessage, formatCOP, formatShortDate } from '../../util'
+import { debtEntryName, debtFacts, errorMessage, formatCOP, formatShortDate } from '../../util'
 import { UndoBar } from './UndoBar'
 
 export const CUOTAS_SHOWN = 6
@@ -87,7 +87,7 @@ export function PhoneDebt({ detail, error, onPay, onUndo, onEdit, onAbono, onDel
   const amount = next?.payment ?? debt.nextPayment
   const paidIsLast = history[0]?.kind === 'cuota' && history[0].number === paid
 
-  const confirm = () => {
+  const payNext = () => {
     setPayError('')
     const number = debt.nextNumber
     return run(async () => {
@@ -137,15 +137,7 @@ export function PhoneDebt({ detail, error, onPay, onUndo, onEdit, onAbono, onDel
           <p className="text-3xl font-medium">{formatCOP(debt.balance)}</p>
         </div>
         <ProgressBar original={debt.originalAmount} balance={debt.balance} label={`Avance de ${debt.name}`} />
-        <Figures items={[
-          ['Monto original', formatCOP(debt.originalAmount)],
-          ['Tasa', `${String(debt.rate).replace('.', ',')} % ${debt.rateType === 'EA' ? 'E.A.' : 'M.V.'}`],
-          ['Cuota', formatCOP(debt.payment)],
-          ...(debt.paid ? [] : [
-            ['Cuota actual', `${debt.nextNumber} de ${debt.totalCuotas}`],
-            ['Termina', formatShortDate(debt.endDate)],
-          ] as [string, string][]),
-        ]} />
+        <Figures items={debtFacts(debt, formatShortDate)} />
         {debt.mismatch && (
           <p className="rounded-2xl bg-warn/10 px-4 py-2 text-sm text-warn">
             Con este saldo, tasa y cuota la deuda termina en la cuota {debt.lastNumber}, no en la {debt.totalCuotas}. Revisa los datos o los seguros.
@@ -196,7 +188,7 @@ export function PhoneDebt({ detail, error, onPay, onUndo, onEdit, onAbono, onDel
             </p>
             {next && <div className="rounded-2xl bg-zinc-100 p-3"><Figures items={breakdown(next)} /></div>}
             {payError && <p role="alert" className="text-sm text-neg">Error: {payError}</p>}
-            <button type="button" disabled={busy} className="min-h-12 w-full rounded-full bg-ok px-5 font-medium text-white disabled:opacity-50" onClick={confirm}>
+            <button type="button" disabled={busy} className={`${phoneBtn.pill} bg-ok text-white`} onClick={payNext}>
               Confirmar pago · {formatCOP(amount)}
             </button>
           </div>

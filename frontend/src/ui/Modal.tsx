@@ -7,9 +7,7 @@ interface Props {
   onClose: () => void
   /** Whether Esc closes it. Turn it off for a dialog whose content cannot be shown again (a temporary password). */
   dismissable?: boolean
-  /** Sits at the bottom edge on a phone, like a sheet. */
   docked?: boolean
-  /** Takes the whole screen on a phone. */
   full?: boolean
   children: ReactNode
 }

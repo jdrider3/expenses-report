@@ -14,7 +14,7 @@ import { useBoardPath } from '../ui/useBoardPath'
 import { useBusy } from '../ui/useBusy'
 import { useCrumb } from '../ui/crumb'
 import { useConfirm } from '../ui/useConfirm'
-import { debtEntryName, errorMessage, formatCOP } from '../util'
+import { debtEntryName, debtFacts, errorMessage, formatCOP } from '../util'
 
 export default function DebtPage() {
   const id = Number(useParams().id)
@@ -69,10 +69,7 @@ function Debt({ id }: { id: number }) {
   const { debt, schedule, history, canUndo } = detail
   const facts: [string, string][] = [
     ['Saldo actual', formatCOP(debt.balance)],
-    ['Monto original', formatCOP(debt.originalAmount)],
-    ['Tasa', `${String(debt.rate).replace('.', ',')} % ${debt.rateType === 'EA' ? 'E.A.' : 'M.V.'}`],
-    ['Cuota', formatCOP(debt.payment)],
-    ...(debt.paid ? [] : [['Cuota actual', `${debt.nextNumber} de ${debt.totalCuotas}`], ['Termina', debt.endDate]] as [string, string][]),
+    ...debtFacts(debt),
   ]
 
   // An edit saves through here so the page shows the recalculated table.

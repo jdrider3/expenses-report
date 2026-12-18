@@ -214,7 +214,7 @@ describe('the month on a phone', () => {
   it.each([
     ['fijos', /Arriendo/, 'Arriendo', () => api.deleteFixed],
     ['ingresos', /Salario 1/, 'Salario 1', () => api.deleteIncome],
-    ['diarios', /Mercado/, 'Mercado', () => api.deleteVariable],
+    ['dia', /Mercado/, 'Mercado', () => api.deleteVariable],
   ] as const)('deletes from %s only after asking', async (from, row, name, deletion) => {
     await setup(monthDetail(), { state: { tab: from } })
     await openRow(row)
@@ -305,7 +305,7 @@ describe('the month on a phone', () => {
   it('says how much is left over once the goal is reached', async () => {
     await setup(monthDetail({ summary: summary({ metaAhorro: 500_000, ahorroPosible: 700_000 }) }))
     await userEvent.click(tab('Ahorro'))
-    expect(screen.getByRole('tabpanel')).toHaveTextContent(/la alcanzas y te sobran .*200\.000/)
+    expect(screen.getByRole('tabpanel')).toHaveTextContent(/alcanzas la meta y te sobran .*200\.000/)
   })
 
   it('closes the month from the end of the page', async () => {

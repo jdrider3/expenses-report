@@ -21,7 +21,7 @@ import { Tabs } from './Tabs'
 import { UndoBar } from './UndoBar'
 
 const TABS = [
-  { id: 'diarios', label: 'Día a día' },
+  { id: 'dia', label: 'Día a día' },
   { id: 'fijos', label: 'Fijos' },
   { id: 'ingresos', label: 'Ingresos' },
   { id: 'ahorro', label: 'Ahorro' },
@@ -29,7 +29,7 @@ const TABS = [
 export type MonthTab = (typeof TABS)[number]['id']
 
 const ADD = {
-  diarios: { short: 'Gasto', button: 'Agregar gasto', title: 'Nuevo gasto', name: 'Concepto', category: true },
+  dia: { short: 'Gasto', button: 'Agregar gasto', title: 'Nuevo gasto', name: 'Concepto', category: true },
   fijos: { short: 'Gasto fijo', button: 'Agregar gasto fijo', title: 'Nuevo gasto fijo', name: 'Concepto', category: true },
   ingresos: { short: 'Ingreso', button: 'Agregar ingreso', title: 'Nuevo ingreso', name: 'Fuente', category: false },
   ahorro: null,
@@ -90,7 +90,7 @@ export function PhoneMonth({ month: d, busy, error, onReload, onSavings, onClose
   const current = month.year === now.getFullYear() && month.month === now.getMonth() + 1
   const location = useLocation()
   const asked = (location.state as { tab?: MonthTab } | null)?.tab
-  const [tab, setTab] = useState<MonthTab>(savedTab ?? asked ?? (current ? 'diarios' : 'fijos'))
+  const [tab, setTab] = useState<MonthTab>(savedTab ?? asked ?? (current ? 'dia' : 'fijos'))
   useEffect(() => { onTab?.(tab) }, [tab, onTab])
   const [seen, setSeen] = useState(location.key)
   if (location.key !== seen) {
@@ -117,7 +117,7 @@ export function PhoneMonth({ month: d, busy, error, onReload, onSavings, onClose
   }
 
   const add = async (v: EntryValues) => {
-    if (tab === 'diarios') {
+    if (tab === 'dia') {
       await api.saveVariable({ monthId: month.id, date: v.date, concept: v.name, category: v.category, amount: v.amount })
       setSpent(true)
     } else if (tab === 'fijos') {
@@ -173,7 +173,7 @@ export function PhoneMonth({ month: d, busy, error, onReload, onSavings, onClose
       <Tabs label="Secciones del mes" tabs={TABS} selected={tab} panelId="month-panel" onSelect={setTab} />
 
       <div role="tabpanel" id="month-panel" aria-labelledby={`tab-${tab}`} className="space-y-2">
-        {tab === 'diarios' && (
+        {tab === 'dia' && (
           <>
             {spent && s.disponibleFondo < 0 && <OverspendNotice s={s} onDismiss={() => setSpent(false)} />}
             <Card label="Disponible" value={formatSigned(s.disponibleFondo)} tone={LEVEL_TEXT[level]}
@@ -242,7 +242,7 @@ export function PhoneMonth({ month: d, busy, error, onReload, onSavings, onClose
       )}
       {adding && adds && (
         <EntryDialog title={adds.title} nameLabel={adds.name} withCategory={adds.category}
-          date={tab === 'diarios' ? today() : tab === 'fijos' ? `${month.year}-${String(month.month).padStart(2, '0')}-01` : undefined}
+          date={tab === 'dia' ? today() : tab === 'fijos' ? `${month.year}-${String(month.month).padStart(2, '0')}-01` : undefined}
           onSubmit={add} onClose={() => setAdding(false)} />
       )}
     </main>

@@ -1,37 +1,28 @@
 import { useState } from 'react'
 import type { Summary } from '../../api'
 import { goalColor } from '../../ui/goalColor'
-import { MoneyInput } from '../../ui/MoneyInput'
 import { Sheet } from '../../ui/Sheet'
-import { btn, field, phoneBtn } from '../../ui/styles'
-import { useBusy } from '../../ui/useBusy'
-import { errorMessage, formatCOP } from '../../util'
-import { GOAL_WARNING, savingsWarning } from '../AhorroPanel'
+import { btn, phoneBtn } from '../../ui/styles'
+import { formatCOP } from '../../util'
+import { GOAL_WARNING, goalGap, savingsWarning } from '../AhorroPanel'
+import { MoneyField } from './MoneyField'
+import { useSheetAction } from './useSheetAction'
 
 export type SavingsChanges = { savingsBase?: number; savingsGoal?: number }
 
 function AmountSheet({ title, warning, value, onSave, onClose }:
   { title: string; warning: string; value: number; onSave: (amount: number) => Promise<void>; onClose: () => void }) {
   const [amount, setAmount] = useState(value)
-  const [error, setError] = useState('')
-  const [busy, run] = useBusy()
+  const { error, busy, attempt } = useSheetAction(onClose)
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
-    setError('')
-    return run(async () => {
-      try {
-        await onSave(amount)
-        onClose()
-      } catch (err) {
-        setError(errorMessage(err))
-      }
-    })
+    return attempt(() => onSave(amount))
   }
   return (
     <Sheet title={title} onClose={onClose}>
       <form onSubmit={submit} className="flex flex-col gap-3">
         <p className="text-zinc-600">{warning}</p>
-        <MoneyInput aria-label="Monto" className={`${field} h-12 text-right text-xl`} value={amount} onChange={setAmount} />
+        <MoneyField value={amount} onChange={setAmount} />
         {error && <p role="alert" className="text-sm text-neg">Error: {error}</p>}
         <button type="submit" disabled={busy || amount === value} className={`${btn.filled} h-12`}>Guardar</button>
       </form>
@@ -60,10 +51,7 @@ export function SavingsTab({ s, onChange }: { s: Summary; onChange?: (changes: S
             <div className="h-full" style={{ width: `${percent}%`, backgroundColor: goalColor(s.porcentajeMeta) }} />
           </div>
           <p>
-            {s.porcentajeMeta}% de la meta.{' '}
-            {s.ahorroPosible >= s.metaAhorro
-              ? `Con lo que llevas la alcanzas${s.ahorroPosible > s.metaAhorro ? ` y te sobran ${formatCOP(s.ahorroPosible - s.metaAhorro)}` : ''}.`
-              : `Te faltan ${formatCOP(s.metaAhorro - s.ahorroPosible)}.`}
+            {s.porcentajeMeta}% de la meta. {goalGap(s)}
           </p>
         </>
       )}

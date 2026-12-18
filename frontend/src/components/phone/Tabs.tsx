@@ -6,7 +6,6 @@ interface Props<T extends string> {
   selected: T
   panelId: string
   onSelect: (id: T) => void
-  /** Only the selected tab can be used. */
   locked?: boolean
 }
 

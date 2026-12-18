@@ -9,6 +9,12 @@ export const savingsWarning = (max: number) =>
   `El ahorro fijo se descuenta del saldo de este mes: cambiarlo cambia el saldo y el avance hacia la meta. No puede superar ${formatCOP(max)}, lo que queda de los ingresos tras los gastos fijos y el presupuesto de Gastos del día a día.`
 export const GOAL_WARNING = 'La meta es de este mes: cambiarla cambia su avance. Los demás meses y la meta del Plan Mensual no cambian.'
 
+export function goalGap(s: Summary) {
+  const spare = s.ahorroPosible - s.metaAhorro
+  if (spare < 0) return `Te faltan ${formatCOP(-spare)} para la meta.`
+  return `Con lo que llevas alcanzas la meta${spare > 0 ? ` y te sobran ${formatCOP(spare)}` : ''}.`
+}
+
 // How far the month gets toward the savings goal. The fixed Ahorro is already set aside; what is left of the Saldo
 // can go to the goal too, so every peso spent in Gastos del día a día lowers the percent. All numbers come from the backend.
 // onSavingsChange and onGoalChange, only given while the month is open, make the fixed Ahorro and the goal editable here
@@ -81,9 +87,7 @@ export function AhorroPanel({ s, onSavingsChange, onGoalChange }: {
         </dl>
         {loweredNote}
         <p className={reached ? 'font-medium' : 'text-zinc-600'} style={reached ? { color } : undefined}>
-          {reached
-            ? `Con lo que llevas alcanzas la meta${s.ahorroPosible > s.metaAhorro ? ` y te sobran ${formatCOP(s.ahorroPosible - s.metaAhorro)}` : ''}.`
-            : `Te faltan ${formatCOP(s.metaAhorro - s.ahorroPosible)} para la meta. Cuanto más gastes en el día a día, menos llegas a ella.`}
+          {goalGap(s)}{!reached && ' Cuanto más gastes en el día a día, menos llegas a ella.'}
         </p>
       </div>
     </Section>

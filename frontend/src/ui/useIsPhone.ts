@@ -38,7 +38,6 @@ function subscribeLayout(onChange: () => void) {
   return () => { released.delete(onChange); stop() }
 }
 
-/** useIsPhone for what picks a layout: it waits while something holds it. */
 export function useLayoutIsPhone() {
   return useSyncExternalStore(subscribeLayout, () => held ?? query()?.matches ?? false)
 }
