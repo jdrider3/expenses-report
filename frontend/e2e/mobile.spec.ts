@@ -410,6 +410,19 @@ test('the inbox opens from the bottom bar and closes again', async ({ page }) =>
   await expect(panel).toBeHidden()
 })
 
+test('turning the phone sideways keeps what was being typed', async ({ page }) => {
+  await page.goto(`/tableros/${board}/deudas`)
+  await page.getByRole('button', { name: 'Agregar deuda' }).click()
+  const name = page.getByRole('dialog', { name: 'Nueva deuda' }).getByLabel('Nombre')
+  await name.fill('Lavadora')
+
+  await page.setViewportSize({ width: PHONE.viewport.height, height: PHONE.viewport.width })
+  await expect(page.locator('aside')).toBeAttached()
+  await expect(name).toHaveValue('Lavadora')
+  await page.setViewportSize(PHONE.viewport)
+  await expect(name).toHaveValue('Lavadora')
+})
+
 test('the board selector switches boards from the top bar', async ({ page }) => {
   await page.goto(`/tableros/${board}/deudas`)
   await topBar(page).getByRole('button', { name: /^Tablero:/ }).click()
