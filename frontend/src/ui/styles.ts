@@ -35,3 +35,11 @@ export const barItem = {
   base: 'flex min-w-0 flex-col items-center justify-center gap-1 text-xs text-muted aria-[current=page]:font-bold aria-[current=page]:text-primary-dark',
   pill: 'grid h-8 w-14 place-items-center rounded-full',
 }
+
+const PILL = 'min-h-12 w-full rounded-full px-5 font-medium disabled:opacity-50'
+
+export const phoneBtn = {
+  pill: PILL,
+  filled: `${PILL} bg-primary text-white`,
+  outline: `${PILL} border border-primary text-primary`,
+}

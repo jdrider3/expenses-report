@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api, type FixedTemplate, type FundSettings, type IncomeTemplate, type SavingsSettings } from '../api'
 import { formatCOP } from '../util'
 import { FundFields } from '../components/FundFields'
+import { PhoneTemplates } from '../components/phone/PhoneTemplates'
 import { PlantillasTour } from '../components/PlantillasTour'
 import { DaySlider } from '../ui/DaySlider'
 import { EntryDialog } from '../ui/EntryDialog'
@@ -12,6 +13,7 @@ import { useReadOnly } from '../ui/readOnly'
 import { Section, TableWrap, Th } from '../ui/Section'
 import { btn, cell, field, t } from '../ui/styles'
 import { useBusy } from '../ui/useBusy'
+import { useIsPhone } from '../ui/useIsPhone'
 import { isPlantillasStep, useTour } from '../ui/tour'
 
 function Active({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
@@ -71,13 +73,15 @@ export default function TemplatesPage() {
   const [fundSaved, setFundSaved] = useState(false)
   const [savingsSaved, setSavingsSaved] = useState(false)
 
-  const load = () => {
-    api.listFixedTemplates().then(setFixed)
-    api.listIncomeTemplates().then(setIncomes)
-    api.getFundSettings().then(setFund)
-    api.getSavingsSettings().then(setSavings)
-  }
-  useEffect(load, [])
+  const phone = useIsPhone()
+
+  const load = useCallback(() => Promise.all([
+    api.listFixedTemplates().then(setFixed),
+    api.listIncomeTemplates().then(setIncomes),
+    api.getFundSettings().then(setFund),
+    api.getSavingsSettings().then(setSavings),
+  ]), [])
+  useEffect(() => { load() }, [load])
 
   const saveFund = () => {
     if (!fund) return
@@ -102,16 +106,102 @@ export default function TemplatesPage() {
     load()
   }
 
+  const heading = (
+    <div>
+      <h1 className="text-2xl font-medium">Gastos e ingresos recurrentes</h1>
+      <p className="mt-1 text-zinc-600">Se copian a cada mes nuevo. Cambiarlos no modifica meses ya creados.</p>
+      {tour.eligible && tour.step === null && !readOnly && (
+        <button type="button" className="mt-2 text-sm text-primary underline" onClick={tour.start}>Ver guía de nuevo</button>
+      )}
+    </div>
+  )
+  const fundForm = (
+    <>
+      <p className="px-4 pb-1 text-xs text-zinc-500">
+        Presupuesto disponible para Otros gastos. Se propone al crear cada mes y queda fijo en ese mes.
+      </p>
+      {fund && (
+        <form
+          className="flex flex-wrap items-end gap-3 px-4 py-3"
+          onSubmit={(e) => { e.preventDefault(); return saveFund() }}
+        >
+          {readOnly
+            ? <p className="text-sm">{fund.frequency}: {formatCOP(fund.aporte1)}{fund.frequency === 'Quincenal' && ` y ${formatCOP(fund.aporte2)}`}</p>
+            : (
+              <>
+                <FundFields value={fund} onChange={setFund} />
+                <button type="submit" disabled={busyFund} className={btn.filled}>Guardar presupuesto</button>
+              </>
+            )}
+        </form>
+      )}
+      {fundError && <p role="alert" className="px-4 pb-3 text-sm text-neg">Error: {fundError}</p>}
+    </>
+  )
+  const savingsForm = (
+    <>
+      <p className="px-4 pb-1 text-xs text-zinc-500">
+        Ahorro fijo que se propone al crear cada mes (se puede cambiar mientras el mes esté abierto) y la meta de ahorro con la que arranca cada mes (también se puede cambiar mes a mes). El ahorro fijo se descuenta del saldo del mes; la meta se alcanza con ese ahorro y lo que quede del saldo.
+      </p>
+      {savings && (
+        <form
+          className="flex flex-wrap items-end gap-3 px-4 py-3"
+          onSubmit={(e) => { e.preventDefault(); return saveSavings() }}
+        >
+          <div className="flex flex-col gap-1 text-xs text-zinc-500">
+            {readOnly ? <span>Ahorro fijo por defecto</span> : <label htmlFor="ahorro-defecto">Ahorro fijo por defecto</label>}
+            <MoneyInput id="ahorro-defecto" aria-label="Ahorro fijo por defecto" className={`${field} w-44 text-right text-sm text-zinc-900`} value={savings.defaultBase} onChange={(defaultBase) => setSavings({ ...savings, defaultBase })} />
+          </div>
+          <div className="flex flex-col gap-1 text-xs text-zinc-500">
+            {readOnly ? <span>Meta de ahorro</span> : <label htmlFor="ahorro-meta">Meta de ahorro</label>}
+            <MoneyInput id="ahorro-meta" aria-label="Meta de ahorro" className={`${field} w-44 text-right text-sm text-zinc-900`} value={savings.goal} onChange={(goal) => setSavings({ ...savings, goal })} />
+          </div>
+          {!readOnly && <button type="submit" disabled={busySavings} className={btn.filled}>Guardar ahorro</button>}
+        </form>
+      )}
+      {savingsError && <p role="alert" className="px-4 pb-3 text-sm text-neg">Error: {savingsError}</p>}
+    </>
+  )
+  const overlays = (
+    <>
+      {isPlantillasStep(tour.step) && (
+        <PlantillasTour
+          step={tour.step} incomes={incomes.length} fixed={fixed.length}
+          fund={{ value: fund, onChange: setFund, saved: fundSaved, busy: busyFund, onSave: () => { void saveFund() } }}
+          savings={{ value: savings, onChange: setSavings, saved: savingsSaved, busy: busySavings, onSave: () => { void saveSavings() } }}
+          onAddIncome={addIncome} onAddFixed={addFixed}
+        />
+      )}
+      {adding === 'fixed' && (
+        <EntryDialog
+          title="Nuevo gasto fijo" nameLabel="Concepto" withCategory withDueDay
+          onSubmit={addFixed}
+          onClose={() => setAdding(null)}
+        />
+      )}
+      {adding === 'income' && (
+        <EntryDialog
+          title="Nueva fuente de ingreso" nameLabel="Fuente"
+          onSubmit={addIncome}
+          onClose={() => setAdding(null)}
+        />
+      )}
+    </>
+  )
+
+  if (phone) {
+    return (
+      <main className="space-y-3 p-3 pb-24">
+        {heading}
+        <PhoneTemplates incomes={incomes} fixed={fixed} fundForm={fundForm} savingsForm={savingsForm} onAdd={setAdding} onReload={load} />
+        {overlays}
+      </main>
+    )
+  }
+
   return (
     <main className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
-      <div>
-        <h1 className="text-2xl font-medium">Gastos e ingresos recurrentes</h1>
-        <p className="mt-1 text-zinc-600">Se copian a cada mes nuevo. Cambiarlos no modifica meses ya creados.</p>
-        {tour.eligible && tour.step === null && !readOnly && (
-          <button type="button" className="mt-2 text-sm text-primary underline" onClick={tour.start}>Ver guía de nuevo</button>
-        )}
-      </div>
-
+      {heading}
       <Section title="Fuentes de ingreso" tour="ingresos">
         <TableWrap>
           <table className={t.table}>
@@ -140,72 +230,14 @@ export default function TemplatesPage() {
       </Section>
 
       <Section title="Presupuesto para Otros gastos" tour="presupuesto">
-        <p className="px-4 pb-1 text-xs text-zinc-500">
-          Presupuesto disponible para Otros gastos. Se propone al crear cada mes y queda fijo en ese mes.
-        </p>
-        {fund && (
-          <form
-            className="flex flex-wrap items-end gap-3 px-4 py-3"
-            onSubmit={(e) => { e.preventDefault(); return saveFund() }}
-          >
-            {readOnly
-              ? <p className="text-sm">{fund.frequency}: {formatCOP(fund.aporte1)}{fund.frequency === 'Quincenal' && ` y ${formatCOP(fund.aporte2)}`}</p>
-              : (
-                <>
-                  <FundFields value={fund} onChange={setFund} />
-                  <button type="submit" disabled={busyFund} className={btn.filled}>Guardar presupuesto</button>
-                </>
-              )}
-          </form>
-        )}
-        {fundError && <p role="alert" className="px-4 pb-3 text-sm text-neg">Error: {fundError}</p>}
+        {fundForm}
       </Section>
 
       <Section title="Ahorro" tour="ahorro">
-        <p className="px-4 pb-1 text-xs text-zinc-500">
-          Ahorro fijo que se propone al crear cada mes (se puede cambiar mientras el mes esté abierto) y la meta de ahorro con la que arranca cada mes (también se puede cambiar mes a mes). El ahorro fijo se descuenta del saldo del mes; la meta se alcanza con ese ahorro y lo que quede del saldo.
-        </p>
-        {savings && (
-          <form
-            className="flex flex-wrap items-end gap-3 px-4 py-3"
-            onSubmit={(e) => { e.preventDefault(); return saveSavings() }}
-          >
-            <div className="flex flex-col gap-1 text-xs text-zinc-500">
-              {readOnly ? <span>Ahorro fijo por defecto</span> : <label htmlFor="ahorro-defecto">Ahorro fijo por defecto</label>}
-              <MoneyInput id="ahorro-defecto" aria-label="Ahorro fijo por defecto" className={`${field} w-44 text-right text-sm text-zinc-900`} value={savings.defaultBase} onChange={(defaultBase) => setSavings({ ...savings, defaultBase })} />
-            </div>
-            <div className="flex flex-col gap-1 text-xs text-zinc-500">
-              {readOnly ? <span>Meta de ahorro</span> : <label htmlFor="ahorro-meta">Meta de ahorro</label>}
-              <MoneyInput id="ahorro-meta" aria-label="Meta de ahorro" className={`${field} w-44 text-right text-sm text-zinc-900`} value={savings.goal} onChange={(goal) => setSavings({ ...savings, goal })} />
-            </div>
-            {!readOnly && <button type="submit" disabled={busySavings} className={btn.filled}>Guardar ahorro</button>}
-          </form>
-        )}
-        {savingsError && <p role="alert" className="px-4 pb-3 text-sm text-neg">Error: {savingsError}</p>}
+        {savingsForm}
       </Section>
 
-      {isPlantillasStep(tour.step) && (
-        <PlantillasTour
-          step={tour.step} incomes={incomes.length} fixed={fixed.length}
-          fund={{ value: fund, onChange: setFund, saved: fundSaved, busy: busyFund, onSave: () => { void saveFund() } }}
-          savings={{ value: savings, onChange: setSavings, saved: savingsSaved, busy: busySavings, onSave: () => { void saveSavings() } }}
-          onAddIncome={addIncome} onAddFixed={addFixed}
-        />
-      )}
-      {adding === 'fixed' && (
-        <EntryDialog
-          title="Nuevo gasto fijo" nameLabel="Concepto" withCategory withDueDay
-          onSubmit={addFixed}
-          onClose={() => setAdding(null)}
-        />
-      )}
-      {adding === 'income' && (
-        <EntryDialog
-          title="Nueva fuente de ingreso" nameLabel="Fuente"
-          onSubmit={addIncome}
-          onClose={() => setAdding(null)}
-        />
-      )}
+      {overlays}
     </main>
   )
 }

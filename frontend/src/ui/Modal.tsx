@@ -7,12 +7,14 @@ interface Props {
   dismissable?: boolean
   /** Sits at the bottom edge on a phone, like a sheet. */
   docked?: boolean
+  /** Takes the whole screen on a phone. */
+  full?: boolean
   children: ReactNode
 }
 
 // Native <dialog> as a modal (focus trap and Esc come for free), titled for assistive technology. Mount it when it is
 // needed and unmount it from onClose.
-export function Modal({ title, onClose, dismissable = true, docked = false, children }: Props) {
+export function Modal({ title, onClose, dismissable = true, docked = false, full = false, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
 
@@ -25,7 +27,7 @@ export function Modal({ title, onClose, dismissable = true, docked = false, chil
       ref={ref}
       aria-labelledby={titleId}
       onCancel={(e) => { e.preventDefault(); if (dismissable) onClose() }}
-      className={`m-auto w-[min(92vw,28rem)] rounded-3xl bg-white p-6 text-zinc-900 shadow-xl backdrop:bg-black/40 ${docked ? 'max-md:mx-0 max-md:mb-0 max-md:w-full max-md:max-w-full max-md:rounded-b-none' : ''}`}
+      className={`m-auto w-[min(92vw,28rem)] rounded-3xl bg-white p-6 text-zinc-900 shadow-xl backdrop:bg-black/40 ${docked ? DOCKED : ''} ${full ? 'max-md:m-0 max-md:h-dvh max-md:max-h-dvh max-md:w-full max-md:max-w-full max-md:rounded-none' : ''}`}
     >
       <h2 id={titleId} className="text-lg font-medium text-primary">{title}</h2>
       {children}
@@ -33,5 +35,6 @@ export function Modal({ title, onClose, dismissable = true, docked = false, chil
   )
 }
 
+export const DOCKED = 'max-md:mx-0 max-md:mb-0 max-md:w-full max-md:max-w-full max-md:rounded-b-none'
 export const modalLabel = 'flex flex-col gap-1 text-sm font-medium text-zinc-600'
 export const modalCancel = 'h-10 rounded-full px-5 font-medium text-primary hover:bg-primary-container'

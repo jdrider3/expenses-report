@@ -1,3 +1,4 @@
+import { DOCKED } from '../ui/Modal'
 import { useEffect, useRef, useState } from 'react'
 import { api, type CloseDestination, type MonthDetail } from '../api'
 import { formatCOP } from '../util'
@@ -45,7 +46,7 @@ export function CloseMonthDialog({ month: d, onClosed, onCancel }: Props) {
       ref={ref}
       aria-labelledby="close-title"
       onCancel={(e) => { e.preventDefault(); onCancel() }}
-      className="m-auto w-[min(92vw,34rem)] rounded-3xl bg-white p-6 text-zinc-900 shadow-xl backdrop:bg-black/40"
+      className={`m-auto w-[min(92vw,34rem)] rounded-3xl bg-white p-6 text-zinc-900 shadow-xl backdrop:bg-black/40 ${DOCKED}`}
     >
       <h2 id="close-title" className="text-lg font-medium text-primary">Cerrar mes</h2>
 

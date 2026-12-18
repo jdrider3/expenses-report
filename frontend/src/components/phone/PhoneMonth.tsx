@@ -1,9 +1,10 @@
-import { type KeyboardEvent, type ReactNode, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { api, type MonthDetail } from '../../api'
 import { EntryDialog, type EntryValues } from '../../ui/EntryDialog'
 import { LEVEL_BAR, LEVEL_LABEL, LEVEL_TEXT } from '../../ui/fundLevel'
 import { useReadOnly } from '../../ui/readOnly'
+import { phoneBtn } from '../../ui/styles'
 import { useBoardPath } from '../../ui/useBoardPath'
 import {
   daysUntil, errorMessage, formatCOP, formatShortDate, formatSigned, fundLevel, localDate, monthElapsed, monthLabel, spendPace, today,
@@ -12,9 +13,11 @@ import {
 import { CloseReportView } from '../CloseReportView'
 import { OverspendNotice } from '../OverspendNotice'
 import { SaldoValue } from '../SummaryBox'
+import { AddButton } from './AddButton'
 import { type Change, type Entry, EntrySheet, entryName } from './EntrySheet'
 import { type SavingsChanges, SavingsTab } from './SavingsTab'
 import { StatusChip } from './StatusChip'
+import { Tabs } from './Tabs'
 import { UndoBar } from './UndoBar'
 
 const TABS = [
@@ -31,8 +34,6 @@ const ADD = {
   ingresos: { short: 'Ingreso', button: 'Agregar ingreso', title: 'Nuevo ingreso', name: 'Fuente', category: false },
   ahorro: null,
 }
-
-const secondary = 'min-h-12 w-full rounded-full border border-primary font-medium text-primary disabled:opacity-50'
 
 const shortDay = (iso: string) => formatShortDate(iso).replace(/ \d{4}$/, '')
 
@@ -136,14 +137,6 @@ export function PhoneMonth({ month: d, busy, error, onReload, onSavings, onClose
     await onReload()
   }
 
-  const arrows = (e: KeyboardEvent<HTMLDivElement>) => {
-    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
-    if (!step) return
-    const next = TABS[(TABS.findIndex((x) => x.id === tab) + step + TABS.length) % TABS.length].id
-    setTab(next)
-    e.currentTarget.querySelector<HTMLElement>(`#tab-${next}`)?.focus()
-  }
-
   const level = fundLevel(s.disponibleFondo, s.presupuestoFondo)
   const pace = spendPace(s.gastadoFondo, s.presupuestoFondo, monthElapsed(month.year, month.month))
   const adds = ADD[tab]
@@ -186,15 +179,7 @@ export function PhoneMonth({ month: d, busy, error, onReload, onSavings, onClose
         </dl>
       </section>
 
-      <div role="tablist" aria-label="Secciones del mes" onKeyDown={arrows} className="sticky top-14 z-[5] grid grid-cols-4 gap-1 bg-page py-1">
-        {TABS.map((x) => (
-          <button key={x.id} id={`tab-${x.id}`} type="button" role="tab" aria-selected={tab === x.id} aria-controls="month-panel"
-            tabIndex={tab === x.id ? 0 : -1} onClick={() => setTab(x.id)}
-            className={`min-h-11 rounded-full text-sm font-medium ${tab === x.id ? 'bg-primary text-white' : 'bg-white text-primary'}`}>
-            {x.label}
-          </button>
-        ))}
-      </div>
+      <Tabs label="Secciones del mes" tabs={TABS} selected={tab} panelId="month-panel" onSelect={setTab} />
 
       <div role="tabpanel" id="month-panel" aria-labelledby={`tab-${tab}`} className="space-y-2">
         {tab === 'diarios' && (
@@ -250,15 +235,10 @@ export function PhoneMonth({ month: d, busy, error, onReload, onSavings, onClose
         </section>
       )}
       {!readOnly && (closed
-        ? <button type="button" disabled={busy} className={secondary} onClick={onReopen}>Reabrir mes</button>
-        : <button type="button" className={secondary} onClick={onCloseMonth}>Cerrar mes</button>)}
+        ? <button type="button" disabled={busy} className={phoneBtn.outline} onClick={onReopen}>Reabrir mes</button>
+        : <button type="button" className={phoneBtn.outline} onClick={onCloseMonth}>Cerrar mes</button>)}
 
-      {!locked && adds && (
-        <button type="button" aria-label={adds.button} onClick={() => setAdding(true)}
-          className="fixed right-4 bottom-[5.5rem] z-10 min-h-14 rounded-2xl bg-primary-dark px-5 font-medium text-white shadow-lg">
-          + {adds.short}
-        </button>
-      )}
+      {!locked && adds && <AddButton label={adds.button} short={adds.short} onClick={() => setAdding(true)} />}
       {toast && <UndoBar message={toast.message} onUndo={() => undo(toast)} onExpire={() => setToast(null)} />}
 
       {shown && (

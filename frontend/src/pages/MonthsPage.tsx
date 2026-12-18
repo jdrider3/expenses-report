@@ -4,11 +4,12 @@ import { api, type FundSettings, type Month } from '../api'
 import { FundFields } from '../components/FundFields'
 import { MONTH_NAMES, monthLabel } from '../util'
 import { MoneyInput } from '../ui/MoneyInput'
-import { btn, field } from '../ui/styles'
+import { btn, field, phoneBtn } from '../ui/styles'
 import { useReadOnly } from '../ui/readOnly'
 import { useBoardPath } from '../ui/useBoardPath'
 import { useBusy } from '../ui/useBusy'
 import { useConfirm } from '../ui/useConfirm'
+import { useIsPhone } from '../ui/useIsPhone'
 import { Coachmark } from '../ui/Coachmark'
 import { STEP, useTour } from '../ui/tour'
 
@@ -31,6 +32,12 @@ export default function MonthsPage() {
   const { ask, dialog } = useConfirm()
   const tour = useTour()
   const [loaded, setLoaded] = useState(false)
+  const phone = useIsPhone()
+  // null until the button is used: the form is open while the current month is still to be created.
+  const [creating, setCreating] = useState<boolean | null>(null)
+  const hasCurrent = months.some((m) => m.year === now.getFullYear() && m.month === now.getMonth() + 1)
+  const formOpen = creating ?? (loaded && !hasCurrent)
+  const showForm = !readOnly && (!phone || formOpen || tour.step === STEP.crearMes)
 
   const load = useCallback(() => api.listMonths().then((m) => { setMonths(m); setLoaded(true) }).catch((e) => setError(e.message)), [])
   useEffect(() => { load() }, [load])
@@ -62,13 +69,18 @@ export default function MonthsPage() {
   }
 
   return (
-    <main className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
-      <h1 className="text-2xl font-medium">Control de gastos e ingresos</h1>
+    <main className={`mx-auto max-w-3xl space-y-4 ${phone ? 'p-3' : 'p-4 sm:p-6'}`}>
+      <h1 className={phone ? 'text-xl font-medium' : 'text-2xl font-medium'}>Control de gastos e ingresos</h1>
       {error && <p role="alert" className="rounded-2xl bg-neg/10 px-4 py-3 text-neg">Error: {error}</p>}
 
-      {!readOnly && <section data-tour="crear-mes" className="rounded-3xl bg-white/80 p-4">
+      {!readOnly && phone && tour.step !== STEP.crearMes && (
+        <button type="button" aria-expanded={formOpen} className={phoneBtn.outline} onClick={() => setCreating(!formOpen)}>
+          {formOpen ? 'Ocultar el formulario' : 'Crear otro mes'}
+        </button>
+      )}
+      {showForm && <section data-tour="crear-mes" className="rounded-3xl bg-white/80 p-4">
         <h2 className="mb-3 text-base font-medium text-primary">Crear mes</h2>
-        <form onSubmit={create} className="flex flex-wrap items-end gap-4">
+        <form onSubmit={create} className="flex flex-wrap items-end gap-4 max-md:flex-col max-md:items-stretch max-md:[&_input:not([type=checkbox])]:w-full max-md:[&_select]:w-full">
           <label className="flex flex-col gap-1 text-xs text-zinc-500">
             Año
             <input type="number" className={`${field} w-28 text-sm text-zinc-900`} value={year} onChange={(e) => setYear(+e.target.value)} />
@@ -91,7 +103,7 @@ export default function MonthsPage() {
             />
           </div>
           <button type="submit" disabled={busy} className={btn.filled}>Crear</button>
-          <label className="flex basis-full items-start gap-2">
+          <label className="flex basis-full items-start gap-2 max-md:basis-auto">
             <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={copyPrevious} onChange={(e) => setCopyPrevious(e.target.checked)} />
             <span>
               Copiar montos del mes anterior
@@ -108,12 +120,12 @@ export default function MonthsPage() {
         ) : (
           <ul className="space-y-1">
             {months.map((m) => (
-              <li key={m.id} className="flex h-12 items-center justify-between rounded-full bg-primary-container/40 px-5 hover:bg-primary-container">
-                <span className="flex items-center gap-3">
-                  <Link className="font-medium text-primary hover:underline" to={boardPath(`/meses/${m.id}`)}>{monthLabel(m.year, m.month)}</Link>
+              <li key={m.id} className="flex h-12 items-center justify-between rounded-full bg-primary-container/40 px-5 hover:bg-primary-container max-md:h-14 max-md:pr-2">
+                <span className="flex items-center gap-3 max-md:flex-1 max-md:self-stretch">
+                  <Link className="font-medium text-primary hover:underline max-md:flex max-md:self-stretch max-md:items-center max-md:flex-1" to={boardPath(`/meses/${m.id}`)}>{monthLabel(m.year, m.month)}</Link>
                   {m.closedAt && <span className="rounded-full bg-muted-container px-2 py-0.5 text-xs font-medium text-muted">Cerrado</span>}
                 </span>
-                {!readOnly && <button type="button" className={btn.danger} onClick={() => remove(m)}>Eliminar</button>}
+                {!readOnly && <button type="button" className={`${btn.danger} max-md:min-h-11`} onClick={() => remove(m)}>Eliminar</button>}
               </li>
             ))}
           </ul>
