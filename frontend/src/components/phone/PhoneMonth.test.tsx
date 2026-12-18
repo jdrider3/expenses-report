@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, type MonthDetail } from '../../api'
 import MonthPage from '../../pages/MonthPage'
@@ -24,6 +24,8 @@ async function setup(detail: MonthDetail = monthDetail(), { readOnly = false, st
   render(
     <MemoryRouter initialEntries={[{ pathname: '/tableros/1/meses/1', state }]}>
       <ReadOnlyContext.Provider value={readOnly}>
+        <Link to="/tableros/1/meses/2">otro mes</Link>
+        <Link to="/tableros/1/meses/1" state={{ tab: 'fijos' }}>un aviso</Link>
         <Routes><Route path="/tableros/:boardId/meses/:id" element={<MonthPage />} /></Routes>
       </ReadOnlyContext.Provider>
     </MemoryRouter>,
@@ -62,6 +64,46 @@ describe('the month on a phone', () => {
   it('opens the tab a notice asks for', async () => {
     await setup(monthDetail(), { state: { tab: 'fijos' } })
     expect(selected()).toHaveTextContent('Fijos')
+  })
+
+  it('moves to the tab a notice asks for when its month is already on screen', async () => {
+    await setup()
+    await userEvent.click(screen.getByRole('link', { name: 'un aviso' }))
+    expect(selected()).toHaveTextContent('Fijos')
+  })
+
+  it('picks the tab of the month it goes to, without showing the one it left', async () => {
+    await setup()
+    let arrive: (d: MonthDetail) => void = () => {}
+    vi.mocked(api.getMonth).mockReturnValue(new Promise((resolve) => { arrive = resolve }))
+    await userEvent.click(screen.getByRole('link', { name: 'otro mes' }))
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
+    await act(async () => arrive(monthDetail({ month: { id: 2, year: 2026, month: 11, savingsBase: 0 } })))
+    expect(selected()).toHaveTextContent('Fijos')
+  })
+
+  it('keeps the sheet until the saved month is back, so no old entry can be opened', async () => {
+    await setup(monthDetail(), { state: { tab: 'fijos' } })
+    let arrive: (d: MonthDetail) => void = () => {}
+    vi.mocked(api.getMonth).mockReturnValue(new Promise((resolve) => { arrive = resolve }))
+    await openRow(/Arriendo/)
+    await userEvent.click(sheet('Arriendo').getByRole('button', { name: /Marcar como pagado/ }))
+    expect(screen.getByRole('dialog', { name: 'Arriendo' })).toBeInTheDocument()
+    await act(async () => arrive(monthDetail({ fixed: [fixed({ status: 'Pagado' })] })))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('brings an open sheet up to date when an undo arrives', async () => {
+    await setup(monthDetail({ fixed: [fixed({ status: 'Pagado' })] }), { state: { tab: 'fijos' } })
+    await openRow(/Arriendo/)
+    await userEvent.click(sheet('Arriendo').getByRole('button', { name: 'Volver a pendiente' }))
+    let arrive: (d: MonthDetail) => void = () => {}
+    vi.mocked(api.getMonth).mockReturnValue(new Promise((resolve) => { arrive = resolve }))
+    await userEvent.click(screen.getByRole('button', { name: 'Deshacer' }))
+    await openRow(/Arriendo/)
+    await act(async () => arrive(monthDetail({ fixed: [fixed({ amount: 900_000 })] })))
+    expect(sheet('Arriendo').getByRole('button', { name: /Marcar como pagado/ })).toHaveTextContent(money(900_000))
+    expect(sheet('Arriendo').getByRole('button', { name: 'Guardar cambios' })).toBeDisabled()
   })
 
   it('moves between tabs with the arrow keys, around both ends', async () => {
@@ -258,6 +300,12 @@ describe('the month on a phone', () => {
     expect(screen.getByRole('tabpanel')).toHaveTextContent('Sin definir')
     expect(screen.getByRole('tabpanel')).toHaveTextContent('El ahorro fijo bajó')
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+  })
+
+  it('says how much is left over once the goal is reached', async () => {
+    await setup(monthDetail({ summary: summary({ metaAhorro: 500_000, ahorroPosible: 700_000 }) }))
+    await userEvent.click(tab('Ahorro'))
+    expect(screen.getByRole('tabpanel')).toHaveTextContent(/la alcanzas y te sobran .*200\.000/)
   })
 
   it('closes the month from the end of the page', async () => {
