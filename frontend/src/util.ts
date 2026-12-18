@@ -15,14 +15,18 @@ export const MONTH_NAMES = [
 
 export const monthLabel = (year: number, month: number) => `${MONTH_NAMES[month - 1]} ${year}`
 
-export const today = () => new Date().toISOString().slice(0, 10)
+const isoDate = (d: Date) => {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+export const today = () => isoDate(new Date())
 
 // SQLite stores closed_at as UTC "YYYY-MM-DD HH:MM:SS"; show it as a local calendar date (YYYY-MM-DD).
 export function localDate(utc: string): string {
   const d = new Date(`${utc.replace(' ', 'T')}Z`)
   if (Number.isNaN(d.getTime())) return utc.slice(0, 10)
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+  return isoDate(d)
 }
 
 // An ISO timestamp (such as the activity log's) as a local date and time; anything unreadable is returned as it came.
