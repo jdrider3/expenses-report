@@ -72,3 +72,4 @@ On a failure the HTML report and the traces are uploaded as the `playwright-repo
 | Spec | Covers |
 |---|---|
 | `notifications.spec.ts` | a shared board reaches the bell with an unread badge, the notice opens the board and is marked read, a view-only share, dismissing, and the owner not getting a notice for their own share |
+| `mobile.spec.ts` | on a phone-sized screen: the list of months, a month, Recurrentes, Deudas, a debt, the inbox, the board selector, and signing in and out; no page scrolls sideways and the bottom bar stays in place |

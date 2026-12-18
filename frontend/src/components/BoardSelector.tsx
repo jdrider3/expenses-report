@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Board } from '../api'
 import { ACCESS_LABEL } from '../ui/access'
 import { BoardGlyph } from '../ui/boardIcons'
 import { Icon, PATHS } from '../ui/icons'
+import { useDismiss } from '../ui/useDismiss'
 
 interface Props {
   boards: Board[]
@@ -25,22 +26,7 @@ export function BoardSelector({ boards, current, hrefOf, onManage }: Props) {
     { title: 'Compartidos conmigo', items: boards.filter((b) => b.access !== 'owner') },
   ].filter((g) => g.items.length > 0)
 
-  // While open, a click elsewhere or Esc closes it.
-  useEffect(() => {
-    if (!open) return
-    const outside = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false) }
-    const onEscape = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      setOpen(false)
-      button.current?.focus()
-    }
-    document.addEventListener('pointerdown', outside)
-    document.addEventListener('keydown', onEscape)
-    return () => {
-      document.removeEventListener('pointerdown', outside)
-      document.removeEventListener('keydown', onEscape)
-    }
-  }, [open])
+  useDismiss(open, root, button, useCallback(() => setOpen(false), []))
 
   return (
     <div ref={root} className="relative">
@@ -55,7 +41,7 @@ export function BoardSelector({ boards, current, hrefOf, onManage }: Props) {
         }`}
       >
         <BoardGlyph icon={current.icon} className="size-6" />
-        <span className="max-w-36 truncate sm:max-w-56">{current.name}</span>
+        <span className="max-w-36 truncate max-md:max-w-24 sm:max-w-56">{current.name}</span>
         <Icon d={PATHS.chevronRight} className={`size-4 text-zinc-500 transition-transform ${open ? '-rotate-90' : 'rotate-90'}`} />
       </button>
       {open && (
