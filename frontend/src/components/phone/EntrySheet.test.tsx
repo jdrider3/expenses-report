@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { api } from '../../api'
 import { fixed } from '../../test/fixtures'
@@ -24,5 +25,20 @@ describe('EntrySheet', () => {
   it('only shows a locked entry', () => {
     render(<EntrySheet entry={entry} locked onClose={vi.fn()} onSaved={vi.fn()} />)
     expect(screen.getByRole('button')).toHaveAccessibleName('Cerrar')
+  })
+})
+
+describe('EntrySheet with a cuota of a debt', () => {
+  it('offers only to pay it, and points to the debt', () => {
+    render(
+      <MemoryRouter>
+        <EntrySheet entry={{ kind: 'fixed', e: fixed({ debtId: 9 }) }} locked={false} onClose={vi.fn()} onSaved={vi.fn()} />
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('button', { name: /Marcar como pagado/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'No aplica este mes' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Eliminar' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Fecha')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Se cambia en Deudas' })).toHaveAttribute('href', expect.stringContaining('/deudas/9'))
   })
 })

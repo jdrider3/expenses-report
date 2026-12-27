@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, type FixedExpense, type Income, type VariableExpense } from '../../api'
+import { DebtLink } from '../../ui/DebtLink'
 import { modalLabel } from '../../ui/Modal'
 import { Sheet } from '../../ui/Sheet'
 import { field, phoneBtn } from '../../ui/styles'
@@ -65,6 +66,7 @@ export function EntrySheet({ entry, locked, onClose, onSaved }: Props) {
   const date = dateEdit ?? actions.date ?? ''
   const { error, busy, attempt, remove, dialog } = useSheetAction(onClose)
   const name = entryName(entry)
+  const debtId = entry.kind === 'fixed' ? entry.e.debtId : undefined
   const hasDate = actions.date !== undefined
   const done = actions.done ?? ''
   const dirty = amount !== entry.e.amount || date !== (actions.date ?? '')
@@ -88,7 +90,7 @@ export function EntrySheet({ entry, locked, onClose, onSaved }: Props) {
                   <button type="button" disabled={busy} className={`${phoneBtn.pill} bg-ok text-white`} onClick={() => mark(done as Status)}>
                     Marcar como {done.toLowerCase()} · {formatCOP(amount)}
                   </button>
-                  <button type="button" disabled={busy} className={`${phoneBtn.pill} text-muted`} onClick={() => mark('N/A')}>No aplica este mes</button>
+                  {!debtId && <button type="button" disabled={busy} className={`${phoneBtn.pill} text-muted`} onClick={() => mark('N/A')}>No aplica este mes</button>}
                 </>
               ) : (
                 <button type="button" disabled={busy} className={`${phoneBtn.pill} border border-primary bg-white text-primary`} onClick={() => mark('Pendiente')}>
@@ -103,7 +105,8 @@ export function EntrySheet({ entry, locked, onClose, onSaved }: Props) {
               <strong>{formatSigned(entry.available)}</strong>
             </p>
           )}
-          {locked ? (
+          {debtId && <DebtLink id={debtId} className="py-2 text-center text-primary underline" />}
+          {locked || debtId ? (
             <dl className="grid grid-cols-[1fr_auto] gap-y-1">
               <dt className="text-zinc-600">Monto</dt>
               <dd className="text-right font-medium">{formatCOP(entry.e.amount)}</dd>

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { DaySlider } from './DaySlider'
 import { MoneyInput } from './MoneyInput'
-import { CATEGORIES } from './categories'
+import { CategorySelect } from './CategorySelect'
 import { btn, field } from './styles'
 import { useBusy } from './useBusy'
 
@@ -26,14 +26,13 @@ export interface EntryFormProps {
   onCancel?: () => void
 }
 
-const OTHER = 'Otra…'
 const label = 'flex flex-col gap-1 text-sm font-medium text-zinc-600'
 
 // The fields of an expense or income entry, with their save button. Used by the add dialog and the first-run guide.
 export function EntryForm({ nameLabel, withCategory = false, withDueDay = false, date, submitLabel = 'Guardar', clearOnSave = false, onSubmit, onSaved, onCancel }: EntryFormProps) {
   const [name, setName] = useState('')
-  const [choice, setChoice] = useState('')
-  const [custom, setCustom] = useState('')
+  const [category, setCategory] = useState('')
+  const [formKey, setFormKey] = useState(0)
   const [day, setDay] = useState(date ?? '')
   const [dueDay, setDueDay] = useState(1)
   const [amount, setAmount] = useState(0)
@@ -43,12 +42,11 @@ export function EntryForm({ nameLabel, withCategory = false, withDueDay = false,
   const submit = (ev: React.FormEvent) => {
     ev.preventDefault()
     setError('')
-    const category = choice === OTHER ? custom.trim() : choice
     return run(async () => {
       try {
-        await onSubmit({ name, category, date: day, amount, ...(withDueDay && { dueDay }) })
+        await onSubmit({ name, category: category.trim(), date: day, amount, ...(withDueDay && { dueDay }) })
         if (clearOnSave) {
-          setName(''); setChoice(''); setCustom(''); setDueDay(1); setAmount(0)
+          setName(''); setCategory(''); setFormKey((k) => k + 1); setDueDay(1); setAmount(0)
         }
         onSaved?.()
       } catch {
@@ -64,20 +62,10 @@ export function EntryForm({ nameLabel, withCategory = false, withDueDay = false,
         <input required className={field} value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       {withCategory && (
-        <label className={label}>
-          Categoría
-          <select className={field} value={choice} onChange={(e) => setChoice(e.target.value)}>
-            <option value="">Sin categoría</option>
-            {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-            <option value={OTHER}>{OTHER}</option>
-          </select>
-        </label>
-      )}
-      {withCategory && choice === OTHER && (
-        <label className={label}>
-          Otra categoría
-          <input required className={field} value={custom} onChange={(e) => setCustom(e.target.value)} />
-        </label>
+        <div className={label}>
+          <span aria-hidden="true">Categoría</span>
+          <CategorySelect key={formKey} value={category} onChange={setCategory} selectClass={field} inputClass={field} />
+        </div>
       )}
       {date !== undefined && (
         <label className={label}>

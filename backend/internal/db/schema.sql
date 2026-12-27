@@ -95,7 +95,8 @@ CREATE TABLE IF NOT EXISTS fixed_expenses (
   concept TEXT NOT NULL,
   due_date TEXT NOT NULL,
   amount INTEGER NOT NULL DEFAULT 0,
-  status TEXT NOT NULL DEFAULT 'Pendiente' CHECK (status IN ('Pendiente','Pagado','N/A'))
+  status TEXT NOT NULL DEFAULT 'Pendiente' CHECK (status IN ('Pendiente','Pagado','N/A')),
+  debt_id INTEGER REFERENCES debts(id) ON DELETE SET NULL
 );
 CREATE TABLE IF NOT EXISTS incomes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

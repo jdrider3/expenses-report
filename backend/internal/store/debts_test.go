@@ -66,8 +66,16 @@ func TestDueDates(t *testing.T) {
 	}
 	past := sampleDebt()
 	past.DueDay = 5
+	if got := getDebt(t, s, addDebt(t, s, past)).Debt.NextDate; got != "2026-01-05" {
+		t.Fatalf("a day already gone still falls in the current month: %s", got)
+	}
+	past.NextMonth = "2026-02"
 	if got := getDebt(t, s, addDebt(t, s, past)).Debt.NextDate; got != "2026-02-05" {
-		t.Fatalf("a day already gone this month falls next month: %s", got)
+		t.Fatalf("starting next month: %s", got)
+	}
+	past.NextMonth = "2026-03"
+	if _, err := s.CreateDebt(context.Background(), past, debtToday); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("two months ahead: %v", err)
 	}
 }
 

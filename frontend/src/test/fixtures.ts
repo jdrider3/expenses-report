@@ -54,7 +54,7 @@ export const account = (over: Partial<User> = {}): User => ({
 
 export const debt = (over: Partial<Debt> = {}): Debt => ({
   id: 1, name: 'Carro', entity: 'Banco Uno', originalAmount: 1_200_000, balance: 900_000, rate: 1.5, rateType: 'MV',
-  payment: 100_000, insurance: 0, nextNumber: 4, totalCuotas: 12, dueDay: 5,
+  payment: 100_000, insurance: 0, nextNumber: 4, totalCuotas: 12, dueDay: 5, nextMonth: '2026-03',
   paid: false, nextPayment: 100_000, nextDate: '2027-01-05', endDate: '2027-09-05', lastNumber: 12, mismatch: false, ...over,
 })
 

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, type FixedTemplate, type IncomeTemplate } from '../../api'
+import { CategorySelect } from '../../ui/CategorySelect'
 import { DaySlider } from '../../ui/DaySlider'
 import { modalLabel } from '../../ui/Modal'
 import { useReadOnly } from '../../ui/readOnly'
@@ -57,10 +58,10 @@ export function TemplateSheet({ template, onClose, onSaved }: { template: Templa
           <form onSubmit={save} className="mt-2 flex flex-col gap-3">
             {draft.kind === 'fixed' ? (
               <>
-                <label className={modalLabel}>
-                  Categoría
-                  <input className={`${field} h-12 text-zinc-900`} value={draft.tpl.category} onChange={(e) => change({ category: e.target.value })} />
-                </label>
+                <div className={modalLabel}>
+                  <span aria-hidden="true">Categoría</span>
+                  <CategorySelect value={draft.tpl.category} onChange={(category) => change({ category })} selectClass={`${field} h-12 text-zinc-900`} inputClass={`${field} h-12 text-zinc-900`} />
+                </div>
                 <label className={modalLabel}>
                   Concepto
                   <input required className={`${field} h-12 text-zinc-900`} value={draft.tpl.concept} onChange={(e) => change({ concept: e.target.value })} />

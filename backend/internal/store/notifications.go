@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -337,23 +338,28 @@ func copFormat(n int) string {
 }
 
 func (g *generator) expenses() error {
-	return g.collect(`SELECT f.id,f.concept,f.amount,f.due_date,m.id,m.board_id FROM fixed_expenses f JOIN months m ON m.id=f.month_id
+	return g.collect(`SELECT f.id,f.concept,f.amount,f.due_date,m.id,m.board_id,f.debt_id IS NOT NULL FROM fixed_expenses f JOIN months m ON m.id=f.month_id
 		WHERE f.status='Pendiente' AND m.closed_at IS NULL AND f.due_date<=?`, []any{g.lastWarning()},
 		func(rows *sql.Rows) (note, bool, error) {
 			var fid, month, board int64
 			var concept, due string
 			var amount int
-			if err := rows.Scan(&fid, &concept, &amount, &due, &month, &board); err != nil {
+			var linked bool
+			if err := rows.Scan(&fid, &concept, &amount, &due, &month, &board, &linked); err != nil {
 				return note{}, false, err
 			}
+			what := concept
+			if linked {
+				what = cuotaOf + concept
+			}
 			n, ok := g.dueNote(note{boardID: board, month: nullID(month), expense: nullID(fid), dueOn: due, detail: concept + " · " + copFormat(amount)},
-				concept, fmt.Sprintf("expense:%d", fid))
+				what, fmt.Sprintf("expense:%d", fid))
 			return n, ok, nil
 		})
 }
 
 func (g *generator) debts() error {
-	return g.collect(`SELECT id,board_id,name,payment,next_number,due_day,next_month FROM debts WHERE balance>0 AND next_number<=total_installments`, nil,
+	return g.collect(`SELECT id,board_id,name,payment,next_number,due_day,next_month FROM debts WHERE balance>0 AND next_number<=total_installments AND NOT `+cuotaInMonth("debts.id"), nil,
 		func(rows *sql.Rows) (note, bool, error) {
 			var did, board int64
 			var name, month string
@@ -362,9 +368,27 @@ func (g *generator) debts() error {
 				return note{}, false, err
 			}
 			n, ok := g.dueNote(note{boardID: board, debt: nullID(did), dueOn: dueDate(month, 0, day), detail: fmt.Sprintf("Cuota %d · %s", number, copFormat(payment))},
-				"La cuota de "+name, fmt.Sprintf("debt:%d", did))
+				cuotaOf+name, fmt.Sprintf("debt:%d", did))
 			return n, ok, nil
 		})
+}
+
+const cuotaOf = "La cuota de "
+
+// cuotaInMonth is true when the debt's next cuota is a fixed expense of an open month, which then carries its notice.
+// id names a column of the debts row; the next_month beside it belongs to the same row.
+func cuotaInMonth(id string) string {
+	table := strings.TrimSuffix(id, ".id")
+	return `EXISTS(SELECT 1 FROM fixed_expenses f JOIN months m ON m.id=f.month_id WHERE f.debt_id=` + id +
+		` AND m.closed_at IS NULL AND ` + monthKey + `=` + table + `.next_month)`
+}
+
+func labelOf(month string) string {
+	t, err := time.Parse(monthLayout, month)
+	if err != nil {
+		return month
+	}
+	return monthLabel(t.Year(), int(t.Month()))
 }
 
 func monthLabel(year, month int) string {
@@ -415,6 +439,8 @@ func (g *generator) sweep() error {
 		{`DELETE FROM notifications WHERE kind IN (` + dueKinds + `) AND expense_id IS NOT NULL AND NOT EXISTS
 			(SELECT 1 FROM fixed_expenses f JOIN months m ON m.id=f.month_id
 			 WHERE f.id=notifications.expense_id AND f.status='Pendiente' AND m.closed_at IS NULL AND f.due_date=notifications.due_on)`, nil},
+		{`DELETE FROM notifications WHERE kind IN (` + dueKinds + `) AND debt_id IS NOT NULL AND EXISTS
+			(SELECT 1 FROM debts d WHERE d.id=notifications.debt_id AND ` + cuotaInMonth("d.id") + `)`, nil},
 		{`DELETE FROM notifications WHERE kind='` + NotifDueToday + `' AND due_on<?`, []any{g.today()}},
 		{`DELETE FROM notifications WHERE kind IN (` + windowKinds + `) AND due_on<? AND (read_at IS NOT NULL OR dismissed_at IS NOT NULL)`,
 			[]any{g.day.Add(-notifReadKeep).Format(time.DateOnly)}},

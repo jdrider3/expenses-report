@@ -337,6 +337,8 @@ func (f *notifFixture) addDueDebt(t *testing.T) (*Scope, int64) {
 	}
 	id := addDebt(t, sc, sampleDebt())
 	f.exec(t, `UPDATE debts SET due_day=10, next_month='2026-03', payment=640000 WHERE id=?`, id)
+	// Without its fixed expense the debt announces the cuota itself; debtlink_test.go covers the linked one.
+	f.exec(t, `DELETE FROM fixed_expenses WHERE debt_id=?`, id)
 	return sc, id
 }
 

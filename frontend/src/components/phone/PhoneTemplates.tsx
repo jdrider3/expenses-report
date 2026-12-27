@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react'
 import type { FixedTemplate, IncomeTemplate } from '../../api'
+import { DebtLink } from '../../ui/DebtLink'
 import { useReadOnly } from '../../ui/readOnly'
 import { isPlantillasStep, useTour } from '../../ui/tour'
 import { formatCOP } from '../../util'
@@ -30,20 +31,28 @@ interface Props {
 
 export type TemplatesTab = (typeof TABS)[number]['id']
 
-function Row({ template, sub, onOpen }: { template: Template; sub: string; onOpen: () => void }) {
+const ROW = 'flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl bg-white px-4 py-2 text-left'
+
+// The row of a debt is changed there, so it leads to it instead of opening the sheet.
+function Row({ template, sub, onOpen, debtId }: { template: Template; sub: string; onOpen: () => void; debtId?: number }) {
   const { defaultAmount, active } = template.tpl
+  const content = (
+    <>
+      <span className="min-w-0">
+        <span className="block truncate font-medium">{templateName(template)}</span>
+        <span className="block truncate text-xs text-zinc-500">{sub}</span>
+      </span>
+      <span className="text-right">
+        <span className="block font-medium whitespace-nowrap">{formatCOP(defaultAmount)}</span>
+        {!active && <span className="block text-xs text-muted">Inactivo</span>}
+      </span>
+    </>
+  )
   return (
     <li>
-      <button type="button" onClick={onOpen} className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl bg-white px-4 py-2 text-left">
-        <span className="min-w-0">
-          <span className="block truncate font-medium">{templateName(template)}</span>
-          <span className="block truncate text-xs text-zinc-500">{sub}</span>
-        </span>
-        <span className="text-right">
-          <span className="block font-medium whitespace-nowrap">{formatCOP(defaultAmount)}</span>
-          {!active && <span className="block text-xs text-muted">Inactivo</span>}
-        </span>
-      </button>
+      {debtId
+        ? <DebtLink id={debtId} className={ROW}>{content}</DebtLink>
+        : <button type="button" onClick={onOpen} className={ROW}>{content}</button>}
     </li>
   )
 }
@@ -69,8 +78,9 @@ export function PhoneTemplates({ loading, loaded, incomes, fixed, fundForm, savi
             <Row key={tpl.id} template={{ kind: 'income', tpl }} sub="Ingreso de cada mes" onOpen={() => setOpen({ kind: 'income', tpl })} />
           )), loaded && 'Sin fuentes de ingreso.')}
           {tab === 'fijos' && list(fixed.map((tpl) => (
-            <Row key={tpl.id} template={{ kind: 'fixed', tpl }} sub={`${tpl.category || 'Sin categoría'} · día ${tpl.dueDay}`}
-              onOpen={() => setOpen({ kind: 'fixed', tpl })} />
+            <Row key={tpl.debtId ? `debt-${tpl.debtId}` : tpl.id} template={{ kind: 'fixed', tpl }}
+              sub={`${tpl.debtId ? 'Se cambia en Deudas' : tpl.category || 'Sin categoría'} · día ${tpl.dueDay}`}
+              debtId={tpl.debtId} onOpen={() => setOpen({ kind: 'fixed', tpl })} />
           )), loaded && 'Sin gastos fijos en el plan.')}
           {tab === 'presupuesto' && <section aria-label="Presupuesto para Gastos del día a día" className="rounded-3xl bg-white py-3">{fundForm}</section>}
           {tab === 'ahorro' && <section aria-label="Ahorro" className="rounded-3xl bg-white py-3">{savingsForm}</section>}

@@ -1,8 +1,10 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"finanzas/internal/db"
@@ -354,8 +356,8 @@ func TestFixedTemplates(t *testing.T) {
 	if len(after) != len(before)+2 {
 		t.Fatalf("count %d want %d", len(after), len(before)+2)
 	}
-	if after[len(after)-2].ID != a.ID || after[len(after)-1].ID != b.ID {
-		t.Fatal("new templates must be appended in insertion order")
+	if !slices.IsSortedFunc(after, func(x, y FixedTemplate) int { return cmp.Compare(x.DueDay, y.DueDay) }) {
+		t.Fatal("templates must be ordered by day")
 	}
 
 	a.DefaultAmount, a.Active = 150, false
@@ -363,8 +365,8 @@ func TestFixedTemplates(t *testing.T) {
 		t.Fatal(err)
 	}
 	after, _ = s.ListFixedTemplates()
-	if got := after[len(after)-2]; got.DefaultAmount != 150 || got.Active {
-		t.Fatalf("update not persisted: %+v", got)
+	if i := slices.IndexFunc(after, func(x FixedTemplate) bool { return x.ID == a.ID }); after[i].DefaultAmount != 150 || after[i].Active {
+		t.Fatalf("update not persisted: %+v", after[i])
 	}
 	if err := s.SaveFixedTemplate(&FixedTemplate{ID: 9999, Concept: "x", DueDay: 1}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("update missing: %v", err)

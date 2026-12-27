@@ -67,6 +67,7 @@ export function PlantillasTour(p: Props) {
     return (
       <Coachmark {...frame} target="fijos" title="Tus gastos fijos" nextDisabled={p.fixed === 0} nextHint="Agrega al menos un gasto fijo para continuar.">
         <p>Lo que pagas todos los meses: arriendo, servicios, internet. Ponles el día en que vencen.</p>
+        <p className="mt-2">Las cuotas de tus deudas no se agregan aquí: al registrarlas en Deudas aparecen solas como gasto en este plan y en cada mes.</p>
         <EntryForm nameLabel="Concepto" withCategory withDueDay submitLabel="Agregar gasto fijo" clearOnSave onSubmit={p.onAddFixed} />
         {p.fixed > 0 && <p className="mt-2 text-xs text-ok">{counted(p.fixed, 'gasto fijo', 'gastos fijos')}</p>}
       </Coachmark>

@@ -21,6 +21,12 @@ describe('DaySlider', () => {
     expect(onChange).toHaveBeenCalledWith(28)
   })
 
+  it('can be locked', () => {
+    render(<DaySlider aria-label="Día" compact locked value={15} onChange={() => {}} />)
+    expect(screen.getByLabelText('Día')).toBeDisabled()
+    expect(screen.getByText('15')).toBeInTheDocument()
+  })
+
   it('has a compact form for table cells', () => {
     const onChange = vi.fn()
     render(<DaySlider aria-label="Día" compact value={15} onChange={onChange} />)
