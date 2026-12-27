@@ -37,11 +37,13 @@ function Row({ e, onChange, onError }: { e: FixedExpense; onChange: () => void; 
         <ConceptCell concept={e.concept} category={e.category} />
       </td>
       <td className={t.td}>
-        {fixedByDebt ? <span className="block px-2">{e.dueDate}</span> : <input aria-label="Fecha" type="date" className={`${cell} w-36 max-xl:min-w-36`} value={d.dueDate} onChange={(ev) => setD({ ...d, dueDate: ev.target.value })} />}
+        {e.debtId
+          ? <input aria-label="Fecha de la cuota" type="date" readOnly className={`${cell} w-36 max-xl:min-w-36 hover:bg-transparent`} value={e.dueDate} />
+          : readOnly ? e.dueDate : <input aria-label="Fecha" type="date" className={`${cell} w-36 max-xl:min-w-36`} value={d.dueDate} onChange={(ev) => setD({ ...d, dueDate: ev.target.value })} />}
       </td>
       <td className={t.td}>
         {e.debtId
-          ? <span className="block w-32 px-2 py-1.5 text-right max-xl:min-w-32">{formatCOP(e.amount)}</span>
+          ? <span className="block px-2 py-1.5 text-right">{formatCOP(e.amount)}</span>
           : <MoneyInput aria-label="Monto" className={`${cell} w-32 max-xl:min-w-32 text-right`} value={d.amount} onChange={(amount) => setD({ ...d, amount })} />}
       </td>
       <td className={t.td}>

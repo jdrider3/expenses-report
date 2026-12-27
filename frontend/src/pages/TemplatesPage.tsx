@@ -47,7 +47,7 @@ function DebtRow({ tpl, debtId }: { tpl: FixedTemplate; debtId: number }) {
       <td className={t.td}><span className="block px-2 py-1.5">{tpl.category}</span></td>
       <td className={t.td}><span className="block px-2 py-1.5">{tpl.concept}</span></td>
       <td className={t.td}><DaySlider aria-label="Día" compact locked value={tpl.dueDay} onChange={() => {}} /></td>
-      <td className={t.td}><span className="block w-32 px-2 py-1.5 text-right">{formatCOP(tpl.defaultAmount)}</span></td>
+      <td className={t.td}><span className="block px-2 py-1.5 text-right">{formatCOP(tpl.defaultAmount)}</span></td>
       <td className={`${t.td} text-center`}><input aria-label="Activo" type="checkbox" className="size-4 accent-primary" checked disabled /></td>
       <td className={`${t.td} whitespace-nowrap text-right`}><DebtLinkButton id={debtId} /></td>
     </tr>

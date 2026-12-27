@@ -1,6 +1,6 @@
-import { type APIRequestContext, expect, type Page, request, test, type TestInfo } from '@playwright/test'
+import { type APIRequestContext, expect, type Locator, type Page, request, test, type TestInfo } from '@playwright/test'
 import { APP_URL, stateFile } from './accounts'
-import { newBoard, newMonth, post } from './helpers'
+import { monthFromNow, newBoard, newMonth, post } from './helpers'
 
 // How a debt and the gastos fijos stay in step. Every test has its own board, so none sees another's debts.
 test.use({ storageState: stateFile('owner') })
@@ -56,6 +56,7 @@ async function setup({ months = 1 } = {}) {
   const base = `/tableros/${board}`
   return {
     board,
+    monthId: ids[0],
     month: (i = 0) => `${base}/meses/${ids[i]}`,
     plan: `${base}/plantillas`,
     debts: `${base}/deudas`,
@@ -97,13 +98,13 @@ test('a new debt appears by itself in the month and in Plan Mensual, where only 
   await expect(fixedRow(page)).toContainText('300.000')
   await expect(status(page)).toHaveValue('Pendiente')
   await expect(status(page).getByRole('option')).toHaveText(['Pendiente', 'Pagado'])
-  await expect(fixedRow(page).getByRole('textbox')).toHaveCount(0)
+  await expect(fixedRow(page).locator('input:not([readonly])')).toHaveCount(0)
   await expect(fixedRow(page).getByRole('button', { name: 'Eliminar' })).toHaveCount(0)
   await snapshot(page, info, 'month-with-cuota')
 
   await page.goto(at.plan)
   await expect(planRow(page)).toContainText('300.000')
-  await expect(planRow(page).getByRole('textbox')).toHaveCount(0)
+  await expect(planRow(page).locator('input:not([disabled])')).toHaveCount(0)
   await expect(planRow(page).getByRole('button')).toHaveCount(0)
   await expect(planRow(page).getByRole('slider', { name: 'Día' })).toBeDisabled()
   await snapshot(page, info, 'plan-with-cuota')
@@ -184,6 +185,42 @@ test('Plan Mensual keeps its gastos fijos in order of the day, the debt among th
   await expect.poll(order).toEqual(last)
   await page.reload()
   await expect.poll(order).toEqual(last)
+})
+
+const box = async (l: Locator) => (await l.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 }
+const right = async (l: Locator) => { const b = await box(l); return Math.round(b.x + b.width) }
+
+test('the cuota row looks like the other rows: same date, same amount alignment, same height', async ({ page }, info) => {
+  const at = await setup()
+  const { year, month } = monthFromNow(0)
+  await post(api, `/api/boards/${at.board}/fixed-expenses`, {
+    monthId: at.monthId, category: 'Vivienda', concept: 'Arriendo propio', dueDate: `${year}-${String(month).padStart(2, '0')}-20`, amount: 1_500_000, status: 'Pendiente',
+  })
+  await post(api, `/api/boards/${at.board}/templates/fixed`, { category: 'Vivienda', concept: 'Arriendo propio', dueDay: 20, defaultAmount: 1_500_000, active: true })
+  await newDebt(at.board, { dueDay: 10 })
+
+  await page.goto(at.month())
+  const own = fixedRow(page, 'Arriendo propio')
+  const cuota = fixedRow(page)
+  await expect(cuota).toBeVisible()
+  const ownDate = own.locator('input[type="date"]')
+  const cuotaDate = cuota.locator('input[type="date"]')
+  expect(await cuotaDate.evaluate((e: HTMLInputElement) => e.value)).toMatch(/^\d{4}-\d{2}-10$/)
+  expect(await cuotaDate.evaluate((e: HTMLInputElement) => e.type)).toBe(await ownDate.evaluate((e: HTMLInputElement) => e.type))
+  expect(await cuotaDate.evaluate((e) => getComputedStyle(e).fontFamily)).toBe(await ownDate.evaluate((e) => getComputedStyle(e).fontFamily))
+  expect((await box(cuotaDate)).x).toBe((await box(ownDate)).x)
+  expect(await right(cuota.getByText('300.000'))).toBe(await right(own.getByLabel('Monto')))
+  expect((await box(cuota)).height).toBe((await box(own)).height)
+  await snapshot(page, info, 'month-rows')
+
+  await page.goto(at.plan)
+  const rows = page.getByRole('region', { name: 'Gastos fijos' }).getByRole('row')
+  const ownPlan = rows.filter({ has: page.getByLabel('Concepto') })
+  const cuotaPlan = planRow(page)
+  expect(await right(cuotaPlan.getByText('300.000'))).toBe(await right(ownPlan.getByLabel('Monto')))
+  expect((await box(cuotaPlan.getByLabel('Día'))).x).toBe((await box(ownPlan.getByLabel('Día'))).x)
+  expect((await box(cuotaPlan)).height).toBe((await box(ownPlan)).height)
+  await snapshot(page, info, 'plan-rows')
 })
 
 test('editing a debt changes the pending cuota and leaves the paid one', async ({ page }) => {
