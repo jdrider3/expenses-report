@@ -35,7 +35,7 @@ function Row({ e, onChange, onError }: { e: FixedExpense; onChange: () => void; 
     <tr className={t.tr}>
       <td className={t.td}>
         <ConceptCell concept={e.concept} category={e.category} />
-        {e.debtId && <DebtLink id={e.debtId} />}
+        {e.debtId && <DebtLink id={e.debtId} className="ml-11 block w-fit text-xs text-primary underline" />}
       </td>
       <td className={t.td}>
         {fixedByDebt ? e.dueDate : <input aria-label="Fecha" type="date" className={`${cell} w-36 max-xl:min-w-36`} value={d.dueDate} onChange={(ev) => setD({ ...d, dueDate: ev.target.value })} />}

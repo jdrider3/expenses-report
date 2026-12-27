@@ -1,30 +1,21 @@
 import { type APIRequestContext, expect, type Page, request, test } from '@playwright/test'
 import { APP_URL, bob, owner, stateFile } from './accounts'
+import { newBoard as createBoard, newMonth, NOW, post as postTo } from './helpers'
 
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
 
 test.use({ ...PHONE, storageState: stateFile('owner') })
 
-// The browser runs on Bogotá time, so "the current month" has to be Bogotá's too.
-const NOW = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Bogota' }))
 let api: APIRequestContext
 let board: number
 
-async function post<T>(url: string, data: unknown): Promise<T> {
-  const res = await api.post(url, { data })
-  expect(res.ok(), `${url}: ${res.status()}`).toBeTruthy()
-  return (await res.json()) as T
-}
+const post = <T>(url: string, data: unknown) => postTo<T>(api, url, data)
 
 const today = `${NOW.getFullYear()}-${String(NOW.getMonth() + 1).padStart(2, '0')}-${String(NOW.getDate()).padStart(2, '0')}`
 
 async function newBoard(name: string) {
-  const { id } = await post<{ id: number }>('/api/boards', { name: `${name} ${Date.now()}`, icon: 'home' })
-  const { month } = await post<{ month: { id: number } }>(`/api/boards/${id}/months`, {
-    year: NOW.getFullYear(), month: NOW.getMonth() + 1, copyPrevious: false,
-    frequency: 'Mensual', aporte1: 1_200_000, aporte2: 0, savingsBase: 0,
-  })
-  return { id, month: month.id }
+  const id = await createBoard(api, name)
+  return { id, month: await newMonth(api, id) }
 }
 
 let monthId: number
