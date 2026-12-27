@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api, type FixedExpense, type FixedStatus, type Summary } from '../api'
 import { errorMessage, formatCOP } from '../util'
 import { ConceptCell } from '../ui/category'
-import { DebtLink } from '../ui/DebtLink'
+import { DebtLinkButton } from '../ui/DebtLink'
 import { EntryDialog, type EntryValues } from '../ui/EntryDialog'
 import { PATHS, IconButton } from '../ui/icons'
 import { MoneyInput } from '../ui/MoneyInput'
@@ -35,20 +35,20 @@ function Row({ e, onChange, onError }: { e: FixedExpense; onChange: () => void; 
     <tr className={t.tr}>
       <td className={t.td}>
         <ConceptCell concept={e.concept} category={e.category} />
-        {e.debtId && <DebtLink id={e.debtId} className="ml-11 block w-fit text-xs text-primary underline" />}
       </td>
       <td className={t.td}>
-        {fixedByDebt ? e.dueDate : <input aria-label="Fecha" type="date" className={`${cell} w-36 max-xl:min-w-36`} value={d.dueDate} onChange={(ev) => setD({ ...d, dueDate: ev.target.value })} />}
+        {fixedByDebt ? <span className="block px-2">{e.dueDate}</span> : <input aria-label="Fecha" type="date" className={`${cell} w-36 max-xl:min-w-36`} value={d.dueDate} onChange={(ev) => setD({ ...d, dueDate: ev.target.value })} />}
       </td>
       <td className={t.td}>
         {e.debtId
-          ? <span className="block text-right">{formatCOP(e.amount)}</span>
+          ? <span className="block w-32 px-2 py-1.5 text-right max-xl:min-w-32">{formatCOP(e.amount)}</span>
           : <MoneyInput aria-label="Monto" className={`${cell} w-32 max-xl:min-w-32 text-right`} value={d.amount} onChange={(amount) => setD({ ...d, amount })} />}
       </td>
       <td className={t.td}>
         <StatusSelect value={e.status} options={e.debtId ? CUOTA_STATUSES : STATUSES} onChange={(status) => save({ ...d, status })} />
       </td>
       <td className={`${t.td} whitespace-nowrap text-right`}>
+        {e.debtId && <DebtLinkButton id={e.debtId} />}
         {dirty && <IconButton label="Guardar" d={PATHS.check} tone="primary" onClick={() => save({ ...d, status: e.status })} />}
         {!fixedByDebt && <IconButton label="Eliminar" d={PATHS.trash} tone="danger" onClick={async () => { await api.deleteFixed(e.id); onChange() }} />}
       </td>

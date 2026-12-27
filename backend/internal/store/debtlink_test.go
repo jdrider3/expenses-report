@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 )
@@ -315,5 +316,39 @@ func TestALinkedCuotaIsAnnouncedOnce(t *testing.T) {
 	}
 	if len(cuotas) != 1 || cuotas[0].DebtID != nil || cuotas[0].MonthID == nil || *cuotas[0].MonthID != f.month {
 		t.Fatalf("debt %d in %v: %+v", id, sc.board, list)
+	}
+}
+
+func TestFixedTemplatesAreOrderedByDay(t *testing.T) {
+	_, sc := linkScope(t)
+	for _, tpl := range []FixedTemplate{{Concept: "Tarde", DueDay: 25, Active: true}, {Concept: "Temprano", DueDay: 3, Active: true}} {
+		if err := sc.SaveFixedTemplate(&tpl); err != nil {
+			t.Fatal(err)
+		}
+	}
+	in := sampleDebt()
+	in.DueDay = 10
+	addDebt(t, sc, in)
+
+	list, err := sc.ListFixedTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, tpl := range list {
+		got = append(got, tpl.Concept)
+	}
+	if want := []string{"Temprano", "Carro", "Tarde"}; !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+
+	late := list[0]
+	late.DueDay = 28
+	if err := sc.SaveFixedTemplate(&late); err != nil {
+		t.Fatal(err)
+	}
+	list, _ = sc.ListFixedTemplates()
+	if list[2].Concept != "Temprano" {
+		t.Fatalf("a changed day should move the row: %+v", list)
 	}
 }

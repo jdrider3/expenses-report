@@ -5,7 +5,7 @@ import { FundFields } from '../components/FundFields'
 import { PhoneTemplates, type TemplatesTab } from '../components/phone/PhoneTemplates'
 import { PlantillasTour } from '../components/PlantillasTour'
 import { DaySlider } from '../ui/DaySlider'
-import { DebtLink } from '../ui/DebtLink'
+import { DebtLinkButton } from '../ui/DebtLink'
 import { EntryDialog } from '../ui/EntryDialog'
 import type { EntryValues } from '../ui/EntryForm'
 import { PATHS, IconButton } from '../ui/icons'
@@ -44,12 +44,12 @@ function FixedRow({ tpl, onChange }: { tpl: FixedTemplate; onChange: () => void 
 function DebtRow({ tpl, debtId }: { tpl: FixedTemplate; debtId: number }) {
   return (
     <tr className={t.tr}>
-      <td className={t.td}>{tpl.category}</td>
-      <td className={t.td}>{tpl.concept}</td>
-      <td className={t.td}>{tpl.dueDay}</td>
-      <td className={`${t.td} text-right`}>{formatCOP(tpl.defaultAmount)}</td>
-      <td className={`${t.td} text-center`}>Sí</td>
-      <td className={`${t.td} text-right`}><DebtLink id={debtId} /></td>
+      <td className={t.td}><span className="block px-2 py-1.5">{tpl.category}</span></td>
+      <td className={t.td}><span className="block px-2 py-1.5">{tpl.concept}</span></td>
+      <td className={t.td}><DaySlider aria-label="Día" compact locked value={tpl.dueDay} onChange={() => {}} /></td>
+      <td className={t.td}><span className="block w-32 px-2 py-1.5 text-right">{formatCOP(tpl.defaultAmount)}</span></td>
+      <td className={`${t.td} text-center`}><input aria-label="Activo" type="checkbox" className="size-4 accent-primary" checked disabled /></td>
+      <td className={`${t.td} whitespace-nowrap text-right`}><DebtLinkButton id={debtId} /></td>
     </tr>
   )
 }

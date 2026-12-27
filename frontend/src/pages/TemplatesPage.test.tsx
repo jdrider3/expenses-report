@@ -233,5 +233,8 @@ describe('TemplatesPage with a debt', () => {
     expect(row.queryByRole('textbox')).not.toBeInTheDocument()
     expect(row.queryByRole('button')).not.toBeInTheDocument()
     expect(row.getByRole('link', { name: 'Se cambia en Deudas' })).toBeInTheDocument()
+    expect(row.getByRole('slider', { name: 'Día' })).toBeDisabled()
+    expect(row.getByRole('slider', { name: 'Día' })).toHaveValue('15')
+    expect(row.getByRole('checkbox', { name: 'Activo' })).toBeDisabled()
   })
 })

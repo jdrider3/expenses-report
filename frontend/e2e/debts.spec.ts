@@ -105,6 +105,7 @@ test('a new debt appears by itself in the month and in Plan Mensual, where only 
   await expect(planRow(page)).toContainText('300.000')
   await expect(planRow(page).getByRole('textbox')).toHaveCount(0)
   await expect(planRow(page).getByRole('button')).toHaveCount(0)
+  await expect(planRow(page).getByRole('slider', { name: 'Día' })).toBeDisabled()
   await snapshot(page, info, 'plan-with-cuota')
   await planRow(page).getByRole('link', { name: 'Se cambia en Deudas' }).click()
   await expect(page.getByRole('heading', { name: DEBT })).toBeVisible()
@@ -164,6 +165,25 @@ test('a first payment next month leaves the current month without the cuota', as
   await expect(fixedRow(page)).toHaveCount(0)
   await page.goto(at.month(1))
   await expect(fixedRow(page)).toContainText('300.000')
+})
+
+test('Plan Mensual keeps its gastos fijos in order of the day, the debt among them', async ({ page }) => {
+  const at = await setup({ months: 0 })
+  for (const [concept, dueDay] of [['Arriendo e2e', 20], ['Internet e2e', 2]] as const) {
+    await post(api, `/api/boards/${at.board}/templates/fixed`, { category: 'Vivienda', concept, dueDay, defaultAmount: 100_000, active: true })
+  }
+  await newDebt(at.board, { dueDay: 10 })
+  await page.goto(at.plan)
+  const rows = page.getByRole('region', { name: 'Gastos fijos' }).getByRole('row')
+  const order = () => rows.evaluateAll((all) => all.slice(1).map((r) => r.querySelector<HTMLInputElement>('input[aria-label="Concepto"]')?.value ?? r.textContent))
+  await expect.poll(order).toEqual([expect.stringContaining('Internet e2e'), expect.stringContaining(DEBT), expect.stringContaining('Arriendo e2e')])
+
+  await rows.nth(1).getByRole('slider', { name: 'Día' }).fill('28')
+  await rows.nth(1).getByRole('button', { name: 'Guardar' }).click()
+  const last = [expect.stringContaining(DEBT), expect.stringContaining('Arriendo e2e'), expect.stringContaining('Internet e2e')]
+  await expect.poll(order).toEqual(last)
+  await page.reload()
+  await expect.poll(order).toEqual(last)
 })
 
 test('editing a debt changes the pending cuota and leaves the paid one', async ({ page }) => {

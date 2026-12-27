@@ -1,11 +1,13 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -599,7 +601,7 @@ func (s *Scope) SaveSavingsSettings(ctx context.Context, v SavingsSettings) erro
 // ---------- Templates ----------
 
 func (s *Scope) ListFixedTemplates() ([]FixedTemplate, error) {
-	rows, err := s.DB.Query(`SELECT id,category,concept,due_day,default_amount,active FROM fixed_templates WHERE board_id=? ORDER BY sort_order,id`, s.board)
+	rows, err := s.DB.Query(`SELECT id,category,concept,due_day,default_amount,active FROM fixed_templates WHERE board_id=? ORDER BY due_day,sort_order,id`, s.board)
 	if err != nil {
 		return nil, err
 	}
@@ -624,6 +626,7 @@ func (s *Scope) ListFixedTemplates() ([]FixedTemplate, error) {
 			out = append(out, FixedTemplate{DebtID: d.ID, Category: DebtCategory, Concept: d.Name, DueDay: d.DueDay, DefaultAmount: d.NextPayment, Active: true})
 		}
 	}
+	slices.SortStableFunc(out, func(a, b FixedTemplate) int { return cmp.Compare(a.DueDay, b.DueDay) })
 	return out, nil
 }
 
