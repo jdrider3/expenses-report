@@ -101,6 +101,16 @@ describe('TemplatesPage', () => {
       expect(api.saveFixedTemplate).toHaveBeenCalledWith({ ...FIXED[0], active: false })
     })
 
+    it('changes the category from the list, with Mercado in it', async () => {
+      render(<TemplatesPage />)
+      await screen.findByDisplayValue('Arriendo')
+      const row = within(rowWith('Arriendo'))
+      expect(row.getByLabelText('Categoría')).toHaveValue('Vivienda')
+      await userEvent.selectOptions(row.getByLabelText('Categoría'), 'Mercado')
+      await userEvent.click(row.getByRole('button', { name: 'Guardar' }))
+      expect(api.saveFixedTemplate).toHaveBeenCalledWith({ ...FIXED[0], category: 'Mercado' })
+    })
+
     it('deletes a plantilla', async () => {
       render(<TemplatesPage />)
       await screen.findByDisplayValue('Arriendo')

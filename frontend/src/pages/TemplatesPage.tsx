@@ -4,6 +4,7 @@ import { errorMessage, formatCOP } from '../util'
 import { FundFields } from '../components/FundFields'
 import { PhoneTemplates, type TemplatesTab } from '../components/phone/PhoneTemplates'
 import { PlantillasTour } from '../components/PlantillasTour'
+import { CategorySelect } from '../ui/CategorySelect'
 import { DaySlider } from '../ui/DaySlider'
 import { DebtLinkButton } from '../ui/DebtLink'
 import { EntryDialog } from '../ui/EntryDialog'
@@ -28,7 +29,7 @@ function FixedRow({ tpl, onChange }: { tpl: FixedTemplate; onChange: () => void 
   const readOnly = useReadOnly()
   return (
     <tr className={t.tr}>
-      <td className={t.td}>{readOnly ? d.category : <input aria-label="Categoría" className={cell} value={d.category} onChange={(e) => setD({ ...d, category: e.target.value })} />}</td>
+      <td className={t.td}>{readOnly ? d.category : <CategorySelect value={d.category} onChange={(category) => setD({ ...d, category })} selectClass={cell} inputClass={cell} />}</td>
       <td className={t.td}>{readOnly ? d.concept : <input aria-label="Concepto" className={cell} value={d.concept} onChange={(e) => setD({ ...d, concept: e.target.value })} />}</td>
       <td className={t.td}>{readOnly ? d.dueDay : <DaySlider aria-label="Día" compact value={d.dueDay} onChange={(dueDay) => setD({ ...d, dueDay })} />}</td>
       <td className={t.td}><MoneyInput aria-label="Monto" className={`${cell} w-32 text-right`} value={d.defaultAmount} onChange={(defaultAmount) => setD({ ...d, defaultAmount })} /></td>

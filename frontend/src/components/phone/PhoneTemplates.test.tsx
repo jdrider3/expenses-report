@@ -72,6 +72,15 @@ describe('the recurring items on a phone', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('picks the category of a fixed expense from the list', async () => {
+    await setup()
+    await tab('Fijos')
+    await click(/Arriendo/)
+    await userEvent.selectOptions(sheet('Arriendo').getByLabelText('Categoría'), 'Mercado')
+    await userEvent.click(sheet('Arriendo').getByRole('button', { name: 'Guardar cambios' }))
+    expect(api.saveFixedTemplate).toHaveBeenCalledWith({ ...FIXED, category: 'Mercado' })
+  })
+
   it('keeps the sheet and says why when saving fails', async () => {
     vi.mocked(api.saveIncomeTemplate).mockRejectedValue(new Error('nombre repetido'))
     await setup()

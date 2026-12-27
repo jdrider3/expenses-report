@@ -6,6 +6,7 @@ export const CATEGORIES: readonly string[] = [
   'Telecomunicaciones',
   'Salud',
   'Comida',
+  'Mercado',
   'Transporte',
   'Compras',
   'Deudas',
