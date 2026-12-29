@@ -16,7 +16,7 @@
     "e2e:types": "tsc -p e2e"
   },
   "dependencies": {
-    "@fontsource/roboto": "^5.3.1",
+    "@fontsource/roboto": "^6.0.0",
     "@tailwindcss/vite": "^4.3.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
